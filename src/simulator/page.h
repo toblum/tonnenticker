@@ -15,7 +15,7 @@ constexpr char kPage[] = R"html(<!doctype html>
 </style>
 <img id="screen" alt="Bildschirm" draggable="false">
 <script>
-  const screen = document.getElementById("screen");
+  const display = document.getElementById("screen");
 
   // One request after the other, so that a release never overtakes its touch.
   let queue = Promise.resolve();
@@ -23,22 +23,22 @@ constexpr char kPage[] = R"html(<!doctype html>
     queue = queue.then(() => fetch(path, { method: "POST" })).catch(() => {});
   };
   const touch = (event) => {
-    const box = screen.getBoundingClientRect();
+    const box = display.getBoundingClientRect();
     const scale = (value, size, pixels) =>
       Math.min(pixels - 1, Math.max(0, Math.floor((value / size) * pixels)));
     const x = scale(event.clientX - box.left, box.width, 320);
     const y = scale(event.clientY - box.top, box.height, 240);
     post(`/touch?x=${x}&y=${y}`);
   };
-  screen.addEventListener("pointerdown", (event) => {
-    screen.setPointerCapture(event.pointerId);
+  display.addEventListener("pointerdown", (event) => {
+    display.setPointerCapture(event.pointerId);
     touch(event);
   });
-  screen.addEventListener("pointermove", (event) => {
+  display.addEventListener("pointermove", (event) => {
     if (event.buttons) touch(event);
   });
-  screen.addEventListener("pointerup", () => post("/release"));
-  screen.addEventListener("pointercancel", () => post("/release"));
+  display.addEventListener("pointerup", () => post("/release"));
+  display.addEventListener("pointercancel", () => post("/release"));
 
   let shown = "";
   const refresh = async () => {
@@ -46,13 +46,13 @@ constexpr char kPage[] = R"html(<!doctype html>
       const revision = await (await fetch("/revision")).text();
       if (revision !== shown) {
         const image = await (await fetch("/screen.png")).blob();
-        URL.revokeObjectURL(screen.src);
-        screen.src = URL.createObjectURL(image);
+        URL.revokeObjectURL(display.src);
+        display.src = URL.createObjectURL(image);
         shown = revision;
       }
-      screen.className = "";
+      display.className = "";
     } catch {
-      screen.className = "offline";
+      display.className = "offline";
       shown = "";
     }
     setTimeout(refresh, 40);
