@@ -15,12 +15,15 @@ Unterstützt wird zunächst nur das ESP32-2432S024C (Guition/Sunton).
 | Chip | ESP32-D0WD-V3, Revision 3.1 | am Gerät ausgelesen |
 | Flash | 4 MB | am Gerät ausgelesen |
 | USB-Seriell | CH340 | am Gerät ausgelesen |
-| Display | 2,4", 240×320, ILI9341 (SPI: MOSI 13, MISO 12, SCLK 14, CS 15, DC 2), Hintergrundbeleuchtung an 27 | Community, noch zu prüfen |
-| Touch | kapazitiv, CST820 (I²C: SDA 33, SCL 32, RST 25, INT 21) | Community, noch zu prüfen |
-| RGB-LED | drei PWM-Pins: R 4, G 16, B 17, kein NeoPixel | Community, noch zu prüfen |
-| Lichtsensor | GPIO 34 | Community, noch zu prüfen |
+| Display | 2,4", 240×320, ILI9341 (SPI: MOSI 13, MISO 12, SCLK 14, CS 15, DC 2) | Kennung und Bildspeicher ausgelesen |
+| Hintergrundbeleuchtung | GPIO 27 | am Lichtsensor gemessen |
+| Touch | kapazitiv, CST820 (I²C: SDA 33, SCL 32, RST 25, INT 21) | Kennung ausgelesen, RST und INT nicht einzeln geprüft |
+| RGB-LED | drei PWM-Pins: 4, 16, 17, leuchtet bei LOW, kein NeoPixel | am Lichtsensor gemessen |
+| Lichtsensor | GPIO 34, kleinerer Wert heißt heller | gemessen |
 
-Quelle der Community-Angaben: [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton/blob/main/esp32-2432S024C.json). Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen erst dazu, wenn sie jemand testen kann.
+Noch nicht bestätigt, weil es nur ein Mensch sehen kann: Farbreihenfolge und Invertierung des Displays, Ausrichtung von Bild und Touch sowie die Zuordnung der LED-Farben (Rot 4, Grün 16, Blau 17). Dafür gilt bis zur [Abnahme](abnahme.md) die Angabe aus der Community: [platformio-espressif32-sunton](https://github.com/rzeldent/platformio-espressif32-sunton/blob/main/esp32-2432S024C.json).
+
+Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen erst dazu, wenn sie jemand testen kann.
 
 ## Verhalten
 
@@ -113,7 +116,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 ## Kontrolle
 
 - Die Entwicklerversion kann per USB Screenshots liefern und Berührungen simulieren. In der veröffentlichten Firmware fehlen beide Funktionen, siehe [ADR 0003](adr/0003-testfunktionen-nur-in-entwicklerversion.md).
-- Echte Farben, Blickwinkel, Touch-Genauigkeit und LED prüft am Ende ein Mensch anhand einer Checkliste.
+- Echte Farben, Blickwinkel, Touch-Genauigkeit und LED prüft am Ende ein Mensch anhand der [Abnahme-Checkliste](abnahme.md).
 
 ## Nicht im ersten Umfang
 
