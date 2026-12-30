@@ -25,6 +25,9 @@ std::optional<std::time_t> DevicePlatform::utc_time() {
     return now;
 }
 
+// Nothing is stored on the board yet.
+bool DevicePlatform::load(const char*, const Receiver&) { return false; }
+
 std::optional<Point> DevicePlatform::touch() {
     int32_t x = 0;
     int32_t y = 0;

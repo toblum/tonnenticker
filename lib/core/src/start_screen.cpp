@@ -4,7 +4,7 @@
 
 namespace tonnenticker {
 
-StartScreen::StartScreen(lv_obj_t* parent) {
+StartScreen::StartScreen(lv_obj_t* parent, Language language) : language_(language) {
     lv_obj_t* title = lv_label_create(parent);
     lv_label_set_text(title, "Tonnenticker");
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 16);

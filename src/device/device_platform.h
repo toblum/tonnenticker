@@ -11,6 +11,7 @@ public:
 
     uint32_t uptime_ms() override;
     std::optional<std::time_t> utc_time() override;
+    bool load(const char* key, const Receiver& receiver) override;
     std::optional<Point> touch() override;
     void draw(const Area& area, const uint16_t* pixels) override;
 

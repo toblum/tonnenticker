@@ -79,6 +79,8 @@ static void test_screen_can_be_saved_as_an_image() {
     TEST_ASSERT_EQUAL_MEMORY("\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\x01\x40\0\0\0\xf0", header, 24);
 }
 
+void run_main_screen_tests();
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_shows_local_time_and_date);
@@ -88,5 +90,6 @@ int main() {
     RUN_TEST(test_tapping_the_button_switches_the_language);
     RUN_TEST(test_tapping_elsewhere_changes_nothing);
     RUN_TEST(test_screen_can_be_saved_as_an_image);
+    run_main_screen_tests();
     return UNITY_END();
 }

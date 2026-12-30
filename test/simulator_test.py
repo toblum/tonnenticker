@@ -41,7 +41,8 @@ def decode_png(data):
 class SimulatorTest(unittest.TestCase):
     def setUp(self):
         self.process = subprocess.Popen(
-            [SIMULATOR, "--port", "0", "--time", "2027-03-08T14:59"],
+            # Without dates the screen has a button to touch.
+            [SIMULATOR, "--port", "0", "--time", "2027-03-08T14:59", "--response", ""],
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -96,16 +97,25 @@ class SimulatorTest(unittest.TestCase):
 
 
 class ScreenshotTest(unittest.TestCase):
-    def test_saves_an_image_and_exits(self):
+    def screenshot(self, *options):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "screen.png")
             subprocess.run(
-                [SIMULATOR, "--time", "2027-03-08T14:59", "--screenshot", path],
+                [SIMULATOR, "--time", "2027-03-08T14:59", "--screenshot", path, *options],
                 check=True,
                 timeout=10,
+                cwd=ROOT,
             )
             with open(path, "rb") as file:
-                self.assertEqual((320, 240), decode_png(file.read())[:2])
+                return decode_png(file.read())
+
+    def test_saves_an_image_and_exits(self):
+        self.assertEqual((320, 240), self.screenshot()[:2])
+
+    def test_shows_the_stored_response_in_the_chosen_language(self):
+        german = self.screenshot()
+        self.assertNotEqual(german, self.screenshot("--language", "en"))
+        self.assertNotEqual(german, self.screenshot("--response", ""))
 
 
 if __name__ == "__main__":

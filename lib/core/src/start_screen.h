@@ -12,7 +12,7 @@ namespace tonnenticker {
 // Shows time and date and lets the user switch the language.
 class StartScreen {
 public:
-    explicit StartScreen(lv_obj_t* parent);
+    StartScreen(lv_obj_t* parent, Language language);
     StartScreen(const StartScreen&) = delete;
     StartScreen& operator=(const StartScreen&) = delete;
 
@@ -23,7 +23,7 @@ private:
     void switch_language();
     void refresh();
 
-    Language language_ = Language::kGerman;
+    Language language_;
     std::optional<std::time_t> minute_;
     lv_obj_t* time_;
     lv_obj_t* date_;

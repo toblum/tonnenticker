@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <string>
 
 #include "platform.h"
@@ -14,6 +15,7 @@ public:
     // Controls
     void advance(uint32_t ms) { uptime_ms_ += ms; }
     void set_utc_time(std::optional<std::time_t> time);
+    void store(const std::string& key, const std::string& value) { stored_[key] = value; }
     void press(Point point) { touch_ = point; }
     void release() { touch_.reset(); }
 
@@ -26,6 +28,7 @@ public:
     // Platform
     uint32_t uptime_ms() override { return uptime_ms_; }
     std::optional<std::time_t> utc_time() override;
+    bool load(const char* key, const Receiver& receiver) override;
     std::optional<Point> touch() override { return touch_; }
     void draw(const Area& area, const uint16_t* pixels) override;
 
@@ -33,6 +36,7 @@ private:
     uint32_t uptime_ms_ = 0;
     uint32_t time_set_at_ms_ = 0;
     std::optional<std::time_t> time_;
+    std::map<std::string, std::string> stored_;
     std::optional<Point> touch_;
     uint32_t revision_ = 0;
     std::array<uint16_t, kScreenWidth * kScreenHeight> pixels_{};

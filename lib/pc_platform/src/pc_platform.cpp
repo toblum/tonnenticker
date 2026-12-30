@@ -16,6 +16,16 @@ std::optional<std::time_t> PcPlatform::utc_time() {
     return *time_ + (uptime_ms_ - time_set_at_ms_) / 1000;
 }
 
+bool PcPlatform::load(const char* key, const Receiver& receiver) {
+    // Small, odd pieces, so a reader cannot rely on where they end.
+    constexpr size_t kPieceSize = 61;
+    const auto found = stored_.find(key);
+    if (found == stored_.end()) return false;
+    const std::string_view value = found->second;
+    for (size_t i = 0; i < value.size(); i += kPieceSize) receiver(value.substr(i, kPieceSize));
+    return true;
+}
+
 void PcPlatform::draw(const Area& area, const uint16_t* pixels) {
     for (int row = 0; row < area.height; ++row) {
         for (int column = 0; column < area.width; ++column) {

@@ -6,7 +6,9 @@
 #include <cstring>
 #include <ctime>
 #include <exception>
+#include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 
 #include "app.h"
@@ -24,6 +26,8 @@ constexpr uint32_t kMinimumTouchMs = 80;
 struct Options {
     int port = 8080;
     std::optional<std::tm> local_time;
+    std::string language = "de";
+    std::string response = "test/fixtures/binable_bremen_town_hall.json";
     std::string screenshot;
 };
 
@@ -32,6 +36,9 @@ struct Options {
                  "Options:\n"
                  "  --port N                  Port of the web page, default 8080\n"
                  "  --time YYYY-MM-DDTHH:MM   Local time to start at, default now\n"
+                 "  --language de|en          Default de\n"
+                 "  --response FILE.json      Response from binable, default the town hall in\n"
+                 "                            Bremen, \"\" for a device that is not set up yet\n"
                  "  --screenshot FILE.png     Save the first screen and exit\n");
     std::exit(2);
 }
@@ -50,6 +57,10 @@ Options parse_options(int argc, char** argv) {
             if (!end || *end) exit_with_usage();
             time.tm_isdst = -1;
             options.local_time = time;
+        } else if (name == "--language") {
+            options.language = value;
+        } else if (name == "--response") {
+            options.response = value;
         } else if (name == "--screenshot") {
             options.screenshot = value;
         } else {
@@ -59,11 +70,23 @@ Options parse_options(int argc, char** argv) {
     return options;
 }
 
+std::string read_file(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    std::stringstream content;
+    content << file.rdbuf();
+    if (!file) {
+        std::fprintf(stderr, "Cannot read %s\n", path.c_str());
+        std::exit(1);
+    }
+    return content.str();
+}
+
 Response status(int code) { return {code, "text/plain", ""}; }
 
 class Simulator {
 public:
-    explicit Simulator(const Options& options) : app_(platform_) {
+    explicit Simulator(const Options& options)
+        : platform_(prepare_platform(options)), app_(platform_) {
         // The app has set its time zone by now, so this is local time as the app sees it.
         std::tm local_time = options.local_time.value_or(std::tm{});
         platform_.set_utc_time(options.local_time ? std::mktime(&local_time)
@@ -92,6 +115,13 @@ public:
     }
 
 private:
+    static PcPlatform prepare_platform(const Options& options) {
+        PcPlatform platform;
+        platform.store("language", options.language);
+        if (!options.response.empty()) platform.store("response", read_file(options.response));
+        return platform;
+    }
+
     void advance(uint32_t ms) {
         platform_.advance(ms);
         if (releasing_ && platform_.uptime_ms() - touched_at_ms_ >= kMinimumTouchMs) {

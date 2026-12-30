@@ -4,7 +4,11 @@
 
 #include <cstdlib>
 #include <optional>
+#include <string>
+#include <utility>
 
+#include "binable.h"
+#include "main_screen.h"
 #include "start_screen.h"
 
 namespace tonnenticker {
@@ -16,12 +20,28 @@ constexpr int kDrawBufferLines = 24;
 // Until the address decides, see docs/planung.md.
 constexpr char kTimeZone[] = "CET-1CEST,M3.5.0,M10.5.0/3";
 
+Language load_language(Platform& platform) {
+    std::string value;
+    platform.load("language", [&](std::string_view piece) { value += piece; });
+    return value == "en" ? Language::kEnglish : Language::kGerman;
+}
+
+std::optional<Schedule> load_schedule(Platform& platform) {
+    Binable binable;
+    Provider& provider = binable;
+    if (!platform.load("response", [&](std::string_view piece) { provider.read(piece); })) {
+        return std::nullopt;
+    }
+    return provider.finish();
+}
+
 }  // namespace
 
 struct App::State {
     Platform& platform;
     uint32_t last_uptime_ms;
-    std::optional<StartScreen> screen;
+    std::optional<StartScreen> start_screen;  // while there are no dates
+    std::optional<MainScreen> main_screen;
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
     explicit State(Platform& platform)
@@ -41,7 +61,12 @@ struct App::State {
         lv_indev_set_user_data(touch, this);
         lv_indev_set_read_cb(touch, read_touch);
 
-        screen.emplace(lv_screen_active());
+        const Language language = load_language(platform);
+        if (std::optional<Schedule> schedule = load_schedule(platform)) {
+            main_screen.emplace(lv_screen_active(), std::move(*schedule), language);
+        } else {
+            start_screen.emplace(lv_screen_active(), language);
+        }
     }
 
     ~State() { lv_deinit(); }
@@ -75,7 +100,12 @@ void App::update() {
     lv_tick_inc(uptime_ms - state_->last_uptime_ms);
     state_->last_uptime_ms = uptime_ms;
 
-    state_->screen->show(state_->platform.utc_time());
+    const std::optional<std::time_t> utc_time = state_->platform.utc_time();
+    if (state_->main_screen) {
+        state_->main_screen->show(utc_time);
+    } else {
+        state_->start_screen->show(utc_time);
+    }
     lv_timer_handler();
 }
 

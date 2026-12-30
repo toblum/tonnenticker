@@ -5,10 +5,13 @@
 #include <lvgl.h>
 #include <unity.h>
 
+#include <algorithm>
 #include <cstring>
 #include <ctime>
 #include <memory>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include "app.h"
 #include "pc_platform.h"
@@ -30,8 +33,12 @@ class AppDriver {
 public:
     PcPlatform platform;
 
-    explicit AppDriver(std::optional<std::time_t> time) {
+    // Without a response the device has not been set up yet.
+    explicit AppDriver(std::optional<std::time_t> time, const std::string& response = "",
+                       const std::string& language = "de") {
         platform.set_utc_time(time);
+        platform.store("language", language);
+        if (!response.empty()) platform.store("response", response);
         app_ = std::make_unique<App>(platform);
         run_for(200);
     }
@@ -47,6 +54,51 @@ public:
     bool shows(const std::string& text) const {
         lv_obj_t* label = find(lv_screen_active(), text);
         return label && is_drawn(label);
+    }
+
+    // All visible texts from top to bottom, those in the same line from left to right.
+    std::vector<std::string> visible_texts() const {
+        std::vector<lv_obj_t*> labels = visible_labels();
+        std::sort(labels.begin(), labels.end(), [](lv_obj_t* a, lv_obj_t* b) {
+            const lv_area_t first = coords(a), second = coords(b);
+            return std::tie(first.y1, first.x1) < std::tie(second.y1, second.x1);
+        });
+        std::vector<std::string> texts;
+        for (lv_obj_t* label : labels) texts.push_back(lv_label_get_text(label));
+        return texts;
+    }
+
+    // Describes the first text that is cut off, overlaps another one or cannot be seen.
+    // Empty if all is well.
+    std::string layout_problem() const {
+        const std::vector<lv_obj_t*> labels = visible_labels();
+        for (lv_obj_t* label : labels) {
+            const std::string text = lv_label_get_text(label);
+            if (!is_drawn(label)) return "not on the screen: " + text;
+            const lv_area_t area = coords(label);
+            const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+            lv_point_t needed;
+            lv_text_get_size(&needed, text.c_str(), font, 0, 0, lv_area_get_width(&area),
+                             LV_TEXT_FLAG_NONE);
+            if (needed.y > lv_area_get_height(&area)) return "cut off: " + text;
+            for (size_t start = 0; start < text.size();) {
+                const size_t end = std::min(text.find_first_of(" -", start), text.size());
+                lv_text_get_size(&needed, text.substr(start, end - start).c_str(), font, 0, 0,
+                                 LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                if (needed.x > lv_area_get_width(&area)) {
+                    return "broken inside a word: " + text;
+                }
+                start = end + 1;
+            }
+            for (lv_obj_t* other : labels) {
+                const lv_area_t other_area = coords(other);
+                if (label != other && area.x1 <= other_area.x2 && other_area.x1 <= area.x2 &&
+                    area.y1 <= other_area.y2 && other_area.y1 <= area.y2) {
+                    return "overlap: " + text + " / " + lv_label_get_text(other);
+                }
+            }
+        }
+        return "";
     }
 
     void tap(const std::string& text) {
@@ -66,6 +118,24 @@ public:
 
 private:
     std::unique_ptr<App> app_;
+
+    static lv_area_t coords(lv_obj_t* object) {
+        lv_area_t area;
+        lv_obj_get_coords(object, &area);
+        return area;
+    }
+
+    static std::vector<lv_obj_t*> visible_labels(lv_obj_t* object = lv_screen_active()) {
+        std::vector<lv_obj_t*> labels;
+        if (lv_obj_is_hidden(object)) return labels;
+        if (lv_obj_check_type(object, &lv_label_class)) labels.push_back(object);
+        for (uint32_t i = 0; i < lv_obj_get_child_count(object); ++i) {
+            for (lv_obj_t* label : visible_labels(lv_obj_get_child(object, i))) {
+                labels.push_back(label);
+            }
+        }
+        return labels;
+    }
 
     static lv_obj_t* find(lv_obj_t* object, const std::string& text) {
         if (lv_obj_is_hidden(object)) return nullptr;
