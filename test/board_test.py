@@ -1,17 +1,20 @@
 """Short check of a board running the developer version: python3 test/board_test.py
 
-Needs the built simulator, because the board has to show exactly the same pictures. The clock of
-the board must not be set, so run it right after flashing.
+Needs the built simulator, because the board has to show exactly the same pictures. Removes the
+dates stored on the board.
 """
 
 import http.client
+import json
 import os
 import random
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -44,10 +47,9 @@ class LossyPort:
 class Simulator:
     """Offers the same functions as the board."""
 
-    def __init__(self):
+    def __init__(self, time_and_date="unknown", response=""):
         self.process = subprocess.Popen(
-            # The board has no dates stored either.
-            [SIMULATOR, "--port", "0", "--time", "unknown", "--response", ""],
+            [SIMULATOR, "--port", "0", "--time", time_and_date, "--response", response],
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -81,9 +83,23 @@ class BoardTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = board_tool.open_port(board_tool.find_port())
         cls.addClassCleanup(cls.port.close)
-        board_tool.reset(cls.port)
-        time.sleep(2.5)
         cls.board = board_tool.Board(cls.port)
+        cls.start_empty()
+
+    @classmethod
+    def restart(cls):
+        board_tool.reset(cls.port)
+        time.sleep(0.5)
+        cls.board.info()  # answers once the app runs
+        time.sleep(0.3)
+
+    @classmethod
+    def start_empty(cls):
+        for key in ("response", "done"):
+            cls.board.save(key)
+        cls.restart()
+        cls.board.set_time(0)
+        time.sleep(0.2)
 
     def test_chips_answer(self):
         info = self.board.info()
@@ -103,6 +119,55 @@ class BoardTest(unittest.TestCase):
             self.assertTrue(simulator.picture() == picture, f"different picture after {tap}")
             pictures.append(picture)
         self.assertNotEqual(pictures[0], pictures[1], "the tap did nothing")
+
+    def brightest_led(self):
+        seen = []
+        end = time.monotonic() + 3.5  # a little more than one pulse
+        while time.monotonic() < end:
+            seen.append([int(value) for value in self.board.info()["led"].split(",")])
+        return max(seen, key=sum)
+
+    def test_done_ends_the_reminder_and_survives_a_restart(self):
+        evening = datetime(2027, 1, 5, 17, 0, tzinfo=timezone.utc)
+        response = json.dumps(
+            {"typeMap": {}, "collections": {"paper": {"dates": ["2027-01-06", "2027-01-20"]}}}
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
+            file.write(response)
+            file.flush()
+            simulator = Simulator("2027-01-05T18:00", file.name)
+        self.addCleanup(simulator.stop)
+        self.addCleanup(self.start_empty)
+
+        def restart():
+            self.restart()
+            self.board.set_time(int(evening.timestamp()))
+            time.sleep(0.5)
+
+        def assert_same_picture():
+            picture = decode_png(board_tool.png(self.board.screenshot()))
+            self.assertTrue(simulator.picture() == picture)
+
+        self.board.save("response", response)
+        restart()
+        assert_same_picture()
+        red, green, blue = self.brightest_led()
+        self.assertGreater(blue, 100)
+        self.assertGreater(blue, 3 * max(red, green))
+
+        for board in (simulator, self.board):
+            board.tap(160, 200)  # done
+        assert_same_picture()
+        self.assertEqual([0, 0, 0], self.brightest_led())
+
+        restart()
+        assert_same_picture()
+        self.assertEqual([0, 0, 0], self.brightest_led())
+
+        for board in (simulator, self.board):
+            board.tap(266, 32)  # and back
+        assert_same_picture()
+        self.assertGreater(self.brightest_led()[2], 100)
 
     def test_opening_the_port_does_not_restart_the_board(self):
         before = int(self.board.info()["uptime_ms"])
@@ -129,8 +194,7 @@ class BoardTest(unittest.TestCase):
             [0xF800, 0x07E0, 0x001F, 0xFFE0, 0xFFFF, 0x0000],
             [int.from_bytes(color, "little") for color in colors],
         )
-        board_tool.reset(self.port)  # the app does not know that it has to redraw
-        time.sleep(2.5)
+        self.restart()  # the app does not know that it has to redraw
 
     def test_rejects_points_outside_the_screen(self):
         with self.assertRaises(board_tool.BoardError):

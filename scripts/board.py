@@ -7,6 +7,8 @@
   board.py tap X Y                  touch and let go, 320x240, origin top left
   board.py touch X Y / release      the same in two steps, for dragging and holding
   board.py led RED GREEN BLUE       0 to 255 each
+  board.py time UNIX_SECONDS        set the clock, 0 makes it unknown again
+  board.py save KEY [FILE]          store a short value, or remove it; used after the next start
   board.py pattern                  test pattern for the acceptance checklist
   board.py log [SECONDS] [--reset]  serial output, optionally from the start
 
@@ -117,6 +119,13 @@ class Board:
             raise BoardError("The board sent an incomplete row.")
         return pixels
 
+    def set_time(self, unix_seconds):
+        self.request(f"time {unix_seconds}")
+
+    def save(self, key, value=""):
+        """At most about 450 characters without line breaks."""
+        self.request(f"save {key} {value}")
+
     def touch(self, x, y):
         self.request(f"touch {x} {y}")
 
@@ -203,6 +212,10 @@ def main():
     led = commands.add_parser("led")
     for color in ("red", "green", "blue"):
         led.add_argument(color, type=int)
+    commands.add_parser("time").add_argument("seconds", type=int)
+    save = commands.add_parser("save")
+    save.add_argument("key")
+    save.add_argument("file", nargs="?")
     log = commands.add_parser("log")
     log.add_argument("seconds", type=float, nargs="?")
     log.add_argument("--reset", action="store_true")
@@ -230,6 +243,10 @@ def main():
             if options.reset:
                 reset(port)
             show_log(port, options.seconds)
+        elif options.command == "time":
+            board.set_time(options.seconds)
+        elif options.command == "save":
+            board.save(options.key, Path(options.file).read_text().strip() if options.file else "")
         elif options.command == "led":
             board.request(f"led {options.red} {options.green} {options.blue}")
         else:
