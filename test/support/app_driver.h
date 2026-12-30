@@ -35,12 +35,30 @@ public:
 
     // Without a response the device has not been set up yet.
     explicit AppDriver(std::optional<std::time_t> time, const std::string& response = "",
-                       const std::string& language = "de") {
+                       const std::string& language = "de", const Settings& settings = {})
+        : settings_(settings) {
         platform.set_utc_time(time);
         platform.store("language", language);
         if (!response.empty()) platform.store("response", response);
-        app_ = std::make_unique<App>(platform);
+        restart();
+    }
+
+    // Only what the platform has stored survives. The clock keeps running.
+    void restart() {
+        app_.reset();
+        app_ = std::make_unique<App>(platform, settings_);
         run_for(200);
+    }
+
+    // Restarts with other dates, as if the provider had changed them.
+    void restart_with(const std::string& response) {
+        platform.store("response", response);
+        restart();
+    }
+
+    void set_time(std::optional<std::time_t> time) {
+        platform.set_utc_time(time);
+        run_for(100);
     }
 
     void run_for(uint32_t ms) {
@@ -117,6 +135,7 @@ public:
     }
 
 private:
+    const Settings settings_;
     std::unique_ptr<App> app_;
 
     static lv_area_t coords(lv_obj_t* object) {

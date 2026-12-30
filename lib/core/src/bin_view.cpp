@@ -4,7 +4,8 @@
 
 namespace tonnenticker {
 
-static_assert(kLargeBinSize == LARGE_BIN_SIZE && kSmallBinSize == SMALL_BIN_SIZE);
+static_assert(kHugeBinSize == HUGE_BIN_SIZE && kLargeBinSize == LARGE_BIN_SIZE &&
+              kSmallBinSize == SMALL_BIN_SIZE);
 
 namespace {
 
@@ -60,8 +61,14 @@ void draw_bin(lv_event_t* event) {
     lv_obj_t* object = lv_event_get_target_obj(event);
     lv_layer_t* target = lv_event_get_layer(event);
     const Style& style = style_of(object);
-    const bool large = lv_obj_get_width(object) == kLargeBinSize;
-    const bin_shape_images_t& shape = (large ? large_bin_shapes : small_bin_shapes)[style.shape];
+    const int size = lv_obj_get_width(object);
+    const bin_shape_images_t* shapes = size == kHugeBinSize    ? huge_bin_shapes
+                                       : size == kLargeBinSize ? large_bin_shapes
+                                                               : small_bin_shapes;
+    const image_layer_t* emblems = size == kHugeBinSize    ? huge_bin_emblems
+                                   : size == kLargeBinSize ? large_bin_emblems
+                                                           : small_bin_emblems;
+    const bin_shape_images_t& shape = shapes[style.shape];
     const lv_color_t color = lv_obj_get_style_bg_color(object, LV_PART_MAIN);
     lv_area_t area;
     lv_obj_get_coords(object, &area);
@@ -70,8 +77,7 @@ void draw_bin(lv_event_t* event) {
     for (int i = 0; i < 3; ++i) draw_layer(target, shape.layers[i], area.x1, area.y1, colors[i]);
     if (shape.emblem_x >= 0) {
         // The pin has a white disc, so its symbol takes the colour instead.
-        draw_layer(target, (large ? large_bin_emblems : small_bin_emblems)[style.emblem],
-                   area.x1 + shape.emblem_x, area.y1 + shape.emblem_y,
+        draw_layer(target, emblems[style.emblem], area.x1 + shape.emblem_x, area.y1 + shape.emblem_y,
                    style.shape == SHAPE_PIN ? color : emblem_color(color));
     }
 }

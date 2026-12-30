@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include <string>
+
 namespace tonnenticker {
 
 namespace {
@@ -18,7 +20,8 @@ void DevicePlatform::begin() {
         ledcAttach(pin, kLedFrequency, 8);
         ledcOutputInvert(pin, kLedActiveLow);
     }
-    set_led(0, 0, 0);
+    set_led({0, 0, 0});
+    storage_.begin("tonnenticker");
 
     display_.init();
     display_.setRotation(Display::kLandscape);
@@ -33,8 +36,21 @@ std::optional<std::time_t> DevicePlatform::utc_time() {
     return now;
 }
 
-// Nothing is stored on the board yet.
-bool DevicePlatform::load(const char*, const Receiver&) { return false; }
+bool DevicePlatform::load(const char* key, const Receiver& receiver) {
+    if (!storage_.isKey(key)) return false;
+    std::string value(storage_.getBytesLength(key), '\0');
+    storage_.getBytes(key, &value[0], value.size());
+    receiver(value);
+    return true;
+}
+
+void DevicePlatform::save(const char* key, std::string_view value) {
+    if (value.empty()) {  // cannot be stored
+        if (storage_.isKey(key)) storage_.remove(key);
+        return;
+    }
+    storage_.putBytes(key, value.data(), value.size());
+}
 
 std::optional<Point> DevicePlatform::touch() {
 #ifdef TONNENTICKER_DEV
@@ -58,15 +74,20 @@ void DevicePlatform::draw(const Area& area, const uint16_t* pixels) {
                        reinterpret_cast<const lgfx::rgb565_t*>(pixels));
 }
 
-void DevicePlatform::set_led(uint8_t red, uint8_t green, uint8_t blue) {
-    ledcWrite(kLedRedPin, red);
-    ledcWrite(kLedGreenPin, green);
-    ledcWrite(kLedBluePin, blue);
+void DevicePlatform::set_led(Color color) {
+    ledcWrite(kLedRedPin, color.red);
+    ledcWrite(kLedGreenPin, color.green);
+    ledcWrite(kLedBluePin, color.blue);
 }
 
 int DevicePlatform::light() { return analogRead(kLightSensorPin); }
 
 #ifdef TONNENTICKER_DEV
+Color DevicePlatform::led() {
+    const auto read = [](int pin) { return static_cast<uint8_t>(ledcRead(pin)); };
+    return {read(kLedRedPin), read(kLedGreenPin), read(kLedBluePin)};
+}
+
 void DevicePlatform::read_row(int y, uint16_t* pixels) {
     display_.readRect(0, y, kScreenWidth, 1, reinterpret_cast<lgfx::rgb565_t*>(pixels));
 }

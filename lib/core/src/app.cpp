@@ -6,8 +6,11 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "bin_view.h"
 #include "binable.h"
+#include "led_signal.h"
 #include "main_screen.h"
 #include "start_screen.h"
 
@@ -39,13 +42,17 @@ std::optional<Schedule> load_schedule(Platform& platform) {
 
 struct App::State {
     Platform& platform;
+    const Settings settings;
     uint32_t last_uptime_ms;
     std::optional<StartScreen> start_screen;  // while there are no dates
     std::optional<MainScreen> main_screen;
+    std::vector<Color> led_colors;  // of the bins to be put out, usually none
+    uint32_t led_started_ms = 0;
+    std::optional<Color> led;
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
-    explicit State(Platform& platform)
-        : platform(platform), last_uptime_ms(platform.uptime_ms()) {
+    explicit State(Platform& platform, const Settings& settings)
+        : platform(platform), settings(settings), last_uptime_ms(platform.uptime_ms()) {
         setenv("TZ", kTimeZone, 1);
         tzset();
 
@@ -63,13 +70,36 @@ struct App::State {
 
         const Language language = load_language(platform);
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
-            main_screen.emplace(lv_screen_active(), std::move(*schedule), language);
+            main_screen.emplace(lv_screen_active(), std::move(*schedule), language, platform,
+                                settings);
         } else {
             start_screen.emplace(lv_screen_active(), language);
         }
     }
 
     ~State() { lv_deinit(); }
+
+    void choose_led_colors(const Collection* reminder) {
+        if (led_colors.empty()) led_started_ms = last_uptime_ms;
+        led_colors.clear();
+        if (!reminder) return;
+        for (const Bin& bin : reminder->bins) {
+            const lv_color_t color = default_color(bin.type);
+            led_colors.push_back(led_color({color.red, color.green, color.blue}));
+        }
+    }
+
+    void update_led() {
+        const Color next = led_colors.empty()
+                               ? Color{0, 0, 0}
+                               : led_pulse(led_colors, last_uptime_ms - led_started_ms,
+                                           settings.led_brightness);
+        if (led && led->red == next.red && led->green == next.green && led->blue == next.blue) {
+            return;
+        }
+        led = next;
+        platform.set_led(next);
+    }
 
     static void draw(lv_display_t* display, const lv_area_t* area, uint8_t* pixels) {
         auto* state = static_cast<State*>(lv_display_get_user_data(display));
@@ -91,7 +121,8 @@ struct App::State {
     }
 };
 
-App::App(Platform& platform) : state_(std::make_unique<State>(platform)) {}
+App::App(Platform& platform, const Settings& settings)
+    : state_(std::make_unique<State>(platform, settings)) {}
 
 App::~App() = default;
 
@@ -102,10 +133,13 @@ void App::update() {
 
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     if (state_->main_screen) {
-        state_->main_screen->show(utc_time);
+        if (state_->main_screen->show(utc_time)) {
+            state_->choose_led_colors(state_->main_screen->reminder());
+        }
     } else {
         state_->start_screen->show(utc_time);
     }
+    state_->update_led();
     lv_timer_handler();
 }
 

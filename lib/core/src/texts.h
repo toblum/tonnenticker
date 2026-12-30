@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "schedule.h"
 
 namespace tonnenticker {
@@ -30,9 +32,18 @@ struct Texts {
     const char* no_dates;
     const char* no_dates_hint;
     const char* no_further_dates;
+    const char* put_out_today;
+    const char* collection_today_format;     // day
+    const char* collection_tomorrow_format;  // day
+    const char* mark_as_done;
+    const char* done;
+    const char* done_question;
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name
 };
 
 const Texts& texts(Language language);
+
+std::string format_day(Day day, const Texts& text);        // "Mi 6. Januar"
+std::string format_short_day(Day day, const Texts& text);  // "Mi 6. Jan"
 
 }  // namespace tonnenticker

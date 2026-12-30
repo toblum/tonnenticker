@@ -1,91 +1,24 @@
 #include "../support/app_driver.h"
+#include "../support/responses.h"
 
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 
 using namespace tonnenticker;
-
-// A real response for the town hall in Bremen, recorded on 31 December 2026.
-static std::string bremen() {
-    std::ifstream file("test/fixtures/binable_bremen_town_hall.json");
-    std::stringstream content;
-    content << file.rdbuf();
-    TEST_ASSERT_FALSE_MESSAGE(content.str().empty(), "Fixture missing");
-    return content.str();
-}
 
 static void save(const AppDriver& app, const std::string& name) {
     std::filesystem::create_directories(".pio/screenshots");
     TEST_ASSERT_TRUE(app.platform.save_png(".pio/screenshots/main-" + name + ".png"));
 }
 
-// A response in binable's format.
-struct Dates {
-    std::string key;
-    std::vector<std::string> dates;
-    std::string name = "Name von binable";
-};
-static std::string response(const std::vector<Dates>& collections) {
-    std::string names, lists;
-    for (const Dates& type : collections) {
-        std::string dates;
-        for (const std::string& date : type.dates) {
-            dates += (dates.empty() ? "\"" : ",\"") + date + "\"";
-        }
-        const std::string comma = names.empty() ? "" : ",";
-        names += comma + "\"" + type.key + "\":\"" + type.name + "\"";
-        lists += comma + "\"" + type.key + "\":{\"dates\":[" + dates + "],\"next\":null}";
-    }
-    return "{\"typeMap\":{" + names + "},\"collections\":{" + lists + "},\"empty\":false}";
+// Leaves the everyday view alone.
+static Settings no_reminder() {
+    Settings settings;
+    settings.reminder_start = 24 * 60;
+    settings.reminder_end = 0;
+    return settings;
 }
 
-static void assert_texts(const AppDriver& app, std::vector<std::string> expected) {
-    std::vector<std::string> actual = app.visible_texts();
-    std::string all;
-    for (const std::string& text : actual) all += "[" + text + "]";
-    std::sort(expected.begin(), expected.end());
-    std::sort(actual.begin(), actual.end());
-    TEST_ASSERT_TRUE_MESSAGE(expected == actual, all.c_str());
-}
-
-static void assert_layout(const AppDriver& app) {
-    TEST_ASSERT_EQUAL_STRING("", app.layout_problem().c_str());
-}
-
-static int count_color(const AppDriver& app, uint32_t rgb, Area area) {
-    const uint16_t wanted = (rgb >> 19 & 0x1F) << 11 | (rgb >> 10 & 0x3F) << 5 | (rgb >> 3 & 0x1F);
-    int count = 0;
-    for (int y = area.y; y < area.y + area.height; ++y) {
-        for (int x = area.x; x < area.x + area.width; ++x) {
-            if (app.platform.pixel(x, y) == wanted) ++count;
-        }
-    }
-    return count;
-}
 constexpr Area kAboveTheStreet{0, 45, kScreenWidth, 65};
-
-struct Known {
-    const char* key;
-    const char* german;
-    const char* english;
-};
-static const Known kKnown[] = {
-    {"residualWaste", "Restmüll", "Residual waste"},
-    {"residualWasteLessFrequent", "Restmüll (seltener)", "Residual waste (less often)"},
-    {"residualWasteContainer", "Restmüll-Container", "Residual container"},
-    {"residualWasteContainerLessFrequent", "Container (seltener)", "Container (less often)"},
-    {"bio", "Bio", "Organic waste"},
-    {"paper", "Papier", "Paper"},
-    {"reusableMaterials", "Wertstoff", "Recyclables"},
-    {"glassContainer", "Altglas", "Glass"},
-    {"collectionStation", "Sammelstelle", "Collection point"},
-    {"christmasTree", "Weihnachtsbaum", "Christmas tree"},
-    {"toxic", "Schadstoffe", "Hazardous waste"},
-    {"diaper", "Windeln", "Nappies"},
-    {"hedgeTreeTrimming", "Heckenschnitt", "Hedge trimmings"},
-    {"fleaMarket", "Trödelmarkt", "Flea market"},
-};
 
 static void test_shows_the_next_and_the_three_following_collections() {
     AppDriver app(utc(2027, 1, 4, 12, 0), bremen());
@@ -110,7 +43,7 @@ static void test_shows_everything_in_english() {
 }
 
 static void test_a_collection_stays_until_midnight() {
-    AppDriver app(utc(2027, 1, 5, 22, 59, 58), bremen());
+    AppDriver app(utc(2027, 1, 5, 22, 59, 58), bremen(), "de", no_reminder());
     assert_texts(app, {"Morgen", "Mittwoch", "6. Januar", "Papier", "Wertstoff",
                        "Di 12. Jan", "Weihnachtsbaum", "Mi 13. Jan", "Restmüll", "Bio",
                        "Mi 20. Jan", "Papier", "Wertstoff"});
@@ -138,17 +71,17 @@ static void test_tomorrow_across_the_turn_of_the_year() {
 static void test_days_around_the_clock_changes() {
     const std::string dates = response({{"paper", {"2027-03-28", "2027-03-29", "2027-10-31",
                                                    "2027-11-01"}}});
-    AppDriver app(utc(2027, 3, 27, 22, 59, 58), dates);
+    AppDriver app(utc(2027, 3, 27, 22, 59, 58), dates, "de", no_reminder());
     ASSERT_SHOWS(app, "Morgen");
     ASSERT_SHOWS(app, "28. März");
     app.run_for(3000);  // the day with 23 hours
     ASSERT_SHOWS(app, "Heute");
-    ASSERT_SHOWS(app, "28. März");
+    ASSERT_SHOWS(app, "So 28. März");
     app.platform.set_utc_time(utc(2027, 3, 28, 21, 59, 58));
     app.run_for(1000);
-    ASSERT_SHOWS(app, "28. März");
+    ASSERT_SHOWS(app, "So 28. März");
     app.run_for(2000);
-    ASSERT_SHOWS(app, "29. März");
+    ASSERT_SHOWS(app, "Mo 29. März");
     ASSERT_SHOWS(app, "Heute");
 
     app.platform.set_utc_time(utc(2027, 10, 30, 21, 59, 58));
@@ -156,18 +89,18 @@ static void test_days_around_the_clock_changes() {
     ASSERT_SHOWS(app, "Morgen");
     app.run_for(2000);  // the day with 25 hours
     ASSERT_SHOWS(app, "Heute");
-    ASSERT_SHOWS(app, "31. Oktober");
+    ASSERT_SHOWS(app, "So 31. Oktober");
     app.platform.set_utc_time(utc(2027, 10, 31, 22, 59, 58));
     app.run_for(1000);
-    ASSERT_SHOWS(app, "31. Oktober");
+    ASSERT_SHOWS(app, "So 31. Oktober");
     app.run_for(2000);
-    ASSERT_SHOWS(app, "1. November");
+    ASSERT_SHOWS(app, "Mo 1. November");
 }
 
 static void test_a_card_can_be_tomorrow() {
     AppDriver app(utc(2027, 1, 6, 12, 0),
                   response({{"paper", {"2027-01-06"}}, {"bio", {"2027-01-07", "2027-01-08"}}}));
-    assert_texts(app, {"Heute", "Mittwoch", "6. Januar", "Papier", "Morgen", "Bio", "Fr 8. Jan",
+    assert_texts(app, {"Heute", "Mi 6. Januar", "Erledigt?", "Papier", "Morgen", "Bio", "Fr 8. Jan",
                        "Bio"});
 }
 

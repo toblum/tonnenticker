@@ -5,7 +5,9 @@
 #include <Arduino.h>
 #include <esp_rom_crc.h>
 #include <mbedtls/base64.h>
+#include <sys/time.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <vector>
@@ -97,11 +99,25 @@ std::string DevConsole::execute(const std::string& command) {
         return "ok";
     }
     if (std::sscanf(command.c_str(), "led %d %d %d", &a, &b, &c) == 3) {
-        platform_.set_led(constrain(a, 0, 255), constrain(b, 0, 255), constrain(c, 0, 255));
+        const auto level = [](int value) { return static_cast<uint8_t>(constrain(value, 0, 255)); };
+        platform_.set_led({level(a), level(b), level(c)});
         return "ok";
     }
     if (command == "pattern") {
         draw_test_pattern();
+        return "ok";
+    }
+    long long seconds = 0;
+    if (std::sscanf(command.c_str(), "time %lld", &seconds) == 1) {
+        const timeval now{static_cast<time_t>(seconds), 0};
+        settimeofday(&now, nullptr);
+        return "ok";
+    }
+    char key[16];
+    if (std::sscanf(command.c_str(), "save %15s%n", key, &a) == 1) {
+        // Without a value the key is removed.
+        const size_t start = std::min(command.size(), static_cast<size_t>(a) + 1);
+        platform_.save(key, command.substr(start));
         return "ok";
     }
     return "error unknown command";
@@ -110,9 +126,12 @@ std::string DevConsole::execute(const std::string& command) {
 std::string DevConsole::info() {
     Display& display = platform_.display();
     const std::optional<uint8_t> touch_id = display.touch_chip_id();
-    return format("uptime_ms=%lu display=%s touch_id=%s light=%d heap_free=%lu heap_low=%lu",
+    const Color led = platform_.led();
+    return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d "
+                  "heap_free=%lu heap_low=%lu",
                   millis(), display.is_ili9341() ? "ILI9341" : "unknown",
-                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
+                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(), led.red, led.green,
+                  led.blue,
                   static_cast<unsigned long>(ESP.getFreeHeap()),
                   static_cast<unsigned long>(ESP.getMinFreeHeap()));
 }
