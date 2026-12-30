@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+#define HUGE_BIN_SIZE 88
 #define LARGE_BIN_SIZE 72
 #define SMALL_BIN_SIZE 30
 #define SMALL_EMBLEM_SIZE 11
@@ -29,12 +30,16 @@ typedef struct {
 typedef enum { SHAPE_WHEELIE, SHAPE_CONTAINER, SHAPE_IGLOO, SHAPE_TREE, SHAPE_DRUM, SHAPE_SACK, SHAPE_BRANCHES, SHAPE_STALL, SHAPE_PIN } bin_shape_t;
 typedef enum { EMBLEM_BAG, EMBLEM_BAG_CLOCK, EMBLEM_PAPER, EMBLEM_LEAF, EMBLEM_RECYCLE, EMBLEM_BOTTLE, EMBLEM_BIN, EMBLEM_TREE, EMBLEM_WARNING, EMBLEM_DIAPER, EMBLEM_SHEARS, EMBLEM_STALL, EMBLEM_QUESTION } bin_emblem_t;
 
-extern const bin_shape_images_t large_bin_shapes[];  // by bin_shape_t
+extern const bin_shape_images_t huge_bin_shapes[];  // by bin_shape_t
+extern const bin_shape_images_t large_bin_shapes[];
 extern const bin_shape_images_t small_bin_shapes[];
-extern const image_layer_t large_bin_emblems[];  // by bin_emblem_t
+extern const image_layer_t huge_bin_emblems[];  // by bin_emblem_t
+extern const image_layer_t large_bin_emblems[];
 extern const image_layer_t small_bin_emblems[];
 extern const image_layer_t houses_image;
 extern const image_layer_t cat_image;
+extern const image_layer_t large_check_image;
+extern const image_layer_t small_check_image;
 
 #ifdef __cplusplus
 }

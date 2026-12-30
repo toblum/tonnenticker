@@ -179,3 +179,7 @@ export const houses = `
 export const cat = `
   <path d="M20 47Q14 47 15 40Q16 28 23 21Q20 16 21 9L22 2Q26 4 28.5 7.5H35.5Q38 4 42 2L43 9Q44 16 40 21Q46 28 47 40Q48 47 42 47Z"/>
   <path fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" d="M42 44.5H52Q60 44 59 36Q58 31 54 30"/>`;
+
+// 24 x 24, a tick for collections that are done.
+export const check =
+  `<path fill="none" stroke="#000" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" d="M4 13L9.5 18.5L20 6"/>`;
