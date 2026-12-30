@@ -18,7 +18,10 @@
 
 // Our own fonts contain umlauts and accents, see scripts/generate_fonts.sh.
 #define LV_FONT_MONTSERRAT_14 0
-#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(font_16) LV_FONT_DECLARE(font_28)
+#define LV_FONT_CUSTOM_DECLARE \
+    LV_FONT_DECLARE(font_16) LV_FONT_DECLARE(font_28) LV_FONT_DECLARE(font_condensed_12) \
+    LV_FONT_DECLARE(font_condensed_14) LV_FONT_DECLARE(font_condensed_17) \
+    LV_FONT_DECLARE(font_condensed_22) LV_FONT_DECLARE(font_headline)
 #define LV_USE_CUSTOM_FONT_DEFAULT 1
 #define LV_FONT_DEFAULT &font_16
 

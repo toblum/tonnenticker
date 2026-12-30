@@ -17,4 +17,4 @@ Ein kleines Display, das zeigt, welche Tonnen als Nächstes abgeholt werden, und
 
 ## Lizenz
 
-[MIT](LICENSE). Die Schrift Montserrat steht unter der [SIL Open Font License](lib/core/src/fonts/OFL.txt).
+[MIT](LICENSE). Die Schriften stehen unter der SIL Open Font License: [Montserrat](lib/core/src/fonts/OFL.txt) und [Barlow](lib/core/src/fonts/OFL-Barlow.txt).
