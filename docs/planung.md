@@ -31,20 +31,21 @@ Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen
 
 - Querformat (320×240), um 180° drehbar.
 - Oben groß die nächste **Abholung** mit farbigen **Tonnen**, Namen und Tag, zum Beispiel „Morgen, Mittwoch“. Darunter die drei folgenden als kleine Karten.
-- In der **Rausstell-Phase** füllt die nächste **Abholung** fast den ganzen Bildschirm, mit „Heute rausstellen“ und dem Button „Abholung erledigt“. Die folgenden schrumpfen auf eine Zeile.
-- Name und Symbol stehen immer neben der Farbe.
+- In der **Rausstell-Phase** füllt die nächste **Abholung** fast den ganzen Bildschirm, auf Orange statt Hellblau, mit „Heute rausstellen“, dem Tag der **Abholung** („Abholung morgen, Mi 6. Januar“) und dem Button „Abholung erledigt“. Die folgenden schrumpfen auf eine Zeile. Wird sie zu eng, entfällt die letzte.
+- Name und Symbol stehen immer neben der Farbe. Nur in dieser Zeile steht das Symbol allein.
 
 ### Rausstell-Phase
 
 - Sie beginnt am Vortag um 15 Uhr und endet am Tag der **Abholung** um 12 Uhr. Beide Zeiten sind einstellbar.
-- „Abholung erledigt“ beendet Hervorhebung und LED-Signal. Die **Abholung** bleibt bis Mitternacht ihres Tages mit Häkchen sichtbar. Erneutes Tippen nimmt „erledigt“ zurück.
+- „Abholung erledigt“ beendet Hervorhebung und LED-Signal. Die **Abholung** bleibt bis Mitternacht ihres Tages mit Häkchen sichtbar. Erneutes Tippen auf „Erledigt“ nimmt es zurück. Auch nach Ende der Phase lässt sich beides noch ändern.
+- Beginnt die Phase der folgenden **Abholung**, rückt diese nach vorn. Die heutige bleibt bis Mitternacht klein darunter stehen und lässt sich dort antippen.
 - Ans Reinholen wird nicht gesondert erinnert.
 
 ### LED
 
-- In der **Rausstell-Phase** pulsiert sie sanft in der Farbe der **Tonne**, bei mehreren im Wechsel. Schwarz wird weiß dargestellt.
+- In der **Rausstell-Phase** pulsiert sie sanft in der Farbe der **Tonne**, bei mehreren im Wechsel. Schwarz und Grau werden weiß dargestellt, die übrigen Farben kräftiger als auf dem Display.
 - Sonst und nach „erledigt“ ist sie aus. Fehler erscheinen nur auf dem Display.
-- Die Helligkeit ist einstellbar.
+- Die Helligkeit ist einstellbar, Standard sind 100 %.
 
 ### Farben
 

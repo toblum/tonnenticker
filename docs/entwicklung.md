@@ -82,6 +82,9 @@ python3 scripts/board.py touch 20 200          # halten, bis release folgt
 python3 scripts/board.py release
 python3 scripts/board.py log 10 --reset        # neu starten und 10 Sekunden mitlesen
 python3 scripts/board.py led 255 0 0
+python3 scripts/board.py time 1799168400       # Uhr stellen, UTC in Sekunden, 0 heißt unbekannt
+python3 scripts/board.py save response a.json  # Termine speichern, wirkt nach dem Neustart
+python3 scripts/board.py save done             # ohne Datei: Wert löschen
 python3 scripts/board.py pattern               # Testbild, bis zum Neustart
 ```
 
@@ -89,9 +92,11 @@ python3 scripts/board.py pattern               # Testbild, bis zum Neustart
 - Der Screenshot kommt aus dem Bildspeicher des Displays. Er zeigt, was angekommen ist, aber nicht, wie das Glas die Farben darstellt.
 - Jede Anfrage und jede Antwort trägt eine Prüfsumme und wird bei Verlust bis zu fünfmal wiederholt. Eine Prüfsumme über das ganze Bild erkennt, ob es sich beim Auslesen geändert hat.
 - Bilder von echten Geräten können eine Adresse zeigen. `captures/` ist deshalb von Git ausgenommen.
+- `save` nimmt höchstens etwa 450 Zeichen ohne Zeilenumbruch. Für eine ganze binable-Antwort reicht das nicht, für eine gekürzte schon: `{"typeMap":{},"collections":{"paper":{"dates":["2027-01-06"]}}}`
+- `led` wirkt nur außerhalb der Rausstell-Phase, sonst übernimmt sofort wieder die App.
 - Neue Befehle kommen in `DevConsole::execute` in `src/device/dev_console.cpp`. Sie müssen eine Wiederholung vertragen. Zugangsdaten dürfen weder in Antworten noch im Protokoll stehen.
 
-Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört dabei absichtlich die Übertragung. Die Uhr des Boards darf noch nicht gestellt sein:
+Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört dabei absichtlich die Übertragung. Außerdem prüft er Rausstell-Phase, LED und „erledigt“ über einen Neustart. Gespeicherte Termine auf dem Board löscht er:
 
 ```sh
 pio run -e simulator -e dev
@@ -107,8 +112,12 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core` | App-Kern: Bildschirme und Logik, kennt weder Arduino noch Pins |
 | `lib/core/src/platform.h` | Plattform-Schnittstelle, die einzige Verbindung des Kerns nach außen |
 | `lib/core/src/schedule.h` | Tonnen und Abholungen, unabhängig von der Datenquelle |
+| `lib/core/src/agenda.h` | was gerade ansteht: Rausstell-Phase, Vorrang, „erledigt“ |
+| `lib/core/src/settings.h` | einstellbare Werte mit ihren Standards |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
+| `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
+| `lib/core/src/led_signal.cpp` | Farbe und Pulsieren der LED |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |

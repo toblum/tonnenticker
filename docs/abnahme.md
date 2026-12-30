@@ -36,6 +36,20 @@ Stimmt etwas nicht, die genannte Zeile in `src/device/board.h` ändern und neu f
 - [ ] `led 255 255 255` wirkt weiß.
 - [ ] `led 0 0 0` ist ganz aus.
 
+Für die Rausstell-Phase eine Antwort mit zwei Tonnen speichern und die Uhr auf den Vorabend stellen:
+
+```sh
+echo '{"typeMap":{},"collections":{"paper":{"dates":["2027-01-06"]},"reusableMaterials":{"dates":["2027-01-06"]}}}' > termine.json
+python3 scripts/board.py save response termine.json
+python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 1799168400
+```
+
+- [ ] Das orange Bild fällt auch von der anderen Seite des Raums auf.
+- [ ] Die LED pulsiert weich, abwechselnd blau und gelb. Gelb wirkt weder grün noch orange.
+  - Farbstich: `kGreenGain` und `kBlueGain` in `lib/core/src/led_signal.cpp`
+- [ ] Die LED blendet auch im dunklen Raum nicht. Sonst `led_brightness` in `lib/core/src/settings.h` senken.
+- [ ] „Abholung erledigt“ und danach „Erledigt“ lassen sich mit dem Finger sicher treffen.
+
 ## Lichtsensor
 
 `python3 scripts/board.py info` zeigt den Messwert unter `light`. Kleiner heißt heller.
