@@ -20,7 +20,7 @@ pio run -e simulator -t exec
 
 Dann <http://localhost:8080> öffnen. Die Seite zeigt den Bildschirm, Klicks wirken wie Berührungen. Die Termine stammen aus einer gespeicherten binable-Antwort für das Rathaus in Bremen und reichen bis Juni 2027. Der Simulator ist nur vom eigenen Rechner aus erreichbar.
 
-Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener Uhrzeit oder nur für ein Bild:
+Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener Uhrzeit oder nur für ein Bild. `--time unknown` startet ohne bekannte Uhrzeit:
 
 ```sh
 .pio/build/simulator/program --time 2027-03-08T14:59
@@ -62,10 +62,43 @@ Eine binable-Antwort und die Sprache nimmt `AppDriver` als weitere Angaben entge
 ```sh
 pio run -e dev -e release
 python3 scripts/firmware_size.py dev release
-pio run -e dev -t upload
+python3 test/release_test.py      # Testfunktionen fehlen in release
+python3 scripts/board.py flash dev
 ```
 
+`flash` behält die Einstellungen und wiederholt fehlgeschlagene Übertragungen mit niedrigerer Geschwindigkeit.
+
 Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, siehe [ADR 0003](adr/0003-testfunktionen-nur-in-entwicklerversion.md). `partitions.csv` teilt den Flash auf. Die Aufteilung lässt sich auf ausgelieferten Geräten nur noch per USB ändern, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
+
+## Board bedienen
+
+`scripts/board.py` steuert ein per USB angeschlossenes Board mit der Entwicklerversion:
+
+```sh
+python3 scripts/board.py info                  # Chips, Lichtsensor, freier Speicher
+python3 scripts/board.py screenshot bild.png
+python3 scripts/board.py tap 160 200           # Koordinaten wie im Simulator
+python3 scripts/board.py touch 20 200          # halten, bis release folgt
+python3 scripts/board.py release
+python3 scripts/board.py log 10 --reset        # neu starten und 10 Sekunden mitlesen
+python3 scripts/board.py led 255 0 0
+python3 scripts/board.py pattern               # Testbild, bis zum Neustart
+```
+
+- Den Anschluss findet das Skript selbst. Bei mehreren Boards hilft `--port` oder `TONNENTICKER_PORT`.
+- Der Screenshot kommt aus dem Bildspeicher des Displays. Er zeigt, was angekommen ist, aber nicht, wie das Glas die Farben darstellt.
+- Jede Anfrage und jede Antwort trägt eine Prüfsumme und wird bei Verlust bis zu fünfmal wiederholt. Eine Prüfsumme über das ganze Bild erkennt, ob es sich beim Auslesen geändert hat.
+- Bilder von echten Geräten können eine Adresse zeigen. `captures/` ist deshalb von Git ausgenommen.
+- Neue Befehle kommen in `DevConsole::execute` in `src/device/dev_console.cpp`. Sie müssen eine Wiederholung vertragen. Zugangsdaten dürfen weder in Antworten noch im Protokoll stehen.
+
+Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört dabei absichtlich die Übertragung. Die Uhr des Boards darf noch nicht gestellt sein:
+
+```sh
+pio run -e simulator -e dev
+python3 scripts/board.py flash dev && python3 test/board_test.py
+```
+
+Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 
 ## Aufbau
 
@@ -79,6 +112,7 @@ Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, sieh
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
+| `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
 | `include/lv_conf.h` | LVGL-Einstellungen, für PC und Board dieselben |
 

@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "app.h"
+#include "dev_console.h"
 #include "device_platform.h"
 
 namespace {
@@ -11,6 +12,8 @@ tonnenticker::DevicePlatform platform;
 std::unique_ptr<tonnenticker::App> app;
 
 #ifdef TONNENTICKER_DEV
+tonnenticker::DevConsole console(platform);
+
 void report_memory() {
     static uint32_t last_ms = 0;
     if (last_ms != 0 && millis() - last_ms < 10000) return;
@@ -31,6 +34,7 @@ void setup() {
 void loop() {
     app->update();
 #ifdef TONNENTICKER_DEV
+    console.update();
     report_memory();
 #endif
     delay(5);

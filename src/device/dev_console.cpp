@@ -1,0 +1,176 @@
+#ifdef TONNENTICKER_DEV
+
+#include "dev_console.h"
+
+#include <Arduino.h>
+#include <esp_rom_crc.h>
+#include <mbedtls/base64.h>
+
+#include <array>
+#include <cstdio>
+#include <vector>
+
+namespace tonnenticker {
+
+namespace {
+
+constexpr size_t kLongestRequest = 512;
+constexpr int kMostRowsPerAnswer = 8;
+
+uint32_t checksum(const std::string& text) {
+    return esp_rom_crc32_le(0, reinterpret_cast<const uint8_t*>(text.data()), text.size());
+}
+
+template <typename... Values>
+std::string format(const char* pattern, Values... values) {
+    char text[160];
+    std::snprintf(text, sizeof text, pattern, values...);
+    return text;
+}
+
+std::string base64(const std::vector<uint8_t>& data) {
+    std::string text(4 * ((data.size() + 2) / 3) + 1, '\0');
+    size_t length = 0;
+    mbedtls_base64_encode(reinterpret_cast<unsigned char*>(&text[0]), text.size(), &length,
+                          data.data(), data.size());
+    text.resize(length);
+    return text;
+}
+
+}  // namespace
+
+void DevConsole::update() {
+    while (Serial.available() > 0) {
+        const char next = static_cast<char>(Serial.read());
+        if (next == '\n') {
+            handle(line_);
+            line_.clear();
+        } else if (line_.size() < kLongestRequest) {
+            line_ += next;
+        }
+    }
+}
+
+void DevConsole::handle(const std::string& line) {
+    // Lost characters can glue a damaged request to the next one, so start at the last marker.
+    const size_t start = line.rfind('@');
+    if (start == std::string::npos) return;
+    unsigned id = 0;
+    unsigned long expected = 0;
+    int length = 0;
+    const std::string request = line.substr(start);
+    if (std::sscanf(request.c_str(), "@%u %8lx %n", &id, &expected, &length) != 2 || length == 0) {
+        return;
+    }
+    const std::string prefix = std::to_string(id) + " ";
+    const std::string command = request.substr(length);
+    if (checksum(prefix + command) != expected) return;
+
+    const std::string result = execute(command);
+    const std::string answer =
+        "\n@" + prefix + format("%08lx ", static_cast<unsigned long>(checksum(prefix + result))) +
+        result + "\n";
+    Serial.write(reinterpret_cast<const uint8_t*>(answer.data()), answer.size());
+}
+
+std::string DevConsole::execute(const std::string& command) {
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    if (command == "info") return "ok " + info();
+    if (command == "screen-checksum") return "ok " + screen_checksum();
+    if (std::sscanf(command.c_str(), "pixels %d %d", &a, &b) == 2) {
+        if (a < 0 || b < 1 || b > kMostRowsPerAnswer || a + b > kScreenHeight) {
+            return "error rows out of range";
+        }
+        return "ok " + pixels(a, b);
+    }
+    if (std::sscanf(command.c_str(), "touch %d %d", &a, &b) == 2) {
+        if (a < 0 || a >= kScreenWidth || b < 0 || b >= kScreenHeight) {
+            return "error point outside the screen";
+        }
+        platform_.simulate_touch(Point{a, b});
+        return "ok";
+    }
+    if (command == "release") {
+        platform_.simulate_touch(std::nullopt);
+        return "ok";
+    }
+    if (std::sscanf(command.c_str(), "led %d %d %d", &a, &b, &c) == 3) {
+        platform_.set_led(constrain(a, 0, 255), constrain(b, 0, 255), constrain(c, 0, 255));
+        return "ok";
+    }
+    if (command == "pattern") {
+        draw_test_pattern();
+        return "ok";
+    }
+    return "error unknown command";
+}
+
+std::string DevConsole::info() {
+    Display& display = platform_.display();
+    const std::optional<uint8_t> touch_id = display.touch_chip_id();
+    return format("uptime_ms=%lu display=%s touch_id=%s light=%d heap_free=%lu heap_low=%lu",
+                  millis(), display.is_ili9341() ? "ILI9341" : "unknown",
+                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
+                  static_cast<unsigned long>(ESP.getFreeHeap()),
+                  static_cast<unsigned long>(ESP.getMinFreeHeap()));
+}
+
+// Run-length encoded as (count, low byte, high byte), read back from the display memory.
+std::string DevConsole::pixels(int first_row, int rows) {
+    std::vector<uint8_t> runs;
+    std::array<uint16_t, kScreenWidth> row;
+    uint16_t color = 0;
+    uint8_t count = 0;
+    const auto finish_run = [&] {
+        if (count == 0) return;
+        runs.push_back(count);
+        runs.push_back(color & 0xFF);
+        runs.push_back(color >> 8);
+    };
+    for (int y = first_row; y < first_row + rows; ++y) {
+        platform_.read_row(y, row.data());
+        for (const uint16_t pixel : row) {
+            if (pixel != color || count == 255) {
+                finish_run();
+                color = pixel;
+                count = 0;
+            }
+            ++count;
+        }
+    }
+    finish_run();
+    return base64(runs);
+}
+
+// Tells the host whether the screen changed while it was fetching the rows.
+std::string DevConsole::screen_checksum() {
+    std::array<uint16_t, kScreenWidth> row;
+    uint32_t crc = 0;
+    for (int y = 0; y < kScreenHeight; ++y) {
+        platform_.read_row(y, row.data());
+        crc = esp_rom_crc32_le(crc, reinterpret_cast<const uint8_t*>(row.data()), sizeof row);
+    }
+    return format("%08lx", static_cast<unsigned long>(crc));
+}
+
+// For the acceptance checklist: red, green, blue, yellow, white and black from left to right,
+// a grey ramp below and a red square in the top left corner. Stays until the app redraws.
+void DevConsole::draw_test_pattern() {
+    constexpr std::array<uint16_t, 6> kColors{0xF800, 0x07E0, 0x001F, 0xFFE0, 0xFFFF, 0x0000};
+    std::array<uint16_t, kScreenWidth> row;
+    for (int y = 0; y < kScreenHeight; ++y) {
+        for (int x = 0; x < kScreenWidth; ++x) {
+            const int gray = x / 10;
+            const uint16_t ramp = gray << 11 | gray << 6 | gray;
+            row[x] = y < 40 ? (x < 40 ? 0xF800 : 0x0000)
+                            : y < 180 ? kColors[x * kColors.size() / kScreenWidth] : ramp;
+        }
+        platform_.draw({0, y, kScreenWidth, 1}, row.data());
+    }
+}
+
+}  // namespace tonnenticker
+
+#endif

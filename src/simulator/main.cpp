@@ -26,6 +26,7 @@ constexpr uint32_t kMinimumTouchMs = 80;
 struct Options {
     int port = 8080;
     std::optional<std::tm> local_time;
+    bool time_unknown = false;
     std::string language = "de";
     std::string response = "test/fixtures/binable_bremen_town_hall.json";
     std::string screenshot;
@@ -36,6 +37,7 @@ struct Options {
                  "Options:\n"
                  "  --port N                  Port of the web page, default 8080\n"
                  "  --time YYYY-MM-DDTHH:MM   Local time to start at, default now\n"
+                 "  --time unknown            As if the clock had never been set\n"
                  "  --language de|en          Default de\n"
                  "  --response FILE.json      Response from binable, default the town hall in\n"
                  "                            Bremen, \"\" for a device that is not set up yet\n"
@@ -51,6 +53,8 @@ Options parse_options(int argc, char** argv) {
         const char* value = argv[i + 1];
         if (name == "--port") {
             options.port = std::atoi(value);
+        } else if (name == "--time" && std::strcmp(value, "unknown") == 0) {
+            options.time_unknown = true;
         } else if (name == "--time") {
             std::tm time{};
             const char* end = strptime(value, "%Y-%m-%dT%H:%M", &time);
@@ -87,6 +91,7 @@ class Simulator {
 public:
     explicit Simulator(const Options& options)
         : platform_(prepare_platform(options)), app_(platform_) {
+        if (options.time_unknown) return;
         // The app has set its time zone by now, so this is local time as the app sees it.
         std::tm local_time = options.local_time.value_or(std::tm{});
         platform_.set_utc_time(options.local_time ? std::mktime(&local_time)
