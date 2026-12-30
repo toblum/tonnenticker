@@ -1,10 +1,10 @@
 # Tonnenticker
 
-Umfang und Verhalten stehen in `docs/planung.md`.
+Umfang und Verhalten stehen in `docs/planung.md`, Aufbau, Build und Tests in `docs/entwicklung.md`.
 
 ## Datenschutz
 
-Das Repository wird öffentlich, Issues eingeschlossen. Niemals echte Adressen, WLAN-Daten, API-Keys, MAC-Adressen oder private E-Mail-Adressen in Dateien, Commits, Issues oder Screenshots schreiben. Für Tests und Beispiele öffentliche Adressen verwenden, zum Beispiel von Rathäusern. Commits verwenden die GitHub-Noreply-Adresse.
+Das Repository wird öffentlich, Issues eingeschlossen. Niemals echte Adressen, WLAN-Daten, API-Keys, MAC-Adressen oder private E-Mail-Adressen in Dateien, Commits, Issues oder Screenshots schreiben. Für Tests und Beispiele öffentliche Adressen verwenden, zum Beispiel von Rathäusern. Commits verwenden die GitHub-Noreply-Adresse. Die Hooks müssen aktiv sein: `git config core.hooksPath .githooks`.
 
 ## Sprache
 

@@ -4,12 +4,17 @@
 
 Ein kleines Display, das zeigt, welche Tonnen als Nächstes abgeholt werden, und rechtzeitig ans Rausstellen erinnert. Es läuft auf einem günstigen ESP32-Board mit Touchscreen, einem „Cheap Yellow Display“. Die Termine liefert [binable](https://binable.app).
 
-> **Status: Planung abgeschlossen, noch keine Firmware.**
+> **Status: in Entwicklung, noch nicht benutzbar.**
 
-*English: a small ESP32 touch display that shows which bins are collected next and reminds you to put them out. Planning is complete; there is no firmware yet.*
+*English: a small ESP32 touch display that shows which bins are collected next and reminds you to put them out. It is under development and not usable yet.*
 
 ## Dokumentation
 
 - [Planung](docs/planung.md): Umfang, Verhalten und Technik
+- [Entwicklung](docs/entwicklung.md): Simulator, Tests, Build und Aufbau
 - [Glossar](GLOSSARY.md): Begriffe im Projekt
 - [Architekturentscheidungen](docs/adr/)
+
+## Lizenz
+
+[MIT](LICENSE). Die Schrift Montserrat steht unter der [SIL Open Font License](lib/core/src/fonts/OFL.txt).
