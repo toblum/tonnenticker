@@ -18,7 +18,7 @@ Die letzte Zeile schaltet die [Datenschutzprüfung](#datenschutzprüfung) vor je
 pio run -e simulator -t exec
 ```
 
-Dann <http://localhost:8080> öffnen. Die Seite zeigt den Bildschirm, Klicks wirken wie Berührungen. Der Simulator ist nur vom eigenen Rechner aus erreichbar.
+Dann <http://localhost:8080> öffnen. Die Seite zeigt den Bildschirm, Klicks wirken wie Berührungen. Die Termine stammen aus einer gespeicherten binable-Antwort für das Rathaus in Bremen und reichen bis Juni 2027. Der Simulator ist nur vom eigenen Rechner aus erreichbar.
 
 Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener Uhrzeit oder nur für ein Bild:
 
@@ -26,6 +26,8 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 .pio/build/simulator/program --time 2027-03-08T14:59
 .pio/build/simulator/program --time 2027-03-08T14:59 --screenshot bild.png
 ```
+
+`--language en` startet auf Englisch, `--response DATEI.json` mit einer anderen binable-Antwort und `--response ""` ohne Termine, also wie ein noch nicht eingerichtetes Gerät.
 
 Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und `GET /screen.png`.
 
@@ -45,6 +47,10 @@ app.tap("English");
 ASSERT_SHOWS(app, "Monday, 8 March 2027");
 app.platform.save_png(".pio/screenshots/start-screen.png");
 ```
+
+Eine binable-Antwort und die Sprache nimmt `AppDriver` als weitere Angaben entgegen. `layout_problem()` meldet abgeschnittene und überlappende Texte. Die Bilder der Tests liegen in `.pio/screenshots`.
+
+`test/fixtures` enthält echte Antworten öffentlicher Adressen. Tests rufen binable nie auf.
 
 ## Firmware
 
@@ -67,6 +73,9 @@ Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, sieh
 |---|---|
 | `lib/core` | App-Kern: Bildschirme und Logik, kennt weder Arduino noch Pins |
 | `lib/core/src/platform.h` | Plattform-Schnittstelle, die einzige Verbindung des Kerns nach außen |
+| `lib/core/src/schedule.h` | Tonnen und Abholungen, unabhängig von der Datenquelle |
+| `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
+| `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
@@ -75,6 +84,8 @@ Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, sieh
 
 - Der Kern bekommt die Uhrzeit in UTC und rechnet selbst in lokale Zeit um.
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
+- Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen.
+- Die Tonnen sind für dieses Projekt gezeichnet, als SVG in `scripts/bin_artwork.mjs`. `scripts/generate_images.sh` macht daraus Masken, die der Kern in jeder Farbe einfärben kann. Auch das braucht Node.js.
 - Die Schriften enthalten die lateinischen Zeichen europäischer Sprachen. `scripts/generate_fonts.sh` erzeugt sie neu und braucht dafür Node.js.
 - Alle Versionen sind in `platformio.ini`, `requirements.txt` und der CI genau festgelegt.
 
