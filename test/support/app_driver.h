@@ -1,0 +1,102 @@
+#pragma once
+
+// Drives the whole app like a user: passes time, taps on visible texts, reads the screen.
+
+#include <lvgl.h>
+#include <unity.h>
+
+#include <cstring>
+#include <ctime>
+#include <memory>
+#include <string>
+
+#include "app.h"
+#include "pc_platform.h"
+
+namespace tonnenticker {
+
+inline std::time_t utc(int year, int month, int day, int hour, int minute, int second = 0) {
+    std::tm time{};
+    time.tm_year = year - 1900;
+    time.tm_mon = month - 1;
+    time.tm_mday = day;
+    time.tm_hour = hour;
+    time.tm_min = minute;
+    time.tm_sec = second;
+    return timegm(&time);
+}
+
+class AppDriver {
+public:
+    PcPlatform platform;
+
+    explicit AppDriver(std::optional<std::time_t> time) {
+        platform.set_utc_time(time);
+        app_ = std::make_unique<App>(platform);
+        run_for(200);
+    }
+
+    void run_for(uint32_t ms) {
+        for (uint32_t passed = 0; passed < ms; passed += 5) {
+            platform.advance(5);
+            app_->update();
+        }
+    }
+
+    // True if exactly this text can be read on the screen.
+    bool shows(const std::string& text) const {
+        lv_obj_t* label = find(lv_screen_active(), text);
+        return label && is_drawn(label);
+    }
+
+    void tap(const std::string& text) {
+        lv_obj_t* label = find(lv_screen_active(), text);
+        TEST_ASSERT_NOT_NULL_MESSAGE(label, ("Nothing to tap: " + text).c_str());
+        lv_area_t area;
+        lv_obj_get_coords(label, &area);
+        tap(Point{(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2});
+    }
+
+    void tap(Point point) {
+        platform.press(point);
+        run_for(100);
+        platform.release();
+        run_for(300);
+    }
+
+private:
+    std::unique_ptr<App> app_;
+
+    static lv_obj_t* find(lv_obj_t* object, const std::string& text) {
+        if (lv_obj_is_hidden(object)) return nullptr;
+        if (lv_obj_check_type(object, &lv_label_class) && text == lv_label_get_text(object)) {
+            return object;
+        }
+        for (uint32_t i = 0; i < lv_obj_get_child_count(object); ++i) {
+            if (lv_obj_t* found = find(lv_obj_get_child(object, i), text)) return found;
+        }
+        return nullptr;
+    }
+
+    // Completely on the screen, and the pixels there are not all the same.
+    bool is_drawn(lv_obj_t* label) const {
+        lv_area_t area;
+        lv_obj_get_coords(label, &area);
+        if (area.x1 < 0 || area.y1 < 0 || area.x2 >= kScreenWidth || area.y2 >= kScreenHeight) {
+            return false;
+        }
+        for (int y = area.y1; y <= area.y2; ++y) {
+            for (int x = area.x1; x <= area.x2; ++x) {
+                if (platform.pixel(x, y) != platform.pixel(area.x1, area.y1)) return true;
+            }
+        }
+        return false;
+    }
+};
+
+}  // namespace tonnenticker
+
+#define ASSERT_SHOWS(driver, text) \
+    TEST_ASSERT_TRUE_MESSAGE((driver).shows(text), "Not on the screen: " text)
+#define ASSERT_SHOWS_NOT(driver, text) \
+    TEST_ASSERT_FALSE_MESSAGE((driver).shows(text), "Unexpectedly on the screen: " text)

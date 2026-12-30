@@ -1,5 +1,6 @@
 # PlatformIO
 .pio/
+.venv/
 .vscode/
 
 # Local settings and secrets: never commit
