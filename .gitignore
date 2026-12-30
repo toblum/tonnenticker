@@ -1,0 +1,14 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# Local settings and secrets: never commit
+.env
+.env.*
+secrets.*
+*.local.*
+
+# Captures from a real device can show an address
+/captures/
+
+.DS_Store
