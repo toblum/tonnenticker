@@ -18,10 +18,12 @@ namespace {
 // not enough memory left for HTTPS, see test/phone_test.py.
 constexpr size_t kMostConnections = 3;
 constexpr int kBacklog = 2;
-// Until a request is complete or some more of an answer is sent
-constexpr uint32_t kPatienceMs = 8000;
+constexpr uint32_t kRequestMs = 8000;  // until a request is complete
+constexpr uint32_t kAnswerMs = 10000;  // until the client has taken the whole answer
 constexpr uint32_t kIdleMs = 30000;
+// While others wait
 constexpr uint32_t kIdleWhileOthersWaitMs = 1000;
+constexpr uint32_t kLongestTurnMs = 10000;  // for those who always send the next request ahead
 constexpr size_t kPieceSize = 512;
 #ifdef ARDUINO
 constexpr int kSendFlags = MSG_DONTWAIT;
@@ -94,19 +96,29 @@ void WebServer::poll(uint32_t now_ms, const WebHandler& handler) {
     }
 }
 
+int WebServer::answering() const {
+    return std::count_if(connections_.begin(), connections_.end(),
+                         [](const Connection& connection) { return connection.answering; });
+}
+
+bool WebServer::somebody_waits() const {
+    return connections_.size() == kMostConnections && is_ready(listener_, false);
+}
+
 void WebServer::accept_new(uint32_t now_ms) {
     if (connections_.size() == kMostConnections) {
         // Browsers keep connections open just in case. The oldest of these makes room, but only if
         // somebody is waiting.
-        if (!is_ready(listener_, false)) return;
+        if (!somebody_waits()) return;
+        const auto idle = [&](const Connection& connection) -> uint32_t {
+            const bool busy = connection.answering || connection.closing ||
+                              !connection.received.empty() || is_ready(connection.socket, false);
+            return busy ? 0 : now_ms - connection.active_at_ms;
+        };
         const auto oldest = std::max_element(
-            connections_.begin(), connections_.end(), [&](const Connection& a, const Connection& b) {
-                const auto idle = [&](const Connection& connection) {
-                    return connection.answering ? 0 : now_ms - connection.active_at_ms + 1;
-                };
-                return idle(a) < idle(b);
-            });
-        if (oldest->answering || now_ms - oldest->active_at_ms < kIdleWhileOthersWaitMs) return;
+            connections_.begin(), connections_.end(),
+            [&](const Connection& a, const Connection& b) { return idle(a) < idle(b); });
+        if (idle(*oldest) < kIdleWhileOthersWaitMs) return;
         close(oldest->socket);
         connections_.erase(oldest);
     }
@@ -120,22 +132,28 @@ void WebServer::accept_new(uint32_t now_ms) {
     }
     const int on = 1;
     setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
-    connections_.push_back({accepted, now_ms});
+    connections_.push_back({accepted, now_ms, now_ms});
 }
 
 bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler& handler) {
+    if (connection.closing) {
+        // Hanging up earlier could cost the client the end of the answer.
+        char unwanted[64];
+        const ssize_t size = recv(connection.socket, unwanted, sizeof unwanted, MSG_DONTWAIT);
+        return (size > 0 || (size < 0 && would_block())) &&
+               now_ms - connection.active_at_ms < kAnswerMs;
+    }
     if (!connection.answering) {
         if (!receive(connection, now_ms)) return false;
         const RequestParser& parser = connection.parser;
         if (!parser.complete() && !parser.error()) {
-            const uint32_t patience_ms = parser.started() ? kPatienceMs : kIdleMs;
+            const uint32_t patience_ms = parser.started() ? kRequestMs : kIdleMs;
             return now_ms - connection.active_at_ms < patience_ms;
         }
-        answer(connection, handler);
-        connection.active_at_ms = now_ms;
+        answer(connection, now_ms, handler);
     }
     if (!send(connection, now_ms)) return false;
-    return !connection.answering || now_ms - connection.active_at_ms < kPatienceMs;
+    return !connection.answering || now_ms - connection.active_at_ms < kAnswerMs;
 }
 
 bool WebServer::receive(Connection& connection, uint32_t now_ms) {
@@ -153,11 +171,17 @@ bool WebServer::receive(Connection& connection, uint32_t now_ms) {
     return true;
 }
 
-void WebServer::answer(Connection& connection, const WebHandler& handler) {
+void WebServer::answer(Connection& connection, uint32_t now_ms, const WebHandler& handler) {
     const RequestParser& parser = connection.parser;
+    connection.active_at_ms = now_ms;
     connection.answering = true;
     connection.sent = 0;
     connection.last = parser.error() || !parser.keep_alive();
+    if (somebody_waits()) {
+        // The client will come back, after those who wait. What it has sent already comes first.
+        const bool more = !connection.received.empty() || is_ready(connection.socket, false);
+        if (!more || now_ms - connection.accepted_at_ms > kLongestTurnMs) connection.last = true;
+    }
     connection.response = parser.error() ? WebResponse{parser.error()} : handler(parser.request());
     WebResponse& response = connection.response;
     const size_t size = response.file.empty() ? response.body.size() : response.file.size();
@@ -183,15 +207,19 @@ bool WebServer::send(Connection& connection, uint32_t now_ms) {
         const std::string_view rest = connection.sent < head.size()
                                           ? std::string_view(head).substr(connection.sent)
                                           : body.substr(connection.sent - head.size());
-        const ssize_t size = ::send(connection.socket, rest.data(), std::min(rest.size(), kPieceSize), kSendFlags);
+        const ssize_t size = ::send(connection.socket, rest.data(),
+                                    std::min(rest.size(), kPieceSize), kSendFlags);
         if (size < 0) return would_block();
         connection.sent += size;
-        connection.active_at_ms = now_ms;
     }
-    if (connection.last) return false;
     connection.answering = false;
     connection.response = {};
     connection.head = {};
+    if (connection.last) {
+        connection.closing = true;
+        return shutdown(connection.socket, SHUT_WR) == 0;
+    }
+    connection.active_at_ms = now_ms;
     connection.parser = {};
     return true;
 }

@@ -25,13 +25,17 @@ public:
 
     int port() const { return port_; }
 
+    int connections() const { return static_cast<int>(connections_.size()); }
+    int answering() const;  // of these, still sending
+
     // `now_ms` as in Platform::uptime_ms()
     void poll(uint32_t now_ms, const WebHandler& handler);
 
 private:
     struct Connection {
         int socket;
-        uint32_t active_at_ms;
+        uint32_t accepted_at_ms;
+        uint32_t active_at_ms;  // beginning of the current request or answer, or end of the latest
         std::string received = {};  // not used yet: the beginning of the next request
         RequestParser parser = {};
         // While answering
@@ -39,7 +43,8 @@ private:
         WebResponse response = {};
         std::string head = {};
         size_t sent = 0;
-        bool last = false;
+        bool last = false;     // nothing is answered afterwards
+        bool closing = false;  // all is sent, the client has to hang up
     };
 
     WebServer(int listener, uint32_t network, int port);
@@ -47,7 +52,8 @@ private:
     // False when the connection is over.
     bool serve(Connection& connection, uint32_t now_ms, const WebHandler& handler);
     bool receive(Connection& connection, uint32_t now_ms);
-    void answer(Connection& connection, const WebHandler& handler);
+    bool somebody_waits() const;
+    void answer(Connection& connection, uint32_t now_ms, const WebHandler& handler);
     bool send(Connection& connection, uint32_t now_ms);
 
     const int listener_;

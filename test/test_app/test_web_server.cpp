@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <unity.h>
 
+#include <algorithm>
 #include <random>
 #include <string>
 #include <vector>
@@ -265,11 +266,112 @@ static void test_a_newcomer_waits_for_connections_in_use() {
     for (Client* client : {&first, &second, &third}) assert_contains(client->ask(kGet), "hello");
     Client newcomer(server);
     newcomer.send(kGet);
-    // A page first makes sure who it is talking to, then sends what matters.
     server.now_ms += 400;
-    assert_contains(first.ask(kGet), "hello");
-    TEST_ASSERT_FALSE(first.closed);
-    server.now_ms += 700;
+    server.run();
+    TEST_ASSERT_EQUAL(3, server.requests.size());
+    // A request that has arrived is always answered, however long the pause before it was.
+    server.now_ms += 5000;
+    ::send(first.fd, kGet.data(), kGet.size(), 0);
+    usleep(1000);
+    assert_contains(first.receive(), "hello");
+    assert_contains(newcomer.receive(), "hello");
+}
+
+static void test_places_rotate_while_somebody_waits() {
+    // More phones than connections, all of which ask more than once a second.
+    struct Phone {
+        std::unique_ptr<Client> client = {};  // no more than the server lets wait, or connecting blocks
+        std::string answer = {};
+        bool asked = false;
+        uint32_t since_ms = 0;  // the question or the answer
+        int answers = 0;
+        uint32_t longest_wait_ms = 0;
+    };
+    Server server;
+    for (const size_t count : {3u, 4u}) {
+        std::vector<Phone> phones(count);
+        int closed = 0;
+        for (int i = 0; i < 6000; ++i) {
+            ++server.now_ms;
+            server.run(1);
+            for (Phone& phone : phones) {
+                if (!phone.client) {
+                    phone.client = std::make_unique<Client>(server);
+                    break;  // the next one only after the server has had its turn
+                }
+                const uint32_t passed_ms = server.now_ms - phone.since_ms;
+                if (!phone.asked) {
+                    if (passed_ms < 300) continue;
+                    ::send(phone.client->fd, kGet.data(), kGet.size(), MSG_NOSIGNAL);
+                    phone.asked = true;
+                    phone.since_ms = server.now_ms;
+                    phone.answer.clear();
+                    continue;
+                }
+                phone.longest_wait_ms = std::max(phone.longest_wait_ms, passed_ms);
+                char data[500];
+                const ssize_t size = recv(phone.client->fd, data, sizeof data, 0);
+                if (size > 0) phone.answer.append(data, size);
+                const bool complete = contains(phone.answer, "\r\n\r\nhello");
+                const bool last = contains(phone.answer, "Connection: close\r\n");
+                // Never cut, and the end is announced.
+                if (size == 0) TEST_ASSERT_TRUE(complete && last);
+                if (!complete || (last && size != 0)) continue;
+                if (last) phone.client.reset();
+                closed += last;
+                phone.asked = false;
+                phone.since_ms = server.now_ms;
+                ++phone.answers;
+            }
+        }
+        for (const Phone& phone : phones) {
+            TEST_ASSERT_GREATER_THAN(8, phone.answers);
+            TEST_ASSERT_LESS_THAN(700, phone.longest_wait_ms);
+        }
+        TEST_ASSERT_EQUAL(count > 3, closed > 0);
+    }
+}
+
+static void test_requests_sent_ahead_do_not_keep_a_place() {
+    Server server;
+    std::vector<std::unique_ptr<Client>> busy;
+    for (int i = 0; i < 3; ++i) busy.push_back(std::make_unique<Client>(server));
+    server.run();
+    Client newcomer(server);
+    ::send(newcomer.fd, kGet.data(), kGet.size(), 0);
+    std::string answers;
+    for (int second = 0; second < 12; ++second) {
+        for (std::unique_ptr<Client>& client : busy) {
+            if (!client) continue;
+            client->send(kGet + kGet + kGet);
+            answers = client->receive();
+            if (client->closed) client.reset();
+        }
+        server.now_ms += 1000;
+    }
+    assert_contains(newcomer.receive(), "hello");
+}
+
+static void test_an_answer_ends_although_somebody_takes_it_slowly() {
+    Server server;
+    server.body = std::string(20'000'000, 'x');
+    std::vector<std::unique_ptr<Client>> slow;
+    for (int i = 0; i < 3; ++i) {
+        slow.push_back(std::make_unique<Client>(server));
+        slow.back()->send(kGet);
+    }
+    server.body = "hello";
+    TEST_ASSERT_EQUAL(3, server.server->answering());
+    Client newcomer(server);
+    newcomer.send(kGet);
+    for (int second = 0; second < 10; ++second) {
+        TEST_ASSERT_EQUAL(3, server.server->connections());
+        TEST_ASSERT_EQUAL(3, server.requests.size());
+        char some[100'000];
+        for (const auto& client : slow) TEST_ASSERT_GREATER_THAN(0, recv(client->fd, some, sizeof some, 0));
+        server.now_ms += 1000;
+        server.run();
+    }
     assert_contains(newcomer.receive(), "hello");
 }
 
@@ -358,6 +460,9 @@ void run_web_server_tests() {
     RUN_TEST(test_refuses_what_is_no_proper_request);
     RUN_TEST(test_silent_clients_do_not_keep_others_out);
     RUN_TEST(test_a_newcomer_waits_for_connections_in_use);
+    RUN_TEST(test_places_rotate_while_somebody_waits);
+    RUN_TEST(test_requests_sent_ahead_do_not_keep_a_place);
+    RUN_TEST(test_an_answer_ends_although_somebody_takes_it_slowly);
     RUN_TEST(test_random_requests_do_no_harm);
     RUN_TEST(test_every_name_leads_to_the_device);
     RUN_TEST(test_other_questions_get_an_empty_answer);
