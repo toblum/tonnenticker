@@ -12,9 +12,9 @@ namespace {
 constexpr int kFull = 255;
 // Still readable in a room that only seems dark to the sensor
 constexpr int kDimmest = 32;
-// Readings of the sensor, a smaller one means more light. Measured: 50 to 90 in a lit room, 0 in
-// daylight and next to a lamp. kDarkRoom is only an estimate, see docs/abnahme.md. In a dark room the
-// sensor sees the display itself, so more than that may never come.
+// Readings of the sensor, a smaller one means more light. Measured: 0 in daylight and near a lamp, 50
+// to 90 in a lit room. In a dim room mostly the display itself counts: 390 at full brightness, 790 at
+// the dimmest. Calculated from that, a dark room gives 530 at first and 1700 once the display is dim.
 constexpr int kLitRoom = 100;
 constexpr int kDarkRoom = 1500;
 

@@ -99,7 +99,7 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 
 - [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Bei hellem Tageslicht ist 0 normal. Bleibt der Wert auch im Dunkeln bei 0, ist der Sensor defekt, das erkennt `test/board_test.py` nicht. Beide Werte und den Wert bei normalem Raumlicht notieren.
 
-Die Regelung ließ sich nur mit vorgetäuschten Werten prüfen, denn der Rechner kann das Licht im Raum nicht ändern. Die Grenze für Dunkelheit ist geschätzt:
+Der Rechner kann das Licht im Raum nicht ändern. Echte Messwerte gibt es bisher bei Tageslicht (0), im beleuchteten Raum (50 bis 90) und in einem schummrigen (390 bis 790, je nach Helligkeit des Displays), aber nicht in völliger Dunkelheit:
 
 - [ ] Im dunklen Raum wird das Display nach spätestens zehn Sekunden langsam deutlich dunkler, blendet nicht und bleibt lesbar. `info` nennt dazu `backlight` von 0 bis 255.
   - Es bleibt zu hell: `kDarkRoom` in `lib/core/src/backlight.cpp` auf den im Dunkeln gemessenen Wert senken

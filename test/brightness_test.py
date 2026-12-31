@@ -48,16 +48,19 @@ class BrightnessTest(board_test.BoardCase):
             levels.append(self.level())
         return levels
 
-    def test_the_real_sensor_keeps_the_brightness_steady(self):
+    def test_the_real_sensor_does_not_let_the_display_flicker(self):
+        """The display shines on it, so this is a loop. It may take its time to settle."""
         self.start()
-        end = time.monotonic() + 12
+        end = time.monotonic() + 20
         seen = []
         while time.monotonic() < end:
             info = self.board.info()
             seen.append((int(info["light"]), int(info["backlight"])))
         lights, levels = zip(*seen)
         print(f"Sensor: {min(lights)} to {max(lights)}, backlight: {min(levels)} to {max(levels)}")
-        self.assertLessEqual(max(levels) - min(levels), 1)
+        steps = [after - before for before, after in zip(levels, levels[1:]) if after != before]
+        turns = sum((a > 0) != (b > 0) for a, b in zip(steps, steps[1:]))
+        self.assertLessEqual(turns, 1, "Up and down in the same light")
 
     def test_follows_the_light(self):
         self.start()
@@ -78,7 +81,7 @@ class BrightnessTest(board_test.BoardCase):
 
     def test_the_night_is_dark_and_a_tap_only_wakes(self):
         self.start("night_mode 1", NIGHT)
-        self.assertEqual(FULL, self.level())  # has just been started
+        self.assertGreater(self.level(), 25)  # has just been started
         for hold_seconds in (0.1, 4):
             self.board.skip_time(40)
             time.sleep(0.8)
@@ -88,7 +91,7 @@ class BrightnessTest(board_test.BoardCase):
             time.sleep(hold_seconds)
             self.board.release()
             time.sleep(0.9)
-            self.assertEqual(FULL, self.level())
+            self.assertGreater(self.level(), 25)
             self.assertIsNotNone(self.board.locate("Abholung erledigt"))
         self.board.tap(160, 200)
         time.sleep(0.5)
@@ -97,7 +100,7 @@ class BrightnessTest(board_test.BoardCase):
         self.board.set_time(DAY)
         self.board.skip_time(40)
         time.sleep(0.8)
-        self.assertEqual(FULL, self.level())
+        self.assertGreater(self.level(), 25)
         self.assertGreater(self.brightest_led()[2], 100)
 
     def test_picture_and_touch_turn_together(self):

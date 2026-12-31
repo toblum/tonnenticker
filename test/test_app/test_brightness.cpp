@@ -102,18 +102,22 @@ static void test_nothing_flickers() {
     TEST_ASSERT_EQUAL(level, app.platform.backlight());
 }
 
-// The display shines on its own sensor, which matters in the dark. Estimated from what was measured on
-// the board: about 200 mV in a lit room, 20 mV less with the backlight on, and nothing below 142 mV.
+// The display shines on its own sensor, which matters most in the dark. The numbers fit what the board
+// has measured in a dim room, 390 at full brightness and 790 at the dimmest, and 70 in a lit one. The
+// light in the room counts like the level of the backlight.
 int sensor_reading(float room, int backlight) {
-    const float light = std::max(room + 14 * backlight / 255.0f, 0.01f);
-    const float resistance = 0.064f * std::pow(114 / light, 0.7f);  // of a photoresistor, relative
+    const float light = std::max(room + backlight, 0.1f);
+    const float resistance = 0.16f * std::pow(369 / light, 0.7f);  // of a photoresistor, relative
     const float millivolts = 3300 * resistance / (1 + resistance);
     return std::clamp(static_cast<int>((millivolts - 142) / 0.8f), 0, 4095);
 }
 
 static void test_the_own_light_does_not_drive_the_brightness() {
-    int lowest_level = 255;
-    for (const float room : {0.0f, 0.3f, 1.0f, 3.0f, 10.0f, 30.0f, 100.0f}) {
+    TEST_ASSERT_INT_WITHIN(20, 390, sensor_reading(114, 255));
+    TEST_ASSERT_INT_WITHIN(20, 790, sensor_reading(114, 32));
+    TEST_ASSERT_INT_WITHIN(20, 70, sensor_reading(1111, 255));
+    int last = 0;
+    for (const float room : {0.0f, 10.0f, 50.0f, 114.0f, 300.0f, 600.0f, 1111.0f}) {
         int settled[2];
         for (const int start : {kDaylight, kDark}) {
             AppDriver app(utc(2027, 1, 4, 11, 0), paper());
@@ -127,10 +131,11 @@ static void test_the_own_light_does_not_drive_the_brightness() {
         }
         // The way there leaves a small difference, but the light does not hold itself up.
         TEST_ASSERT_INT_WITHIN(std::max(settled[0], settled[1]) / 3, settled[0], settled[1]);
-        lowest_level = std::min(lowest_level, settled[0]);
-        if (room == 100) TEST_ASSERT_EQUAL(255, settled[0]);
+        TEST_ASSERT_GREATER_OR_EQUAL(last, settled[0]);
+        last = settled[0];
+        if (room == 0) TEST_ASSERT_LESS_THAN(40, settled[0]);
     }
-    TEST_ASSERT_LESS_THAN(50, lowest_level);
+    TEST_ASSERT_EQUAL(255, last);
 }
 
 static void test_a_fixed_brightness_ignores_the_light() {
