@@ -489,6 +489,31 @@ static void test_an_address_without_dates_can_be_saved_anyway() {
     }
 }
 
+static void test_says_when_the_address_could_not_be_stored() {
+    AddressSetup app;
+    app.enter_town_hall();
+    app.platform.set_storage_broken(true);
+    app.check();
+    ASSERT_SHOWS(app, "Nicht gespeichert");
+    ASSERT_SHOWS(app, "Die Adresse stimmt, aber der Speicher des Geräts funktioniert nicht.");
+    ASSERT_SHOWS(app, "Am Markt 21, 28195 Bremen");
+    app.save("de-failure-not-stored");
+
+    app.dates = {{404}, "{}"};
+    app.tap("Nochmal");
+    app.run_for(1500);
+    app.tap("Trotzdem speichern");
+    ASSERT_SHOWS(app, "Nicht gespeichert");
+
+    app.platform.set_storage_broken(false);
+    app.dates = ok(bremen());
+    app.tap("Nochmal");
+    app.run_for(1500);
+    ASSERT_SHOWS(app, "Wertstoff");
+    app.restart();
+    ASSERT_SHOWS(app, "Wertstoff");
+}
+
 static void test_a_wrong_address_can_be_corrected() {
     AddressSetup app;
     app.dates = {{400}, "{}"};
@@ -709,6 +734,7 @@ void run_address_tests() {
     RUN_TEST(test_the_time_zone_follows_the_country);
     RUN_TEST(test_every_failure_has_a_message_and_keeps_the_input);
     RUN_TEST(test_an_address_without_dates_can_be_saved_anyway);
+    RUN_TEST(test_says_when_the_address_could_not_be_stored);
     RUN_TEST(test_a_wrong_address_can_be_corrected);
     RUN_TEST(test_without_internet_the_wifi_can_be_changed_without_losing_the_address);
     RUN_TEST(test_going_back_keeps_what_was_typed);

@@ -58,6 +58,8 @@ struct Texts {
     const char* wifi_not_found_hint;
     const char* wifi_failed;
     const char* wifi_failed_hint;
+    const char* not_stored;
+    const char* wifi_not_stored_hint;
     const char* change_password;
     const char* try_again;
     const char* other_wifi;
@@ -108,6 +110,7 @@ struct Texts {
     const char* invalid_api_key_hint;
     const char* provider_failed;
     const char* provider_failed_hint;
+    const char* address_not_stored_hint;
     const char* change_address;
     const char* almost_done;
     const char* waiting_for_time;

@@ -139,10 +139,15 @@ class StandIn:
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    drops = 0
 
     def do_POST(self):
         request = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.requests.append(request.decode())
+        while self.path == "/drip-headers":
+            time.sleep(0.5)
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nX-Drip: "[self.drops : self.drops + 1] or b"x")
+            self.drops += 1
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Transfer-Encoding", "chunked")
@@ -155,6 +160,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/broken":
             self.close_connection = True
             return
+        # A server that never comes to an end, until the board hangs up
+        while self.path == "/drip":
+            time.sleep(0.5)
+            self._chunk(b" ")
+        while self.path == "/endless":
+            self._chunk(b" " * 512)
         self._chunk(body[half:])
         self._chunk(b"")
 
@@ -272,14 +283,20 @@ class NetworkTest(unittest.TestCase):
         self.board.wait_until_online(30)
 
         # A start without network: no time either, until the network is back
-        board_tool.reset(self.port)
-        time.sleep(0.5)
-        self.board.simulate_outage(True)
-        self.board.set_time(0)
+        for _ in range(10):
+            board_tool.reset(self.port)
+            time.sleep(0.3)
+            self.board.simulate_outage(True)
+            time.sleep(1)
+            if int(self.board.info()["time"]) < 1000:  # otherwise the network was faster
+                break
         time.sleep(5)
         info = self.board.info()
         self.assertEqual("0", info["online"])
         self.assertLess(int(info["time"]), 1000)
+        self.board.simulate_outage(False)
+        self.board.wait_until_online(30)
+        self.assert_time_is_right()
 
     def assert_time_is_right(self):
         deadline = time.monotonic() + 15
@@ -294,6 +311,32 @@ class NetworkTest(unittest.TestCase):
         self.assertEqual(0, result["status"])
         self.assertGreater(result["bytes"], 0)
         self.assert_complete(self.board.fetch(self.server.url, ADDRESS))
+
+    def test_gives_up_on_a_response_without_an_end(self):
+        self.board.trust(self.server.root_bundle)
+        endless = self.board.fetch(self.server.url + "/endless", ADDRESS)
+        self.assertEqual(0, endless["status"])
+        self.assertLess(endless["bytes"], 65 * 1024)
+        for path in ("/drip", "/drip-headers"):
+            with self.subTest(path):
+                dripping = self.board.fetch(self.server.url + path, ADDRESS)
+                self.assertEqual(0, dripping["status"])
+                self.assertAlmostEqual(30_000, dripping["ms"], delta=3000)
+        self.assert_complete(self.board.fetch(self.server.url, ADDRESS))
+
+    def test_a_refused_request_does_not_disturb_the_running_one(self):
+        self.board.trust(self.server.root_bundle)
+        self.board.start_fetch(self.server.url + "/slow", ADDRESS)
+        time.sleep(3)  # the certificate, the worst moment for the memory, is over
+        with self.assertRaises(board_tool.BoardError):
+            self.board.start_fetch(self.server.url, ADDRESS)
+        with self.assertRaises(board_tool.BoardError):
+            self.board.trust(self.server.root_bundle)
+        disturbed = self.board.wait_for_fetch()
+        self.assert_complete(disturbed)
+        undisturbed = self.board.fetch(self.server.url, ADDRESS)
+        self.assert_complete(undisturbed)
+        self.assertAlmostEqual(undisturbed["low_free"], disturbed["low_free"], delta=12 * 1024)
 
     def test_app_reacts_during_a_request(self):
         self.board.trust(self.server.root_bundle)
@@ -322,7 +365,10 @@ class NetworkTest(unittest.TestCase):
                     connection = http.client.HTTPConnection(self.board_address, timeout=3)
                     with contextlib.closing(connection):
                         connection.request("GET", "/")
-                        pages.append(connection.getresponse().read())
+                        response = connection.getresponse()
+                        page = response.read()
+                        if response.status == 200 and page.startswith(b"<p>Tonnenticker</p>"):
+                            pages.append(page)
                 time.sleep(0.05)
 
         browser = threading.Thread(target=load_pages)
@@ -333,6 +379,7 @@ class NetworkTest(unittest.TestCase):
             stop.set()
             browser.join()
         print(f"{len(pages)} pages from the board's web server")
+        self.assertGreater(len(pages), 20, "there was hardly any load")
 
 
 if __name__ == "__main__":

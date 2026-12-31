@@ -97,7 +97,10 @@ void AddressScreen::execute(int action) {
             page_ = Page::kOverview;
             setup_.dismiss_address_failure();
             break;
-        case kSaveAnyway: setup_.save_address_anyway(); break;
+        case kSaveAnyway:
+            setup_.save_address_anyway();
+            shown_.reset();  // may lead to another failure
+            break;
         case kChangeWifi: setup_.change_wifi(); break;
         case kMoreSuggestions:
             if (page_ == Page::kStreet) address_.street = input_->text();
@@ -445,7 +448,11 @@ void AddressScreen::build_failure() {
     const char* title = text().provider_failed;
     std::string hint = text().provider_failed_hint;
     bool address_wrong = false;
-    switch (failure.error) {
+    if (!failure.error) {
+        title = text().not_stored;
+        hint = text().address_not_stored_hint;
+    }
+    switch (failure.error.value_or(FetchError::kProviderFailed)) {
         case FetchError::kUnknownAddress:
             title = text().unknown_address;
             hint = text().unknown_address_hint;

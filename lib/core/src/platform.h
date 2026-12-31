@@ -57,6 +57,7 @@ enum class WifiResult {
     kWrongPassword,  // probably, the router does not say so
     kNotFound,
     kFailed,  // found, but the network did not let the device in or gave it no address
+    kNotStored,  // works, but would be forgotten with the next restart
 };
 
 // Everything the app core needs from the outside world. One implementation runs
@@ -79,8 +80,9 @@ public:
     using Receiver = std::function<void(std::string_view piece)>;
     virtual bool load(const char* key, const Receiver& receiver) = 0;
 
-    // Stores a value so that it survives a restart. Keys have at most 15 characters.
-    virtual void save(const char* key, std::string_view value) = 0;
+    // Stores a value so that it survives a restart. Keys have at most 15 characters. False if that
+    // failed; then the earlier value is still there.
+    virtual bool save(const char* key, std::string_view value) = 0;
 
     // A random number that differs between devices.
     virtual uint32_t random() = 0;

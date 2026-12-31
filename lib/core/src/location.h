@@ -27,7 +27,8 @@ constexpr char kDefaultTimeZone[] = "CET-1CEST,M3.5.0,M10.5.0/3";
 
 // Stored under "address" (as JSON), "time_zone" and "api_key". Nothing without an address.
 std::optional<Location> load_location(Platform& platform);
-void save_location(Platform& platform, const Location& location);
+// False if the memory fails. The previous location remains then.
+bool save_location(Platform& platform, const Location& location);
 
 // {"street":"","houseNumber":"","zip":"","city":"","country":""}
 std::string to_json(const Address& address);

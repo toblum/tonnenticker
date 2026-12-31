@@ -94,7 +94,7 @@ public:
     bool checking() const { return checking_; }
 
     struct AddressFailure {
-        FetchError error;
+        std::optional<FetchError> error;  // nothing if the address is fine but was not stored
         std::optional<uint32_t> wait_s;  // the server wants no further request before that
     };
     // Until the next check or until dismissed.

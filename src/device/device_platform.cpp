@@ -38,12 +38,9 @@ bool DevicePlatform::load(const char* key, const Receiver& receiver) {
     return true;
 }
 
-void DevicePlatform::save(const char* key, std::string_view value) {
-    if (value.empty()) {  // cannot be stored
-        if (storage_.isKey(key)) storage_.remove(key);
-        return;
-    }
-    storage_.putBytes(key, value.data(), value.size());
+bool DevicePlatform::save(const char* key, std::string_view value) {
+    if (value.empty()) return !storage_.isKey(key) || storage_.remove(key);  // cannot be stored
+    return storage_.putBytes(key, value.data(), value.size()) == value.size();
 }
 
 std::optional<Point> DevicePlatform::touch() {
@@ -54,7 +51,7 @@ std::optional<Point> DevicePlatform::touch() {
     int32_t y = 0;
     const bool touched = display_.getTouch(&x, &y);
 #ifdef TONNENTICKER_DEV
-    if (touched && !was_touched_) Serial.printf("Touch: %ld %ld\n", x, y);
+    if (report_touches_ && touched && !was_touched_) Serial.printf("Touch: %ld %ld\n", x, y);
     was_touched_ = touched;
 #endif
     if (!touched) return std::nullopt;

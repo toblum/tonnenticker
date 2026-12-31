@@ -50,6 +50,7 @@ private:
     enum class Scan { kIdle, kWanted, kRunning, kDone };
     enum class Attempt { kIdle, kWanted, kRunning, kDone };
 
+    // Name and password belong together, so they are stored as one value.
     bool store(const std::string& ssid, const std::string& password);
     void connect_to_stored();
     void update_scan();
@@ -57,6 +58,7 @@ private:
     void finish_attempt(WifiResult result);
 
     std::string stored_ssid_;
+    bool stored_in_use_ = false;  // the driver knows the stored credentials, not others
 
     Scan scan_ = Scan::kIdle;
     uint32_t scan_wanted_at_ms_ = 0;

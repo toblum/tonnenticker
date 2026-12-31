@@ -43,10 +43,18 @@ std::optional<Location> load_location(Platform& platform) {
     return location;
 }
 
-void save_location(Platform& platform, const Location& location) {
-    platform.save("address", to_json(location.address));
-    platform.save("time_zone", location.time_zone);
-    platform.save("api_key", location.api_key);
+bool save_location(Platform& platform, const Location& location) {
+    const std::string time_zone = load_text(platform, "time_zone");
+    const std::string api_key = load_text(platform, "api_key");
+    // The address comes last, only with it the location is valid.
+    if (platform.save("time_zone", location.time_zone) &&
+        platform.save("api_key", location.api_key) &&
+        platform.save("address", to_json(location.address))) {
+        return true;
+    }
+    platform.save("time_zone", time_zone);
+    platform.save("api_key", api_key);
+    return false;
 }
 
 std::string to_json(const Address& address) {

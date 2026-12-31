@@ -85,6 +85,14 @@ class SimulatorTest(unittest.TestCase):
         time.sleep(0.5)
         self.assertNotEqual(before, self.screen())
 
+    def test_quick_clicks_stay_separate(self):
+        before = self.screen()
+        for x, y in ((80, 200), (160, 5)):  # as one touch this would be a drag off the button
+            self.request("POST", f"/touch?x={x}&y={y}")
+            self.request("POST", "/release")
+        time.sleep(0.7)
+        self.assertTrue(before != self.screen())
+
     def test_an_idle_connection_does_not_block_others(self):
         idle = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         idle.connect()

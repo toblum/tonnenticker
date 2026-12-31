@@ -9,15 +9,18 @@
 namespace tonnenticker {
 
 // Reads JSON in pieces and reports keys and strings as they arrive. Keeps only the
-// current path in memory. Other values are skipped.
+// current path in memory. Of other values it only reports the type.
 class JsonReader {
 public:
     // The keys leading to a value, outermost first. An array counts as an empty key.
     using Path = std::vector<std::string>;
     using OnKey = std::function<void(const Path& path)>;
+    // A string is reported here, too, before OnString.
+    enum class Type : uint8_t { kObject, kArray, kString, kOther };
+    using OnValue = std::function<void(const Path& path, Type type)>;
     using OnString = std::function<void(const Path& path, const std::string& value)>;
 
-    JsonReader(OnKey on_key, OnString on_string);
+    JsonReader(OnKey on_key, OnString on_string, OnValue on_value = {});
 
     void read(std::string_view piece);
 
@@ -44,15 +47,18 @@ private:
     void open(char bracket);
     void close(char bracket);
     void string_done();
+    void other_done();
     void value_done();
+    void append(char c);
     void append_unicode();
 
     OnKey on_key_;
     OnString on_string_;
+    OnValue on_value_;
     State state_ = State::kValue;
     std::string brackets_;  // the open ones, { or [
     Path path_;             // one entry per open bracket
-    std::string text_;
+    std::string text_;     // the current key, string or other value
     bool text_is_key_ = false;
     uint32_t code_ = 0;
     int code_digits_ = 0;

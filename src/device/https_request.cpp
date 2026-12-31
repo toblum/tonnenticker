@@ -1,9 +1,11 @@
 #include "https_request.h"
 
+#include <Arduino.h>
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 #include <mbedtls/ssl.h>
 #include <strings.h>
+#include <sys/socket.h>
 
 #include <algorithm>
 #include <array>
@@ -17,6 +19,8 @@ namespace tonnenticker {
 
 namespace {
 
+constexpr uint32_t kLongestRequestMs = 30000;  // in total, a server could send byte by byte
+constexpr size_t kLargestResponse = 64 * 1024;  // ten times that of a real address
 constexpr size_t kPieceSize = 512;
 constexpr size_t kPiecesInTransit = 1024;
 constexpr uint32_t kStackSize = 6144;
@@ -26,10 +30,8 @@ constexpr BaseType_t kNetworkCore = 0;  // the app runs on core 1
 using VerifyCertificate = int (*)(void*, mbedtls_x509_crt*, int, uint32_t*);
 VerifyCertificate verify_issuer = nullptr;
 
-bool is_before(const mbedtls_x509_time& a, const std::tm& b) {
-    return std::make_tuple(a.year, a.mon, a.day, a.hour, a.min, a.sec) <
-           std::make_tuple(b.tm_year + 1900, b.tm_mon + 1, b.tm_mday, b.tm_hour, b.tm_min,
-                           b.tm_sec);
+auto comparable(const mbedtls_x509_time& time) {
+    return std::make_tuple(time.year, time.mon, time.day, time.hour, time.min, time.sec);
 }
 
 // Called for each certificate of the server. The framework is built without a check of the dates.
@@ -41,8 +43,11 @@ int verify_issuer_and_dates(void* context, mbedtls_x509_crt* certificate, int de
     if (!now) return 0;
     std::tm utc{};
     gmtime_r(&*now, &utc);
-    if (is_before(certificate->valid_to, utc)) *flags |= MBEDTLS_X509_BADCERT_EXPIRED;
-    if (!is_before(certificate->valid_from, utc)) *flags |= MBEDTLS_X509_BADCERT_FUTURE;
+    // Both ends belong to the validity.
+    const auto today = std::make_tuple(utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour,
+                                       utc.tm_min, utc.tm_sec);
+    if (today > comparable(certificate->valid_to)) *flags |= MBEDTLS_X509_BADCERT_EXPIRED;
+    if (today < comparable(certificate->valid_from)) *flags |= MBEDTLS_X509_BADCERT_FUTURE;
     return 0;
 }
 
@@ -75,6 +80,8 @@ bool HttpsRequest::start(const HttpRequest& request) {
     if (active_ || request.url.rfind("https://", 0) != 0) return false;
     request_ = request;
     finished_ = false;
+    too_late_ = false;
+    started_at_ms_ = millis();
     active_ = xTaskCreatePinnedToCore(run, "https", kStackSize, this, kPriority, nullptr,
                                       kNetworkCore) == pdPASS;
     return active_;
@@ -91,7 +98,15 @@ std::optional<HttpResult> HttpsRequest::poll(const Platform::Receiver& receiver)
         taken += size;
         receiver({piece.data(), size});
     }
-    if (!finished) return std::nullopt;
+    if (!finished) {
+        if (millis() - started_at_ms_ > kLongestRequestMs && !too_late_) {
+            too_late_ = true;
+            // The library only limits each read. This ends the current one.
+            const std::lock_guard<std::mutex> lock(socket_mutex_);
+            if (socket_ >= 0) shutdown(socket_, SHUT_RDWR);
+        }
+        return std::nullopt;
+    }
     active_ = false;
     request_ = {};  // it contains the address
     return std::move(result_);
@@ -105,6 +120,11 @@ void HttpsRequest::run(void* self) {
 #endif
     request->finished_ = true;
     vTaskDelete(nullptr);
+}
+
+void HttpsRequest::set_socket(int socket) {
+    const std::lock_guard<std::mutex> lock(socket_mutex_);
+    socket_ = socket;
 }
 
 HttpResult HttpsRequest::perform() {
@@ -129,19 +149,25 @@ HttpResult HttpsRequest::perform() {
     if (!request_.authorization.empty()) {
         esp_http_client_set_header(client, "Authorization", request_.authorization.c_str());
     }
-    if (esp_http_client_open(client, json.size()) == ESP_OK &&
+    const bool open = esp_http_client_open(client, json.size()) == ESP_OK;
+    if (open) set_socket(esp_http_client_get_socket(client));
+    if (open && !too_late_ &&
         esp_http_client_write(client, json.data(), json.size()) ==
             static_cast<int>(json.size()) &&
         esp_http_client_fetch_headers(client) >= 0) {
         std::array<char, kPieceSize> piece;
         int size = 0;
-        while ((size = esp_http_client_read(client, piece.data(), piece.size())) > 0) {
+        size_t received = 0;
+        while (!too_late_ && received <= kLargestResponse &&
+               (size = esp_http_client_read(client, piece.data(), piece.size())) > 0) {
+            received += size;
             xStreamBufferSend(pieces_, piece.data(), size, portMAX_DELAY);
         }
-        if (size == 0 && esp_http_client_is_complete_data_received(client)) {
+        if (size == 0 && !too_late_ && esp_http_client_is_complete_data_received(client)) {
             result.status = esp_http_client_get_status_code(client);
         }
     }
+    set_socket(-1);
     esp_http_client_cleanup(client);
     return result;
 }

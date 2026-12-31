@@ -226,7 +226,7 @@ void Setup::start_check() {
 void Setup::finish_check(DatesRequest::Result result) {
     checking_ = false;
     if (!result.schedule) {
-        address_failure_ = {result.error, result.wait_s};
+        address_failure_ = AddressFailure{result.error, result.wait_s};
         ++revision_;
         return;
     }
@@ -240,7 +240,11 @@ void Setup::save_address_anyway() {
 }
 
 void Setup::accept_address(Schedule dates) {
-    save_location(platform_, location_);
+    if (!save_location(platform_, location_)) {
+        address_failure_ = AddressFailure{};
+        ++revision_;
+        return;
+    }
     // They belong to the previous address.
     for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
     dates_ = std::move(dates);

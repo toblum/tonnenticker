@@ -61,7 +61,7 @@ Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen
 ### Ausfälle und Jahreswechsel
 
 - Die Termine werden einmal täglich zu einem je Gerät zufälligen Zeitpunkt abgerufen und gespeichert. Sie überstehen einen Neustart ohne Internet.
-- Fehlversuche wiederholt das Gerät nach 5 Minuten, dann in wachsendem Abstand bis höchstens 6 Stunden. Nennt der Server eine Wartezeit, gilt diese.
+- Fehlversuche wiederholt das Gerät nach 5 Minuten, dann in wachsendem Abstand bis höchstens 6 Stunden. Nennt der Server eine Wartezeit, gilt diese, höchstens aber 7 Tage. Sonst könnte eine einzige fehlerhafte Angabe den Abruf monatelang blockieren.
 - Eine fehlerhafte Antwort oder eine ohne künftige Termine ersetzt keine vorhandenen künftigen Termine.
 - Klappt der Abruf drei Tage lang nicht, steht anstelle der letzten kleinen Karte „Zuletzt aktualisiert am 4. Januar“. In der **Rausstell-Phase** entfällt der Hinweis.
 - Nach einem Stromausfall ohne Internet kennt das Gerät die Uhrzeit nicht. Es zeigt dann die gespeicherten **Abholungen** ab dem zuletzt bekannten Tag mit „Uhrzeit noch unbekannt“, ohne „Heute“, „Morgen“ und **Rausstell-Phase**.

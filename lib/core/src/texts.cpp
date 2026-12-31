@@ -54,6 +54,8 @@ constexpr Texts kGerman = {
     /*wifi_failed=*/"Keine Verbindung",
     /*wifi_failed_hint=*/
     "Das WLAN ist da, lässt das Gerät aber nicht hinein. Oft hilft ein Neustart des Routers.",
+    /*not_stored=*/"Nicht gespeichert",
+    /*wifi_not_stored_hint=*/"Das WLAN funktioniert, der Speicher des Geräts aber nicht.",
     /*change_password=*/"Passwort ändern",
     /*try_again=*/"Nochmal",
     /*other_wifi=*/"Anderes WLAN",
@@ -105,6 +107,7 @@ constexpr Texts kGerman = {
     /*provider_failed=*/"Dienst fehlerhaft",
     /*provider_failed_hint=*/
     "Der Dienst binable hat gerade ein Problem. Bitte später noch einmal versuchen.",
+    /*address_not_stored_hint=*/"Die Adresse stimmt, aber der Speicher des Geräts funktioniert nicht.",
     /*change_address=*/"Adresse ändern",
     /*almost_done=*/"Gleich fertig",
     /*waiting_for_time=*/"Warte auf die Uhrzeit aus dem Internet.",
@@ -175,6 +178,8 @@ constexpr Texts kEnglish = {
     /*wifi_failed=*/"No connection",
     /*wifi_failed_hint=*/
     "The network is there but does not let the device in. Restarting the router often helps.",
+    /*not_stored=*/"Not saved",
+    /*wifi_not_stored_hint=*/"The Wi-Fi works, but the memory of the device does not.",
     /*change_password=*/"Edit password",
     /*try_again=*/"Try again",
     /*other_wifi=*/"Other network",
@@ -226,6 +231,7 @@ constexpr Texts kEnglish = {
     /*invalid_api_key_hint=*/"The service binable does not accept the API key entered.",
     /*provider_failed=*/"Service error",
     /*provider_failed_hint=*/"The service binable has a problem. Please try again later.",
+    /*address_not_stored_hint=*/"The address is right, but the memory of the device does not work.",
     /*change_address=*/"Edit address",
     /*almost_done=*/"Almost done",
     /*waiting_for_time=*/"Waiting for the time from the internet.",

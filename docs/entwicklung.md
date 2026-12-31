@@ -38,6 +38,7 @@ pio test -e test                  # App-Kern
 .pio/build/test/program address   # danach auch einzelne Gruppen, siehe test/test_app/test_main.cpp
 pio run -e simulator && python3 test/simulator_test.py
 python3 test/privacy_check_test.py
+python3 test/board_tool_test.py   # ohne Board
 ```
 
 Tests des App-Kerns bedienen die ganze App über die Plattform-Schnittstelle. `AppDriver` in `test/support/app_driver.h` stellt die Uhr, tippt auf sichtbare Texte und liest den Bildschirm:
@@ -82,6 +83,7 @@ python3 scripts/board.py tap 160 200           # Koordinaten wie im Simulator
 python3 scripts/board.py touch 20 200          # halten, bis release folgt
 python3 scripts/board.py release
 python3 scripts/board.py log 10 --reset        # neu starten und 10 Sekunden mitlesen
+python3 scripts/board.py touch-test            # Stelle jeder Berührung anzeigen, bis Strg+C
 python3 scripts/board.py wifi SSID_DATEI PASSWORT_DATEI
 python3 scripts/board.py forget-wifi           # WLAN-Daten löschen
 python3 scripts/board.py fetch https://openplzapi.org/de/Localities?postalCode=28195
@@ -134,10 +136,10 @@ Das WLAN bleibt gespeichert, die Adresse löscht es am Ende wieder.
 
 ### Netzwerk und Speicher messen
 
-`test/network_test.py` prüft Zertifikate samt Ablaufdatum, Zeitabgleich, die Rückkehr nach einem WLAN-Ausfall, unvollständige Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
+`test/network_test.py` prüft Zertifikate samt Ablaufdatum, Zeitabgleich, die Rückkehr nach einem WLAN-Ausfall, unvollständige und endlose Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
 
 ```sh
-python3 test/network_test.py        # etwa drei Minuten, löscht die Adresse auf dem Board
+python3 test/network_test.py        # etwa fünf Minuten, löscht die Adresse auf dem Board
 ```
 
 - Statt binable antwortet der Rechner mit einer gespeicherten Antwort, verschlüsselt und mit einer gleich langen Zertifikatskette. Die Schlüssel entstehen bei jedem Lauf neu.
@@ -196,6 +198,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
+- Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft er ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.
 - Ein Abruf gilt schon beim Start als Fehlversuch und erst bei Erfolg nicht mehr. So fragt ein Gerät, das dabei abstürzt, nicht nach jedem Neustart sofort wieder an.
 - Die Tonnen sind für dieses Projekt gezeichnet, als SVG in `scripts/bin_artwork.mjs`. `scripts/generate_images.sh` macht daraus Masken, die der Kern in jeder Farbe einfärben kann. Auch das braucht Node.js.
@@ -204,7 +207,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 
 ## Datenschutzprüfung
 
-`scripts/privacy_check.py` sucht nach Zugangsdaten und persönlichen Daten: E-Mail-, MAC- und IP-Adressen, Schlüsseln, WLAN-Daten und deutschen Straßenadressen. Es nennt nur Fundstelle und Regel, nie den Wert.
+`scripts/privacy_check.py` sucht nach Zugangsdaten und persönlichen Daten: E-Mail-, MAC- und IP-Adressen, Schlüsseln, WLAN-Daten und deutschen Straßenadressen. Es nennt nur Fundstelle und Regel, nie den Wert. Steckt der Fund im Dateinamen, steht dort stattdessen die Blob-Nummer. Den Namen zeigt `git ls-files -s | grep NUMMER`, im Verlauf `git ls-tree -r COMMIT`.
 
 - **Vor jedem Commit** prüfen die Hooks die vorgemerkten Dateien, die Commit-Nachricht und die eigene Git-Adresse.
 - **In der CI** kommen alle Dateien, der gesamte Verlauf und die Metadaten aller Commits dazu. Von Hand: `python3 scripts/privacy_check.py --history`

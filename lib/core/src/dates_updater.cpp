@@ -17,7 +17,8 @@ constexpr long long kDay = 24 * 3600;
 constexpr long long kFirstRetry = 5 * 60;
 constexpr long long kLongestRetry = 6 * 3600;
 constexpr long long kRateLimitWait = 3600;  // if the server does not say how long
-constexpr long long kLongestWait = 7 * kDay;  // anything longer is a mistake
+// Even if the server asks for more: a single broken header must not stop the updates for months.
+constexpr long long kLongestWait = 7 * kDay;
 constexpr long long kOutdatedAfter = 3 * kDay;
 
 long long wait_after(int failures) {
@@ -97,7 +98,10 @@ std::optional<Schedule> DatesUpdater::accept(DatesRequest::Result result, std::t
                                  [&](const Schedule::Pickup& pickup) { return pickup.day < today; }),
                   pickups.end());
     pickups.shrink_to_fit();
-    platform_.save("response", to_binable_response(*result.schedule));
+    // Not a success without this: after a restart the dates would be missing, so try again.
+    if (!platform_.save("response", to_binable_response(*result.schedule))) {
+        return std::move(result.schedule);
+    }
 
     record_->updated_at = now;
     record_->failures = 0;

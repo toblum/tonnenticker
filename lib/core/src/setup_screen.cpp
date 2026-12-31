@@ -254,14 +254,17 @@ void SetupScreen::build_failure() {
     const Texts& text = texts(setup_.language());
     const bool password = *setup_.failure() == WifiResult::kWrongPassword;
     const bool missing = *setup_.failure() == WifiResult::kNotFound;
+    const bool not_stored = *setup_.failure() == WifiResult::kNotStored;
     add_message(root_,
-                password  ? text.wrong_password
-                : missing ? text.wifi_not_found
-                          : text.wifi_failed,
+                password     ? text.wrong_password
+                : missing    ? text.wifi_not_found
+                : not_stored ? text.not_stored
+                             : text.wifi_failed,
                 setup_.ssid(),
-                password  ? text.wrong_password_hint
-                : missing ? text.wifi_not_found_hint
-                          : text.wifi_failed_hint);
+                password     ? text.wrong_password_hint
+                : missing    ? text.wifi_not_found_hint
+                : not_stored ? text.wifi_not_stored_hint
+                             : text.wifi_failed_hint);
     add_choice(root_, kChooseNetwork, text.other_wifi, password ? kChangePassword : kRetry,
                password ? text.change_password : text.try_again);
 }
