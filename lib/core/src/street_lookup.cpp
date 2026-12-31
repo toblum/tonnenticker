@@ -104,6 +104,8 @@ void StreetLookup::abandon(const Search& search) {
     if (running_ != &search) return;
     call_.abandon();
     running_ = nullptr;
+    json_.reset();
+    found_ = {};
 }
 
 void StreetLookup::set_postal_code(const std::string& country, const std::string& zip) {

@@ -170,11 +170,19 @@ static void test_a_directory_that_never_ends_is_refused() {
 static void test_damaged_characters_in_the_directory_do_no_harm() {
     AddressSetup app;
     // The first byte of an umlaut, followed by something else or by nothing
-    app.all_streets = ok(directory({"\xC3" "Allee", "Weg \xC3", "Alter Weg"}));
+    app.all_streets = ok(directory({"\xC3" "Allee", "Weg \xC3", "Alter Weg", "Weg \xE0\x80\x80",
+                                    "Weg \xED\xA0\x80", "Weg \xF0\x80\x80\x80",
+                                    "Weg \xF4\x90\x80\x80", "Weg \xE2\x80\x93"}));
     app.type_zip("Deutschland", "28195");
     app.run_for(1500);
     TEST_ASSERT_TRUE(locate("Alter Weg"));
+    TEST_ASSERT_TRUE(locate("Weg \xE2\x80\x93"));
     TEST_ASSERT_FALSE(locate("Weg \xC3"));
+    // Overlong, half of a pair, overlong again, beyond the last character
+    for (const char* name : {"Weg \xE0\x80\x80", "Weg \xED\xA0\x80", "Weg \xF0\x80\x80\x80",
+                             "Weg \xF4\x90\x80\x80"}) {
+        TEST_ASSERT_FALSE(locate(name));
+    }
     app.type("al");
     ASSERT_SHOWS(app, "Alter Weg");
 }
