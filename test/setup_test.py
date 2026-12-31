@@ -90,7 +90,10 @@ class User:
         self.type(password)
         time.sleep(1.7)  # the last character stays readable for a moment
         if not self.sees("*" * len(password)):
-            raise SetupFailed("The field does not hold as many characters as typed.")
+            differences = [n for n in range(-3, 4) if self.sees("*" * (len(password) + n))]
+            info = self.board.info()
+            raise SetupFailed(f"The field does not hold as many characters as typed. Difference: {differences}, "
+                              f"longest pause {info['pause_ms']} ms, repeated requests {self.board.repeats}")
         self.tap("Verbinden")
 
 
