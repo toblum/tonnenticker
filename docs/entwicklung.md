@@ -192,7 +192,7 @@ python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei
 
 ### Einstellungen im Heimnetz
 
-`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zehnmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während zwei langsame Browser alle Verbindungen belegen, ein dritter wartet und das Gerät neue Termine abruft und anzeigt:
+`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zehnmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während das Gerät neue Termine abruft und anzeigt, zwei langsame Browser auf lange Antworten warten und entweder die Seite das Ergebnis abfragt oder zwei weitere langsame Browser kurze Antworten holen. Bei drei weiteren Prüfungen bekommt schon vorher ein langsamer Browser seine Antwort:
 
 ```sh
 python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa drei Minuten
@@ -240,6 +240,7 @@ python3 test/network_test.py        # etwa fünf Minuten, löscht die Adresse au
 Speicherregeln für neue Funktionen:
 
 - Ein Abruf braucht vorübergehend etwa 70 KB, davon zweimal 17 KB am Stück. Mindestens 20 KB müssen dabei frei bleiben.
+- Lange Antworten an Browser im Heimnetz und Abrufe wechseln sich deshalb ab. Solange das Gerät einen anderen Server fragt, warten Seite, Texte, Einstellungen und Länder (`WebResponse::later`), kurze Antworten wie `/state` kommen sofort. Umgekehrt beginnt ein Abruf erst, wenn höchstens noch der Rest einer Antwort unterwegs ist (`HttpClient::hold()`). Das hat den knappsten Wert aus je 36 Prüfungen von 21 auf 32 KB gehoben. Weniger Empfangspuffer für das WLAN brachten nichts, damit stockte nur die Übertragung.
 - Immer nur einen Bildschirm behalten. Eine Liste mit 20 Netzen kostet zum Beispiel 12 KB.
 - `text = {}` gibt den Speicher eines `std::string` nicht frei, und beim Anhängen wächst er auf das Doppelte. Was länger liegen bleibt, mit `reserve()` anlegen und mit `swap()` freigeben, siehe `release()` in `web_server.cpp`.
 - Antworten stückweise verarbeiten, nie im Ganzen speichern.
@@ -311,7 +312,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Einstellungen liegen zusammen unter dem Schlüssel `settings`, eine pro Zeile. Unbekannte und beschädigte Zeilen überspringt das Gerät, so schadet auch eine ältere Firmware nicht.
 - Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
 - `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
-- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
+- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen und zwei weitere, die nur auf das Ende eines Abrufs warten, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
 - Dateien (`application/octet-stream`) nimmt der Webserver an jeder Größe stückweise an und reicht sie an einen `WebReceiver` weiter, höchstens 4 KB je Durchlauf. So bleiben Display und LED bedienbar, während der Flash löscht und schreibt. Nach zehn Sekunden Stille oder fünf Minuten gibt er auf. Die Antwort auf eine abgelehnte Datei kommt erst, wenn der Browser fertig gesendet hat, sonst meldete er nur eine abgebrochene Verbindung.
 - Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
 - Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.

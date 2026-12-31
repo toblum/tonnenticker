@@ -41,6 +41,7 @@ public:
     bool start_hotspot(const std::string& ssid, const std::string& password) override;
     void stop_hotspot() override;
     bool serve_web(const WebHandler& handler) override;
+    bool sends_much() override { return web_server_ && web_server_->sends_much(); }
     std::optional<HomeAddress> home_address() override;
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {

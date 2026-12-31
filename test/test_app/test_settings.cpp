@@ -235,6 +235,41 @@ static void test_the_pin_opens_the_page_once() {
     assert_contains(app.try_pin(pin), "Diese PIN gilt nicht mehr");
 }
 
+static void test_long_answers_and_requests_to_other_servers_take_turns() {
+    Home app;
+    app.log_in();
+    const auto ask = [&](const std::string& target) {
+        WebRequest request{"GET", target, kHost};
+        request.authorization = "Bearer " + app.token;
+        app.platform.send_web(request);
+        app.run_for(20);
+        return app.platform.receive_web();
+    };
+    app.platform.set_answer_time(5000);
+    assert_contains(app.post("/address", kNewAddress), "\"checking\":true");
+    TEST_ASSERT_EQUAL(1, app.requests.size());
+    for (const char* target : {"/", "/texts/de", "/countries", "/settings"}) {
+        TEST_ASSERT_FALSE(ask(target).has_value());
+        assert_contains(app.get("/state"), "\"checking\":true");
+        assert_contains(app.get("/hello"), "session");
+    }
+    TEST_ASSERT_FALSE(ask("/settings").has_value());
+    app.run_for(5000);
+    assert_contains(app.platform.receive_web()->body, "Hauptplatz");
+
+    app.platform.set_sends_much(true);
+    app.run_for(50);
+    assert_contains(app.post("/address", kNewAddress), "\"checking\":true");
+    app.run_for(3000);
+    TEST_ASSERT_EQUAL(1, app.requests.size());
+    TEST_ASSERT_FALSE(ask("/settings").has_value());  // or it might never be its turn
+    app.platform.set_sends_much(false);
+    app.run_for(50);
+    TEST_ASSERT_EQUAL(2, app.requests.size());
+    app.run_for(5100);
+    assert_contains(app.platform.receive_web()->body, "Hauptplatz");
+}
+
 static void test_a_pin_expires() {
     Home app;
     const std::string pin = app.new_pin();
@@ -827,6 +862,7 @@ void run_settings_tests() {
     RUN_TEST(test_each_visit_brings_another_pin);
     RUN_TEST(test_nothing_can_be_read_or_changed_without_the_pin);
     RUN_TEST(test_the_pin_opens_the_page_once);
+    RUN_TEST(test_long_answers_and_requests_to_other_servers_take_turns);
     RUN_TEST(test_a_pin_expires);
     RUN_TEST(test_wrong_pins_slow_down_only_whoever_guesses);
     RUN_TEST(test_a_login_ends_after_an_hour_a_restart_or_on_request);

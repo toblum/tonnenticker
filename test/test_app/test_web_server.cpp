@@ -63,6 +63,7 @@ struct Server {
     uint32_t now_ms = 0;
     std::vector<WebRequest> requests;
     std::string body = "hello";
+    bool later = false;  // for GET /long
 
     Server() { TEST_ASSERT_NOT_NULL(server.get()); }
 
@@ -75,6 +76,11 @@ struct Server {
                 if (request.target == "/file" && request.file_size) {
                     WebResponse response;
                     response.receiver = &receiver;
+                    return response;
+                }
+                if (request.target == "/long" && later) {
+                    WebResponse response;
+                    response.later = true;
                     return response;
                 }
                 if (request.target == "/file") {
@@ -521,6 +527,44 @@ static void test_a_file_waits_until_it_is_wanted_and_others_are_served_meanwhile
     TEST_ASSERT_EQUAL_STRING("abc", server.receiver.file.c_str());
 }
 
+static void test_who_waits_for_an_answer_is_not_in_the_way() {
+    const std::string kLong = "GET /long HTTP/1.1\r\nHost: test\r\n\r\n";
+    Server server;
+    server.later = true;
+    Client first(server), second(server);
+    first.send(kLong + kGet);  // does not get the second answer first
+    second.send(kLong);
+    TEST_ASSERT_FALSE(server.server->sends_much());
+    for (int second = 0; second < 30; ++second) {
+        server.now_ms += 1000;
+        Client other(server);
+        assert_contains(other.ask(kGet), "hello");
+    }
+    TEST_ASSERT_EQUAL_STRING("", first.receive().c_str());
+    {
+        Client gone(server);
+        gone.send(kLong);
+    }
+    server.run();
+    server.now_ms += 1000;
+    server.run();
+    TEST_ASSERT_EQUAL(2, server.server->connections());
+    server.later = false;
+    server.body = "here it is";
+    const std::string both = first.receive();
+    TEST_ASSERT_TRUE(both.find("here it is") != both.rfind("here it is"));
+    assert_contains(second.receive(), "here it is");
+
+    server.later = true;
+    server.now_ms += 2000;  // the others have to make room
+    Client forever(server);
+    forever.send(kLong);
+    server.now_ms += 41000;
+    server.run();
+    TEST_ASSERT_EQUAL_STRING("", forever.receive().c_str());
+    TEST_ASSERT_TRUE(forever.closed);
+}
+
 static void test_random_requests_do_no_harm() {
     std::mt19937 random(1);
     Server server;
@@ -783,6 +827,7 @@ void run_web_server_tests() {
     RUN_TEST(test_who_sends_an_unwanted_file_gets_the_answer_all_the_same);
     RUN_TEST(test_a_file_that_stops_arriving_is_given_up);
     RUN_TEST(test_a_file_waits_until_it_is_wanted_and_others_are_served_meanwhile);
+    RUN_TEST(test_who_waits_for_an_answer_is_not_in_the_way);
     RUN_TEST(test_random_requests_do_no_harm);
     RUN_TEST(test_every_name_leads_to_the_device);
     RUN_TEST(test_other_questions_get_an_empty_answer);

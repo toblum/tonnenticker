@@ -90,6 +90,11 @@ bool PcPlatform::serve_web(const WebHandler& handler) {
     if (!servers_work_ || (!hotspot_ && !online())) return false;
     if (web_request_) {
         web_response_ = handler(*web_request_);
+        if (web_response_->later) {
+            web_response_.reset();
+            pass_file_on();
+            return true;
+        }
         if (std::exchange(file_announced_, false) && web_response_->receiver) {
             file_receiver_ = web_response_->receiver;
             web_response_.reset();

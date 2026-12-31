@@ -86,6 +86,8 @@ public:
         servers_work_ = servers;
     }
     const std::optional<Hotspot>& hotspot() const { return hotspot_; }
+    // Another browser takes a long answer slowly.
+    void set_sends_much(bool on) { sends_much_ = on; }
     void send_web(WebRequest request) { web_request_ = std::move(request); }
     // A browser at home sends a file. It goes on as long as the device takes it, up to `stop_after`
     // bytes, and then the browser vanishes with hang_up().
@@ -129,6 +131,7 @@ public:
         web_request_.reset();
     }
     bool serve_web(const WebHandler& handler) override;
+    bool sends_much() override { return sends_much_; }
     std::optional<HomeAddress> home_address() override {
         if (!online()) return std::nullopt;
         return HomeAddress{"tonnenticker.local", "192.0.2.17"};
@@ -180,6 +183,7 @@ private:
     std::optional<Hotspot> hotspot_;
     bool hotspot_works_ = true;
     bool servers_work_ = true;
+    bool sends_much_ = false;
     Firmware firmware_{"unreleased", Firmware::State::kProven};
     std::string proven_version_ = firmware_.version;
     std::string free_slot_;

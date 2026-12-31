@@ -80,6 +80,11 @@ constexpr WebText kPageTexts[] = {
     {"zip", &Texts::zip},
 };
 
+bool is_long(std::string_view target) {
+    return target == "/" || target.substr(0, 7) == "/texts/" || target == "/settings" ||
+           target == "/countries";
+}
+
 // The whole text, or -1
 int to_number(std::string_view text, int base = 10) {
     int number = -1;
@@ -143,6 +148,11 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
         return {403};
     }
     if (request.method == "GET") {
+        if (status.asking && is_long(request.target)) {
+            WebResponse response;
+            response.later = true;
+            return response;
+        }
         if (request.target == "/") return web_page({settings_page, settings_page_size});
         if (request.target == "/hello") {
             if (session_.empty()) session_ = random_token(platform_);

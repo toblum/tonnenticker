@@ -264,7 +264,10 @@ private:
         if (request.origin == "http://" + web_address_) request.origin = "http://" + host;
         platform_.send_web(std::move(request));
         app_->update();
-        return platform_.receive_web().value_or(WebResponse{503});
+        if (std::optional<WebResponse> response = platform_.receive_web()) return *response;
+        WebResponse response;
+        response.later = true;
+        return response;
     }
 
     static constexpr std::string_view kNoStore =

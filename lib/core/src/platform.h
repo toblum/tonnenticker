@@ -118,6 +118,8 @@ struct WebResponse {
     // Only for a request with `file_size`, and then instead of all the rest: gets the file. Has to
     // live as long as the web server.
     WebReceiver* receiver = nullptr;
+    // Instead of all the rest: no answer yet. The web server asks again with the same request.
+    bool later = false;
 };
 
 // The firmware that is running right now.
@@ -203,6 +205,9 @@ public:
     // is on, only devices in it can reach the server, otherwise only those in the network at home.
     // False while web or name server do not run; just after the start that may take a moment.
     virtual bool serve_web(const WebHandler& handler) = 0;
+    // Whether an answer that takes much memory is on its way. That ends after some seconds, however
+    // slow the client is.
+    virtual bool sends_much() = 0;
 
     // Nothing without a connection. The name works while serve_web() is being called.
     virtual std::optional<HomeAddress> home_address() = 0;

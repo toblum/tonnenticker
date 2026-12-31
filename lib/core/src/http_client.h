@@ -22,6 +22,8 @@ public:
     bool running() const { return running_; }
     // While this is on, nobody can start a request.
     void hold(bool on) { held_ = on; }
+    // Somebody would like to start one but may not.
+    bool wanted() const { return refused_ || refused_before_; }
 
 private:
     friend class HttpCall;
@@ -29,6 +31,8 @@ private:
     Platform& platform_;
     bool running_ = false;
     bool held_ = false;
+    bool refused_ = false;         // since the latest update()
+    bool refused_before_ = false;  // between the two before
     HttpCall* caller_ = nullptr;  // null if nobody waits for the answer any more
 };
 

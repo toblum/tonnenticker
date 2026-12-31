@@ -138,14 +138,19 @@ struct App::State {
 
     // The page for the network at home. The hotspot has its own, see PhoneSetup.
     void serve_home() {
-        if (phone.on()) return trial.update(true);
+        if (phone.on()) {
+            http.hold(false);
+            return trial.update(true);
+        }
         const bool served = platform.serve_web([this](const WebRequest& request) {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
                                         updater->key_rejected(),
-                                        settings_screen && !settings_screen->shows_list()});
+                                        settings_screen && !settings_screen->shows_list(),
+                                        http.running() || (http.wanted() && !update.active())});
         });
         update.update();
-        http.hold(update.active());
+        // An HTTPS request and long answers to slow browsers do not fit into the memory together.
+        http.hold(update.active() || platform.sends_much());
         trial.update(served || !platform.online());
         if (!web.take_change() || !main_screen) return;
         // So that the change can be seen at once, unless somebody is about to erase everything.

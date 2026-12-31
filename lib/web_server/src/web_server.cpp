@@ -18,6 +18,10 @@ namespace {
 // A phone that takes its answers slowly occupies about 7 KB on the board. With more of them there is
 // not enough memory left for HTTPS, see test/phone_test.py.
 constexpr size_t kMostConnections = 2;
+// Those who wait for their answer take hardly any memory and must not be in the way of the others.
+constexpr size_t kMostWaiting = 2;
+constexpr uint32_t kLongestWaitMs = 40000;  // more than the longest HTTPS request
+constexpr size_t kMuch = 1024;
 constexpr int kBacklog = 2;
 constexpr uint32_t kRequestMs = 8000;  // until a request is complete
 constexpr uint32_t kAnswerMs = 10000;  // until the client has taken the whole answer
@@ -121,17 +125,29 @@ int WebServer::answering() const {
                          [](const Connection& connection) { return connection.answering; });
 }
 
-bool WebServer::somebody_waits() const {
-    return connections_.size() == kMostConnections && is_ready(listener_, false);
+bool WebServer::sends_much() const {
+    return std::any_of(connections_.begin(), connections_.end(), [](const Connection& connection) {
+        return connection.answering &&
+               connection.head.size() + connection.response.file.size() > kMuch;
+    });
 }
 
+bool WebServer::full() const {
+    const size_t waiting = std::count_if(connections_.begin(), connections_.end(),
+                                         [](const Connection& other) { return other.waiting; });
+    return connections_.size() >= kMostConnections + std::min(waiting, kMostWaiting);
+}
+
+bool WebServer::somebody_waits() const { return full() && is_ready(listener_, false); }
+
 void WebServer::accept_new(uint32_t now_ms) {
-    if (connections_.size() == kMostConnections) {
+    if (full()) {
         // Browsers keep connections open just in case. The oldest of these makes room, but only if
         // somebody is waiting.
         if (!somebody_waits()) return;
         const auto idle = [&](const Connection& connection) -> uint32_t {
             const bool busy = connection.answering || connection.closing || connection.file_left ||
+                              connection.waiting ||
                               !connection.received.empty() || is_ready(connection.socket, false);
             return busy ? 0 : now_ms - connection.active_at_ms;
         };
@@ -163,6 +179,14 @@ bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler&
         return (size > 0 || (size < 0 && would_block())) &&
                now_ms - connection.active_at_ms < kAnswerMs;
     }
+    if (connection.waiting) {
+        char next;
+        const ssize_t size = recv(connection.socket, &next, 1, MSG_PEEK | MSG_DONTWAIT);
+        if (size == 0 || (size < 0 && !would_block())) return false;  // has gone
+        if (now_ms - connection.active_at_ms > kLongestWaitMs) return false;
+        answer(connection, now_ms, handler);
+        if (connection.waiting) return true;
+    }
     if (!connection.answering && !connection.receiver && !connection.file_left) {
         if (!receive(connection, now_ms)) return false;
         const RequestParser& parser = connection.parser;
@@ -171,6 +195,7 @@ bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler&
             return now_ms - connection.active_at_ms < patience_ms;
         }
         answer(connection, now_ms, handler);
+        if (connection.waiting) return true;
     }
     if (connection.receiver || connection.file_left) {
         if (!receive_file(connection, now_ms)) return false;
@@ -205,6 +230,8 @@ void WebServer::answer(Connection& connection, uint32_t now_ms, const WebHandler
         WebRequest request = parser.request();
         request.peer = connection.peer;
         connection.response = handler(request);
+        connection.waiting = connection.response.later;
+        if (connection.waiting) return;
         if (request.file_size) {
             connection.file_left = *request.file_size;
             connection.receiver = std::exchange(connection.response.receiver, nullptr);

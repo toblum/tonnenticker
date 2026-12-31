@@ -24,6 +24,9 @@ namespace tonnenticker {
 //   GET  /texts/de, /texts/en
 //   POST /login       {"pin":"123456","language":"de"} -> {"token":...} or {"problem":...}
 //
+// While the device talks to another server, the memory is short. Until that is over, seconds later, the
+// longer answers have to wait: the page, texts, settings and countries.
+//
 // With "Authorization: Bearer <token>", otherwise 401:
 //
 //   GET  /settings    everything there is to set, but of the API key only whether there is one
@@ -51,6 +54,7 @@ public:
         const Schedule* schedule;
         bool key_rejected;
         bool resetting;  // somebody at the display is about to erase everything
+        bool asking;     // the device asks another server, or is about to
     };
     WebResponse answer(const WebRequest& request, const Status& status);
 
