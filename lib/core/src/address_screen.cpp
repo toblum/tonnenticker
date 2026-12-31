@@ -7,6 +7,7 @@
 #include "icons.h"
 #include "search_text.h"
 #include "setup_pages.h"
+#include "tiles.h"
 
 namespace tonnenticker {
 
@@ -89,10 +90,7 @@ void AddressScreen::execute(int action) {
         case kBack: go_back(); break;
         case kEntered: entered(input_->text()); break;
         case kSearchCountry: page_ = Page::kCountrySearch; break;
-        case kTypeCity:
-            if (page_ == Page::kPlaces) address_.city.clear();  // none of these
-            page_ = Page::kCity;
-            break;
+        case kTypeCity: page_ = Page::kCity; break;
         case kCheck: check(); break;
         case kRetry: setup_.retry_address(); break;
         case kCorrect:
@@ -213,7 +211,12 @@ void AddressScreen::choose(size_t index) {
             }
             break;
         case Page::kPlaces:
-            if (index < lookup.places().size()) choose_city(lookup.places()[index]);
+            if (index < lookup.places().size()) {
+                choose_city(lookup.places()[index]);
+            } else {  // none of these
+                address_.city.clear();
+                page_ = Page::kCity;
+            }
             break;
         case Page::kStreet:
         case Page::kStreets:
@@ -314,7 +317,7 @@ void AddressScreen::build(Page page) {
         case Page::kTimeZones: {
             std::vector<std::string> rows;
             for (const TimeZone& zone : country_->time_zones) rows.push_back(zone.cities);
-            build_list(text().choose_time_zone, rows);
+            build_list(text().choose_time_zone, std::move(rows));
             break;
         }
         case Page::kZip: {
@@ -338,7 +341,12 @@ void AddressScreen::build(Page page) {
             add_action_button(root_, area((kScreenWidth - 200) / 2, kButtonTop, 200, kButtonHeight),
                               kTypeCity, text().type_yourself);
             break;
-        case Page::kPlaces: build_list(text().choose_place, lookup.places(), text().other_place); break;
+        case Page::kPlaces: {
+            std::vector<std::string> rows = lookup.places();
+            rows.push_back(text().other_place);  // see choose()
+            build_list(text().choose_place, std::move(rows));
+            break;
+        }
         case Page::kCity: {
             const bool failed = lookup.places_state() == StreetLookup::State::kFailed;
             const bool unknown =
@@ -385,32 +393,14 @@ void AddressScreen::build_countries() {
     add_header(root_, text().choose_country);
     add_header_button(root_, 0, kIconBack, kBack);
     add_header_button(root_, kScreenWidth - kIconButtonSize, kIconSearch, kSearchCountry);
-    lv_obj_t* list = add_list(root_);
-    constexpr int kWidth = (kScreenWidth - 4 * kMargin) / 2;
-    constexpr int kGap = 12;  // between the likely ones and all the others
-    for (size_t i = 0; i < countries_.size(); ++i) {
-        const int row = static_cast<int>(i / 2);
-        add_action_button(list,
-                          area(kMargin + static_cast<int>(i % 2) * (kWidth + kMargin),
-                               kMargin + row * kRowHeight + (i < kLikelyCountries ? 0 : kGap),
-                               kWidth, kRowHeight - kMargin),
-                          kFirstItem + static_cast<int>(i),
-                          countries_[i]->name(setup_.language()));
-    }
+    add_tiles(add_list(root_),
+              {names(countries_, setup_.language()), kFirstItem, 2, kLikelyCountries});
 }
 
-void AddressScreen::build_list(const char* title, const std::vector<std::string>& rows,
-                               const char* last_row) {
+void AddressScreen::build_list(const char* title, std::vector<std::string> rows) {
     add_header(root_, title);
     add_header_button(root_, 0, kIconBack, kBack);
-    lv_obj_t* list = add_list(root_);
-    int top = kMargin;
-    int action = kFirstItem;
-    for (const std::string& row : rows) {
-        add_list_row(list, top, action++, printable(row).c_str(), 12);
-        top += kRowHeight;
-    }
-    if (last_row) add_list_row(list, top, kTypeCity, last_row, 12);
+    add_tiles(add_list(root_), {std::move(rows), kFirstItem});
 }
 
 void AddressScreen::build_overview() {

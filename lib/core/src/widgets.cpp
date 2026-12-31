@@ -109,6 +109,14 @@ void add_street(lv_obj_t* parent, int top) {
     add_box(parent, area(0, top, kScreenWidth, kScreenHeight - top), kStreet);
 }
 
+const lv_font_t* best_font(const std::string& text, std::initializer_list<const lv_font_t*> fonts,
+                           int width, int height) {
+    for (const lv_font_t* font : fonts) {
+        if (fits(text, font, width, height)) return font;
+    }
+    return nullptr;
+}
+
 void add_text(lv_obj_t* parent, const lv_area_t& box, std::initializer_list<const char*> texts,
               std::initializer_list<const lv_font_t*> fonts, uint32_t color,
               lv_text_align_t align) {
@@ -117,11 +125,10 @@ void add_text(lv_obj_t* parent, const lv_area_t& box, std::initializer_list<cons
     const char* text = nullptr;
     const lv_font_t* font = nullptr;
     for (const char* candidate : texts) {
-        for (const lv_font_t* candidate_font : fonts) {
-            if (!text && fits(candidate, candidate_font, width, height)) {
-                text = candidate;
-                font = candidate_font;
-            }
+        font = best_font(candidate, fonts, width, height);
+        if (font) {
+            text = candidate;
+            break;
         }
     }
 

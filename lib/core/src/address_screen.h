@@ -82,8 +82,7 @@ private:
 
     void build(Page page);
     void build_countries();
-    void build_list(const char* title, const std::vector<std::string>& rows,
-                    const char* last_row = nullptr);
+    void build_list(const char* title, std::vector<std::string> rows);
     void build_input(TextInput::Options options);
     void build_overview();
     void build_failure();

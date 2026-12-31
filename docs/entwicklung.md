@@ -170,6 +170,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
 | `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache und WLAN, Bausteine in `setup_pages.h` |
 | `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
+| `lib/core/src/tiles.cpp` | lange Listen als ein einziges Objekt, spart Speicher |
 | `lib/core/src/countries.cpp` | Länder mit Zeitzonen und Form der Postleitzahl |
 | `lib/core/src/street_lookup.cpp` | Vorschläge für Orte und Straßen von OpenPLZ |
 | `lib/core/src/text_input.h` | Eingabe einer Textzeile mit Bildschirmtastatur (`keyboard.cpp`) |

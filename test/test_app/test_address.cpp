@@ -148,7 +148,7 @@ static void test_districts_of_a_town_count_as_one_place() {
     AddressSetup app;
     app.places = ok(file("test/fixtures/openplz_at_places_8010.json"));
     app.type_zip("Österreich", "8010");
-    const std::vector<std::string> texts = app.visible_texts();
+    const std::vector<std::string>& texts = *shown_tiles();
     TEST_ASSERT_EQUAL(1, std::count(texts.begin(), texts.end(), "Graz"));
 
     AddressSetup swiss;

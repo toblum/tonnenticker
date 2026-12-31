@@ -17,6 +17,7 @@
 #include "icons.h"
 #include "locate.h"
 #include "pc_platform.h"
+#include "tiles.h"
 
 namespace tonnenticker {
 
@@ -82,6 +83,10 @@ public:
 
     // True if exactly this text can be read on the screen.
     bool shows(const std::string& text) const {
+        if (const std::optional<lv_point_t> tile = find_tile(text)) {
+            constexpr int kListTop = 46;
+            return tile->y > kListTop + 10 && tile->y < kScreenHeight - 10;
+        }
         lv_obj_t* label = find(lv_screen_active(), text);
         return label && is_drawn(label);
     }

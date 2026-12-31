@@ -6,6 +6,7 @@
 
 #include <initializer_list>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "images/bin_images.h"
@@ -53,6 +54,10 @@ void add_street(lv_obj_t* parent, int top);
 void add_text(lv_obj_t* parent, const lv_area_t& box, std::initializer_list<const char*> texts,
               std::initializer_list<const lv_font_t*> fonts, uint32_t color,
               lv_text_align_t align = LV_TEXT_ALIGN_LEFT);
+
+// The first font in which the text fits without breaking a word apart, or null.
+const lv_font_t* best_font(const std::string& text, std::initializer_list<const lv_font_t*> fonts,
+                           int width, int height);
 
 BinName name_of(const Bin& bin, const Texts& text);
 

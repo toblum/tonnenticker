@@ -1,6 +1,7 @@
 #include "locate.h"
 
 #include "keyboard.h"
+#include "tiles.h"
 
 namespace tonnenticker {
 
@@ -25,6 +26,7 @@ std::optional<lv_point_t> locate_in(lv_obj_t* object, const std::string& text) {
 
 std::optional<lv_point_t> locate(const std::string& text) {
     if (const std::optional<lv_point_t> key = Keyboard::find_key(text)) return key;
+    if (const std::optional<lv_point_t> tile = find_tile(text)) return tile;
     return locate_in(lv_screen_active(), text);
 }
 
