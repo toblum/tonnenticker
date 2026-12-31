@@ -143,6 +143,16 @@ python3 test/address_test.py [ORDNER_FÜR_BILDER]     # etwa eine Minute
 
 Das WLAN bleibt gespeichert, die Adresse löscht es am Ende wieder.
 
+### WLAN über USB
+
+`test/flasher_test.py` prüft Improv, das der Web-Flasher nach dem Flashen spricht, mit beiden Varianten: `--running` lässt die Firmware, wie sie ist. Ohne die Angabe flasht es die fertige Seite, siehe [Release](release.md).
+
+```sh
+python3 test/flasher_test.py --running SSID_DATEI PASSWORT_DATEI     # etwa 20 Sekunden
+```
+
+Improv, Protokoll und die Befehle von `board.py` teilen sich die Schnittstelle. Nur die App liest sie, `DevConsole` bekommt eine Kopie.
+
 ### Netzwerk und Speicher messen
 
 `test/network_test.py` prüft Zertifikate samt Ablaufdatum, Zeitabgleich, die Rückkehr nach einem WLAN-Ausfall, unvollständige und endlose Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
@@ -185,6 +195,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/tiles.cpp` | lange Listen als ein einziges Objekt, spart Speicher |
 | `lib/core/src/countries.cpp` | Länder mit Zeitzonen und Form der Postleitzahl |
 | `lib/core/src/street_lookup.cpp` | Vorschläge für Orte und Straßen von OpenPLZ |
+| `lib/core/src/improv.h` | WLAN-Einrichtung über USB für den Web-Flasher |
 | `lib/core/src/text_input.h` | Eingabe einer Textzeile mit Bildschirmtastatur (`keyboard.cpp`) |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
@@ -198,11 +209,12 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `src/device/wifi_connection.cpp` | WLANs suchen, ausprobieren, verbinden, Zugangsdaten |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
+| `web` | Seite des Web-Flashers, zusammengestellt von `scripts/build_flasher.py` |
 | `include/lv_conf.h` | LVGL-Einstellungen, für PC und Board dieselben |
 
 - Der Kern bekommt die Uhrzeit in UTC und rechnet selbst in lokale Zeit um.
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
-- Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige und spätere Wege wie Handy oder Web-Flasher rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
+- Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige, Web-Flasher und spätere Wege wie das Handy rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
 - WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.

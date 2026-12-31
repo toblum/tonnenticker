@@ -1,0 +1,109 @@
+/* The colours of the device, see lib/core/src/widgets.h */
+:root {
+  --sky: #dce9f1;
+  --houses: #9db7c6;
+  --kerb: #b9c3ca;
+  --street: #2b3743;
+  --card: #f7f5f0;
+  --ink: #18222c;
+  --soft-ink: #445664;
+  --green: #1c8240;
+  --orange: #ff9d2e;
+}
+
+@font-face {
+  font-family: Barlow;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/BarlowSemiCondensed-Medium.ttf");
+}
+@font-face {
+  font-family: Barlow;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/BarlowSemiCondensed-SemiBold.ttf");
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--sky);
+  color: var(--ink);
+  font: 500 1.125rem/1.5 Barlow, sans-serif;
+}
+
+.width { max-width: 56rem; margin: 0 auto; padding: 0 1.25rem; }
+
+h1, h2, h3, summary, .button { font-weight: 600; line-height: 1.15; }
+h1 { font-size: clamp(2.5rem, 8vw, 4rem); margin: 0 0 0.75rem; }
+h2 { font-size: 1.75rem; margin: 3rem 0 0.75rem; }
+h3 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+p, ul, ol { margin: 0 0 1rem; max-width: 42rem; }
+li { margin-bottom: 0.35rem; }
+a { color: inherit; text-underline-offset: 0.2em; }
+a:focus-visible, .button:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+}
+b { font-weight: 600; }
+code { font-size: 0.95em; background: #fff; padding: 0.1em 0.35em; border-radius: 4px; }
+
+.languages { text-align: right; padding-top: 1rem; }
+
+/* The device stands at the kerb, like the bins on its screen. */
+.stage { border-bottom: 10px solid var(--kerb); }
+.stage .device-and-intro { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: end; }
+.intro { padding: 2rem 0 2.5rem; }
+.device {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  background: var(--ink);
+  padding: 1rem;
+  border-radius: 14px 14px 0 0;
+}
+
+.install { background: var(--street); color: #fff; padding: 2rem 0 2.25rem; }
+.install p:last-child { margin-bottom: 0; }
+.install .small { color: #b4c2cd; }
+.button {
+  background: var(--green);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 1.375rem;
+  padding: 0.85rem 1.75rem;
+  margin-bottom: 1rem;
+  cursor: pointer;
+}
+.button:hover { background: #17703a; }
+.notice { background: var(--orange); color: var(--ink); border-radius: 8px; padding: 0.85rem 1.1rem; }
+
+/* The window of ESP Web Tools */
+ewt-install-dialog {
+  --roboto-font: Barlow, sans-serif;
+  --text-color: var(--soft-ink);
+  --md-sys-color-primary: var(--green);
+  --md-sys-color-surface: var(--card);
+  --md-sys-color-surface-container-high: var(--card);
+}
+
+main { padding-bottom: 3rem; }
+.steps { padding-left: 1.4rem; }
+.steps li { padding-left: 0.4rem; margin-bottom: 0.75rem; }
+.steps ::marker { font-weight: 600; }
+
+details { background: var(--card); border-radius: 8px; margin-bottom: 0.6rem; }
+summary { padding: 0.8rem 1.1rem; font-size: 1.2rem; cursor: pointer; }
+details > div { padding: 0 1.1rem 0.4rem; }
+
+footer { background: var(--houses); padding: 1.5rem 0; }
+footer p { margin: 0; max-width: none; }
+
+@media (max-width: 40rem) {
+  .stage .device-and-intro { grid-template-columns: 1fr; gap: 0; }
+  .intro { padding-bottom: 1.5rem; }
+}

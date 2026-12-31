@@ -182,7 +182,7 @@ void WifiConnection::update_attempt() {
     if (const int losses = losses_; losses != seen_losses_) {
         seen_losses_ = losses;
         const int reason = last_loss_reason_;
-        if (reason == WIFI_REASON_ASSOC_LEAVE) {
+        if (reason == WIFI_REASON_ASSOC_LEAVE || reason == WIFI_REASON_STA_LEAVING) {
             // The end of the connection before this one
         } else if (reason == WIFI_REASON_NO_AP_FOUND) {
             ++not_found_;

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Tonnenticker</title>
+  <meta name="description" content="Install Tonnenticker on an ESP32-2432S024C board right from the browser.">
+  <link rel="icon" href="../icon.svg">
+  <link rel="alternate" hreflang="de" href="../">
+  <link rel="stylesheet" href="../style.css">
+  <script type="module" src="../esp-web-tools/install-button.js"></script>
+</head>
+<body>
+<header class="stage">
+  <div class="width languages"><a href="../" lang="de">Deutsch</a></div>
+  <div class="width device-and-intro">
+    <div class="intro">
+      <h1>Tonnenticker</h1>
+      <p>The small display shows which bins are collected next and reminds you in time to put them out.</p>
+      <p>This page installs the software on your device. All it takes is a USB cable and about five minutes.</p>
+    </div>
+    <img class="device" src="../device-en.png" width="640" height="480" alt="The screen on the evening before a collection: Put out today, below it the bins and a button to mark the collection as done.">
+  </div>
+</header>
+
+<section class="install">
+  <div class="width">
+    <esp-web-install-button manifest="../manifest.json">
+      <button slot="activate" class="button">Connect device</button>
+      <div slot="unsupported" class="notice">This browser cannot access USB devices. Open the page in Chrome or Edge on a computer.</div>
+      <div slot="not-allowed" class="notice">Installing only works if this page is opened over HTTPS.</div>
+    </esp-web-install-button>
+    <noscript><p class="notice">Installing needs JavaScript.</p></noscript>
+    <p class="small">Version {{VERSION}} for the board <b>ESP32-2432S024C</b>. Needs Chrome or Edge on a computer.</p>
+  </div>
+</section>
+
+<main class="width">
+  <h2>What you need</h2>
+  <ul>
+    <li><b>The board ESP32-2432S024C</b> with a 2.4 inch display and capacitive touch, also sold as “Cheap Yellow Display”. The <b>C</b> at the end matters: the variant with an R and other sizes do not work.</li>
+    <li><b>Chrome or Edge</b> on a computer with Windows, macOS or Linux. Safari, phones and tablets do not work.</li>
+    <li><b>A USB data cable.</b> Some cables can only charge.</li>
+    <li><b>Wi-Fi with 2.4 GHz.</b> The device cannot see networks with 5 GHz only.</li>
+  </ul>
+
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li>Plug in the board with the USB cable and click “Connect device” above.</li>
+    <li>Choose the port with <b>CH340</b> or <b>USB Serial</b> in its name.</li>
+    <li>Click <b>Install Tonnenticker</b>. The first time, tick <b>Erase device</b>, then <b>Next</b> and <b>Install</b>.</li>
+    <li>Wait for about two minutes and keep the window visible.</li>
+    <li>Click <b>Next</b>, choose your Wi-Fi, enter the password and click <b>Connect</b>. You can also <b>Skip</b> this and do it at the device.</li>
+    <li>Continue on the display.</li>
+  </ol>
+
+  <h2>Installing a new version</h2>
+  <p>Your settings are kept: connect the device and click <b>Update Tonnenticker</b>. If it says <b>Install Tonnenticker</b> instead, leave <b>Erase device</b> unticked.</p>
+
+  <h2>If something does not work</h2>
+  <details>
+    <summary>The device is not in the list</summary>
+    <div>
+      <p>First try another cable and another USB port. If that does not help, the driver for the USB chip CH340 is probably missing:</p>
+      <ul>
+        <li><b>Windows</b> usually gets it from Windows Update. Otherwise it is available <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">from the manufacturer WCH</a>.</li>
+        <li><b>macOS</b> includes it since version 10.14. Allow the accessory if macOS asks.</li>
+        <li><b>Linux</b> includes it, but your user needs access to the port: <code>sudo usermod -aG dialout $USER</code>, then log in again. On Arch the group is called <code>uucp</code>. On Ubuntu, <code>brltty</code> sometimes occupies the port.</li>
+      </ul>
+      <p>Reload this page once the driver is installed.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Connecting fails</summary>
+    <div>
+      <p>Close other programs that use the port, for example the Arduino IDE. Otherwise hold the <b>BOOT</b> button on the board while you click <b>Install</b>.</p>
+    </div>
+  </details>
+  <details>
+    <summary>The Wi-Fi does not connect</summary>
+    <div>
+      <p>Check the password and whether your router offers 2.4 GHz. You can also set up the Wi-Fi at the display, without a computer. If that fails, it shows the likely reason.</p>
+    </div>
+  </details>
+  <details>
+    <summary>What happens to my Wi-Fi password?</summary>
+    <div>
+      <p>The browser passes it on to the device directly over the USB cable. It is stored only there and cannot be displayed again. Whoever holds the device could still read its memory with special tools, though. So erase it before you give the device away:</p>
+      <ol>
+        <li>Install the current version from this page. If <b>Erase device</b> appears, tick it, and everything is erased already.</li>
+        <li>Otherwise click <b>Install</b> again afterwards and choose <b>Erase User Data</b>. It only appears if the device already runs the current version.</li>
+      </ol>
+    </div>
+  </details>
+</main>
+
+<footer>
+  <div class="width"><p><a href="https://github.com/toblum/tonnenticker">Source code and help on GitHub</a> · <a href="../licenses.txt">Licences</a></p></div>
+</footer>
+</body>
+</html>

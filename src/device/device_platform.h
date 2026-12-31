@@ -3,6 +3,10 @@
 #include <Preferences.h>
 #include <esp_random.h>
 
+#include <optional>
+#include <string>
+#include <utility>
+
 #include "board.h"
 #include "https_request.h"
 #include "network_clock.h"
@@ -35,6 +39,8 @@ public:
     std::optional<Point> touch() override;
     void draw(const Area& area, const uint16_t* pixels) override;
     void set_led(Color color) override;
+    std::string read_usb() override;
+    void write_usb(std::string_view data) override;
 
     // Raw reading of the light sensor, 0 to 4095. Lower means brighter.
     int light();
@@ -49,6 +55,8 @@ public:
     uint32_t https_stack_reserve() const { return http_.stack_reserve(); }
     // Reads a screen row back from the display memory.
     void read_row(int y, uint16_t* pixels);
+    // The line belongs to the app. This is what it has read since the last call.
+    std::string usb_copy() { return std::exchange(usb_copy_, {}); }
     // Reports where real touches are over USB. Off at the start, because with the keyboard on the
     // screen this would give away a password.
     void report_touches(bool on) { report_touches_ = on; }
@@ -62,6 +70,7 @@ private:
     WifiConnection wifi_;
     HttpsRequest http_;
 #ifdef TONNENTICKER_DEV
+    std::string usb_copy_;
     std::optional<Point> simulated_touch_;
     bool was_touched_ = false;
     bool report_touches_ = false;

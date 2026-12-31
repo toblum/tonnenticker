@@ -123,7 +123,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 
 - Updates kommen per Datei-Upload in der Weboberfläche oder über den Web-Flasher. Die Einstellungen bleiben erhalten, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
 - Der Web-Flasher läuft über GitHub Pages in Chrome oder Edge am Desktop.
-- Das Repository ist bis zur Abnahme privat. Lizenz: MIT.
+- Die Flasher-Seite geht erst nach der Abnahme online, siehe [Release](release.md). Lizenz: MIT.
 - README auf Deutsch mit englischer Kurzfassung, Code und Kommentare auf Englisch.
 
 ## Datenschutz

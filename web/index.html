@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tonnenticker installieren</title>
+  <meta name="description" content="Tonnenticker direkt aus dem Browser auf das Board ESP32-2432S024C übertragen.">
+  <link rel="icon" href="icon.svg">
+  <link rel="alternate" hreflang="en" href="en/">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="esp-web-tools/install-button.js"></script>
+</head>
+<body>
+<header class="stage">
+  <div class="width languages"><a href="en/" lang="en">English</a></div>
+  <div class="width device-and-intro">
+    <div class="intro">
+      <h1>Tonnenticker</h1>
+      <p>Das kleine Display zeigt, welche Tonnen als Nächstes abgeholt werden, und erinnert rechtzeitig ans Rausstellen.</p>
+      <p>Hier überträgst du die Software auf dein Gerät. Du brauchst nur ein USB-Kabel und etwa fünf Minuten.</p>
+    </div>
+    <img class="device" src="device-de.png" width="640" height="480" alt="Der Bildschirm am Vorabend einer Abholung: Heute rausstellen, darunter die Tonnen und der Button Abholung erledigt.">
+  </div>
+</header>
+
+<section class="install">
+  <div class="width">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate" class="button">Gerät verbinden</button>
+      <div slot="unsupported" class="notice">Dieser Browser kann nicht auf USB-Geräte zugreifen. Öffne die Seite in Chrome oder Edge an einem Computer.</div>
+      <div slot="not-allowed" class="notice">Die Installation funktioniert nur, wenn diese Seite über HTTPS geöffnet ist.</div>
+    </esp-web-install-button>
+    <noscript><p class="notice">Für die Installation muss JavaScript eingeschaltet sein.</p></noscript>
+    <p class="small">Version {{VERSION}} für das Board <b>ESP32-2432S024C</b>. Benötigt Chrome oder Edge am Computer.</p>
+  </div>
+</section>
+
+<main class="width">
+  <h2>Das brauchst du</h2>
+  <ul>
+    <li><b>Das Board ESP32-2432S024C</b> mit 2,4-Zoll-Display und kapazitivem Touch, auch als „Cheap Yellow Display“ verkauft. Entscheidend ist das <b>C</b> am Ende: Die Variante mit R und andere Größen funktionieren nicht.</li>
+    <li><b>Chrome oder Edge</b> an einem Computer mit Windows, macOS oder Linux. Safari, Handys und Tablets gehen nicht.</li>
+    <li><b>Ein USB-Datenkabel.</b> Manche Kabel können nur laden.</li>
+    <li><b>Ein WLAN mit 2,4 GHz.</b> Netze mit nur 5 GHz sieht das Gerät nicht.</li>
+  </ul>
+
+  <h2>So geht es</h2>
+  <p>Das Installationsfenster gibt es nur auf Englisch. Die Namen der Buttons stehen hier, wie du sie dort findest.</p>
+  <ol class="steps">
+    <li>Schließe das Board mit dem USB-Kabel an und klicke oben auf „Gerät verbinden“.</li>
+    <li>Wähle den Anschluss mit <b>CH340</b> oder <b>USB Serial</b> im Namen.</li>
+    <li>Klicke auf <b>Install Tonnenticker</b>. Setze beim ersten Mal das Häkchen bei <b>Erase device</b>, dann <b>Next</b> und <b>Install</b>.</li>
+    <li>Warte etwa zwei Minuten und lass das Fenster dabei sichtbar.</li>
+    <li>Klicke auf <b>Next</b>, wähle dein WLAN, gib das Passwort ein und klicke auf <b>Connect</b>. Du kannst das auch mit <b>Skip</b> überspringen und am Gerät erledigen.</li>
+    <li>Weiter geht es auf dem Display.</li>
+  </ol>
+
+  <h2>Neue Version aufspielen</h2>
+  <p>Deine Einstellungen bleiben erhalten: Verbinde das Gerät und klicke auf <b>Update Tonnenticker</b>. Erscheint stattdessen <b>Install Tonnenticker</b>, lass das Häkchen bei <b>Erase device</b> weg.</p>
+
+  <h2>Wenn etwas nicht klappt</h2>
+  <details>
+    <summary>Das Gerät steht nicht in der Liste</summary>
+    <div>
+      <p>Probiere zuerst ein anderes Kabel und einen anderen USB-Anschluss. Hilft das nicht, fehlt vermutlich der Treiber für den USB-Baustein CH340:</p>
+      <ul>
+        <li><b>Windows</b> holt ihn meist selbst über Windows Update. Sonst gibt es ihn <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html">beim Hersteller WCH</a>.</li>
+        <li><b>macOS</b> bringt ihn seit Version 10.14 mit. Erlaube das Zubehör, falls macOS danach fragt.</li>
+        <li><b>Linux</b> bringt ihn mit, aber dein Benutzer braucht Zugriff auf den Anschluss: <code>sudo usermod -aG dialout $USER</code>, danach neu anmelden. Bei Arch heißt die Gruppe <code>uucp</code>. Unter Ubuntu belegt manchmal <code>brltty</code> den Anschluss.</li>
+      </ul>
+      <p>Lade diese Seite neu, sobald der Treiber installiert ist.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Die Verbindung schlägt fehl</summary>
+    <div>
+      <p>Schließe andere Programme, die den Anschluss nutzen, zum Beispiel die Arduino IDE. Halte sonst den Knopf <b>BOOT</b> auf dem Board gedrückt, während du auf <b>Install</b> klickst.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Das WLAN verbindet nicht</summary>
+    <div>
+      <p>Prüfe das Passwort und ob dein Router 2,4 GHz anbietet. Du kannst das WLAN auch ohne Computer am Display einrichten, dort steht bei einem Fehler der vermutliche Grund.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Was passiert mit meinem WLAN-Passwort?</summary>
+    <div>
+      <p>Der Browser gibt es über das USB-Kabel direkt an das Gerät weiter. Es wird nur dort gespeichert und lässt sich nicht wieder anzeigen. Wer das Gerät in der Hand hat, könnte den Speicher aber mit Spezialwerkzeug auslesen. Lösche ihn deshalb, bevor du das Gerät weitergibst:</p>
+      <ol>
+        <li>Installiere über diese Seite die aktuelle Version. Erscheint dabei <b>Erase device</b>, setze den Haken, dann ist schon alles gelöscht.</li>
+        <li>Klicke sonst danach noch einmal auf <b>Install</b> und wähle <b>Erase User Data</b>. Der Eintrag erscheint nur, wenn das Gerät bereits die aktuelle Version hat.</li>
+      </ol>
+    </div>
+  </details>
+</main>
+
+<footer>
+  <div class="width"><p><a href="https://github.com/toblum/tonnenticker">Quelltext und Hilfe auf GitHub</a> · <a href="licenses.txt">Lizenzen</a></p></div>
+</footer>
+</body>
+</html>

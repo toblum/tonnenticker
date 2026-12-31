@@ -52,6 +52,10 @@ public:
 
     Color led() const { return led_; }
 
+    // The other end of the USB cable
+    void send_usb(const std::string& data) { usb_input_ += data; }
+    std::string receive_usb() { return std::exchange(usb_output_, {}); }
+
     // Screen content
     uint16_t pixel(int x, int y) const { return pixels_[y * kScreenWidth + x]; }
     uint32_t revision() const { return revision_; }  // changes with every draw
@@ -75,6 +79,8 @@ public:
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
     std::optional<Point> touch() override { return touch_; }
     void draw(const Area& area, const uint16_t* pixels) override;
+    std::string read_usb() override { return std::exchange(usb_input_, {}); }
+    void write_usb(std::string_view data) override { usb_output_ += data; }
 
 private:
     static constexpr uint32_t kScanMs = 1500;
@@ -101,6 +107,8 @@ private:
     uint64_t answered_at_ms_ = 0;
     uint32_t random_ = 0;
     std::optional<Point> touch_;
+    std::string usb_input_;
+    std::string usb_output_;
     Color led_{};
     uint32_t revision_ = 0;
     std::array<uint16_t, kScreenWidth * kScreenHeight> pixels_{};

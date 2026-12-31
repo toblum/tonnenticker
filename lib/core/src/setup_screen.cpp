@@ -49,8 +49,8 @@ SetupScreen::~SetupScreen() {
 
 SetupScreen::Page SetupScreen::page() const {
     if (setup_.step() == Setup::Step::kLanguage) return Page::kLanguage;
-    if (setup_.step() == Setup::Step::kFinished) return Page::kFinished;
     if (setup_.connecting()) return Page::kConnecting;
+    if (setup_.step() == Setup::Step::kFinished) return Page::kFinished;
     if (setup_.failure()) return Page::kFailure;
     return entry_;
 }
@@ -129,6 +129,11 @@ void SetupScreen::execute(int action) {
             connect();
             break;
         case kChangePassword:
+            if (ssid_ != setup_.ssid()) {  // the attempt was not made here
+                ssid_ = setup_.ssid();
+                ssid_typed_ = false;
+                password_.clear();
+            }
             entry_ = Page::kPassword;
             setup_.dismiss_failure();
             break;
