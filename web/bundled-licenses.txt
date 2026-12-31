@@ -8,7 +8,7 @@ The firmware also contains, with their sources at these places:
 - arduino-esp32, LGPL-2.1-or-later: https://github.com/espressif/arduino-esp32
 - ESP-IDF, Apache-2.0, and the components listed at
   https://docs.espressif.com/projects/esp-idf/en/stable/esp32/COPYRIGHT.html
-- LVGL, LovyanGFX, Barlow and Font Awesome Free, see below
+- LVGL with the QR Code generator, LovyanGFX, Barlow and Font Awesome Free, see below
 
 Everything needed to build the firmware with other versions of these libraries is in the source
 code of Tonnenticker.

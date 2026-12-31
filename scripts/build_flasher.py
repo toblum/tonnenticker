@@ -81,9 +81,13 @@ def add_web_tools(site):
 
 def licenses(web_tools_license):
     fonts = ROOT / "lib/core/src/fonts"
+    # The license is the comment at the top of the source file.
+    qr_code = (LIBRARIES / "lvgl/src/libs/qrcode/qrcodegen.c").read_text()
+    qr_code_license = re.sub(r"^ \* ?", "", qr_code[3 : qr_code.index("*/")], flags=re.M)
     texts = [
         ("ESP Web Tools", web_tools_license),
         ("LVGL", (LIBRARIES / "lvgl/LICENCE.txt").read_text()),
+        ("QR Code generator", qr_code_license),
         ("LovyanGFX", (LIBRARIES / "LovyanGFX/license.txt").read_text()),
         ("Barlow", (fonts / "OFL-Barlow.txt").read_text()),
         ("Font Awesome Free", (fonts / "OFL-FontAwesome.txt").read_text()),
