@@ -16,7 +16,7 @@ namespace {
 
 // A phone that takes its answers slowly occupies about 7 KB on the board. With more of them there is
 // not enough memory left for HTTPS, see test/phone_test.py.
-constexpr size_t kMostConnections = 3;
+constexpr size_t kMostConnections = 2;
 constexpr int kBacklog = 2;
 constexpr uint32_t kRequestMs = 8000;  // until a request is complete
 constexpr uint32_t kAnswerMs = 10000;  // until the client has taken the whole answer

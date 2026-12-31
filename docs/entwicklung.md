@@ -167,7 +167,7 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 ```
 
 - Der Rechner tritt dem Hotspot nicht bei. WLAN-Daten bekommt das Board nur über USB. Danach öffnet es dieselben Server zusätzlich im Heimnetz, an den Ports 8080 und 8053. Beides gibt es nur in der Entwicklerversion.
-- Für binable und OpenPLZ antwortet der Rechner, siehe unten. Während vier Prüfungen der Adresse lädt ein Client ständig die Seite neu. Bei zehn weiteren hält der Rechner die Verschlüsselung zurück, bis langsame Clients nachweislich alle drei Verbindungen mit den größten Antworten belegen. Ein vierter muss so lange warten. Erst ab da wird gemessen. Bleiben weniger als 20 KB frei, schlägt der Test fehl.
+- Für binable und OpenPLZ antwortet der Rechner, siehe unten. Während vier Prüfungen der Adresse lädt ein Client ständig die Seite neu. Bei zehn weiteren hält der Rechner die Verschlüsselung zurück, bis langsame Clients nachweislich beide Verbindungen mit den größten Antworten belegen. Ein dritter muss so lange warten. Erst ab da wird gemessen. Bleiben weniger als 20 KB frei, schlägt der Test fehl.
 - Mit `--serve` hält der Test bei der Adresse an, dann lässt sich die Seite des Boards im Browser öffnen.
 - Ob Handys den Hotspot finden und die Seite von selbst öffnen, prüft nur die [Abnahme](abnahme.md).
 
@@ -251,7 +251,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
-- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens drei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
+- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
 - Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
 - Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.

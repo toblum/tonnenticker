@@ -30,7 +30,7 @@ HOST = "4.3.2.1"
 WEB_PORT, DNS_PORT = 8080, 8053
 CHECKS_WHILE_RELOADING = 4
 CHECKS_WITH_SLOW_PHONES = 10
-MOST_CONNECTIONS = 3  # as in web_server.cpp
+MOST_CONNECTIONS = 2  # as in web_server.cpp
 ADDRESS = {"country": "DE", "zip": "28195", "city": "Bremen", "street": "Am Markt", "house_number": "21"}
 BINS = ("Restmüll", "Papier", "Bio", "Wertstoff", "Weihnachtsbaum")
 
@@ -312,7 +312,9 @@ def enter_address(user, server, phone, address, done):
             looks += occupied(slow, waiting)
             expect(all(one.connected for one in slow), "A slow phone has lost its place.")
             expect(time.monotonic() < deadline, "No result.")
-        expect(occupied(slow, waiting) and looks > 2, "The phones were done before the check.")
+        # Several looks, as there is a moment between two answers of a phone.
+        expect(looks > 2 and any(occupied(slow, waiting) for _ in range(5)),
+               "The phones were done before the check.")
         expect(len(server.requests) == count + 1, "The board has not asked for the dates.")
         crowded.append(done(f"address check {i + 1}, {len(slow)} slow phones and one waiting"))
 

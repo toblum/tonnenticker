@@ -262,13 +262,12 @@ static void test_a_newcomer_waits_for_connections_in_use() {
     Server server;
     Client first(server);
     Client second(server);
-    Client third(server);
-    for (Client* client : {&first, &second, &third}) assert_contains(client->ask(kGet), "hello");
+    for (Client* client : {&first, &second}) assert_contains(client->ask(kGet), "hello");
     Client newcomer(server);
     newcomer.send(kGet);
     server.now_ms += 400;
     server.run();
-    TEST_ASSERT_EQUAL(3, server.requests.size());
+    TEST_ASSERT_EQUAL(2, server.requests.size());
     // A request that has arrived is always answered, however long the pause before it was.
     server.now_ms += 5000;
     ::send(first.fd, kGet.data(), kGet.size(), 0);
@@ -288,7 +287,7 @@ static void test_places_rotate_while_somebody_waits() {
         uint32_t longest_wait_ms = 0;
     };
     Server server;
-    for (const size_t count : {3u, 4u}) {
+    for (const size_t count : {2u, 3u}) {
         std::vector<Phone> phones(count);
         int closed = 0;
         for (int i = 0; i < 6000; ++i) {
@@ -328,14 +327,14 @@ static void test_places_rotate_while_somebody_waits() {
             TEST_ASSERT_GREATER_THAN(8, phone.answers);
             TEST_ASSERT_LESS_THAN(700, phone.longest_wait_ms);
         }
-        TEST_ASSERT_EQUAL(count > 3, closed > 0);
+        TEST_ASSERT_EQUAL(count > 2, closed > 0);
     }
 }
 
 static void test_requests_sent_ahead_do_not_keep_a_place() {
     Server server;
     std::vector<std::unique_ptr<Client>> busy;
-    for (int i = 0; i < 3; ++i) busy.push_back(std::make_unique<Client>(server));
+    for (int i = 0; i < 2; ++i) busy.push_back(std::make_unique<Client>(server));
     server.run();
     Client newcomer(server);
     ::send(newcomer.fd, kGet.data(), kGet.size(), 0);
@@ -356,17 +355,17 @@ static void test_an_answer_ends_although_somebody_takes_it_slowly() {
     Server server;
     server.body = std::string(20'000'000, 'x');
     std::vector<std::unique_ptr<Client>> slow;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 2; ++i) {
         slow.push_back(std::make_unique<Client>(server));
         slow.back()->send(kGet);
     }
     server.body = "hello";
-    TEST_ASSERT_EQUAL(3, server.server->answering());
+    TEST_ASSERT_EQUAL(2, server.server->answering());
     Client newcomer(server);
     newcomer.send(kGet);
     for (int second = 0; second < 10; ++second) {
-        TEST_ASSERT_EQUAL(3, server.server->connections());
-        TEST_ASSERT_EQUAL(3, server.requests.size());
+        TEST_ASSERT_EQUAL(2, server.server->connections());
+        TEST_ASSERT_EQUAL(2, server.requests.size());
         char some[100'000];
         for (const auto& client : slow) TEST_ASSERT_GREATER_THAN(0, recv(client->fd, some, sizeof some, 0));
         server.now_ms += 1000;
