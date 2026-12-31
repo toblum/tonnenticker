@@ -170,10 +170,10 @@ Touch DevicePlatform::touch() {
     int32_t y = 0;
     const bool touched = display_.getTouch(&x, &y);
     if (!touched) {
-        // The driver also says so when it could not ask. Only an answer means that the finger has
-        // left, unless the chip has been silent for long.
+        // The driver also says so when it could not ask. Only a count of zero means that the finger
+        // has left, unless the chip has been silent for long.
         const bool unknown = touched_ && millis() - touched_at_ms_ < kLongestSilenceMs &&
-                             !display_.touch_chip_id();
+                             display_.count_fingers() != 0;
         if (unknown) return {Touch::Finger::kUnknown};
         touched_ = false;
         return {};

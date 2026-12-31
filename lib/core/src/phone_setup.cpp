@@ -44,6 +44,7 @@ void PhoneSetup::start() {
     failed_ = !platform_.start_hotspot(kHotspotName, password_);
     served_at_ms_ = platform_.uptime_ms();
     asked_at_ms_.reset();
+    entered_at_ms_.reset();
     finished_at_ms_.reset();
     told_at_ms_.reset();
 }
@@ -81,6 +82,10 @@ bool PhoneSetup::in_use() const {
     return asked_at_ms_ && platform_.uptime_ms() - *asked_at_ms_ < kInUseMs;
 }
 
+bool PhoneSetup::being_filled_in() const {
+    return entered_at_ms_ && platform_.uptime_ms() - *entered_at_ms_ < kInUseMs;
+}
+
 WebResponse PhoneSetup::answer(const WebRequest& request) {
     // Phones and computers look for a well-known page after joining. Being led elsewhere tells them
     // to show the page of the network. The same happens to any other page somebody opens.
@@ -88,6 +93,7 @@ WebResponse PhoneSetup::answer(const WebRequest& request) {
     const WebResponse response = web_.answer(request, kHotspotAddress);
     if (response.status == 200) {
         asked_at_ms_ = platform_.uptime_ms();
+        if (request.method == "POST") entered_at_ms_ = asked_at_ms_;
         if (setup_.step() == Setup::Step::kFinished && request.method == "POST" &&
             request.target == "/finished" && !told_at_ms_) {
             told_at_ms_ = asked_at_ms_;

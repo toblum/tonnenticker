@@ -212,7 +212,9 @@ struct App::State {
     void close_when_idle() {
         // During the first setup there is nothing to go back to.
         if (!settings_screen && !(setup_screen && updater->has_location())) return;
-        if (setup.connecting() || setup.checking() || phone.in_use()) busy_at_ms = last_uptime_ms;
+        if (setup.connecting() || setup.checking() || phone.being_filled_in()) {
+            busy_at_ms = last_uptime_ms;
+        }
         const uint32_t idle_ms = std::min(lv_display_get_inactive_time(nullptr),
                                           last_uptime_ms - busy_at_ms);
         if (settings_screen) {

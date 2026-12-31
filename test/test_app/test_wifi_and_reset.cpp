@@ -136,6 +136,37 @@ static void test_the_phone_can_change_the_network_and_the_language() {
     TEST_ASSERT_TRUE(app.platform.wifi_ssid() == "Neuer Router");
 }
 
+static void test_a_page_left_open_on_a_phone_does_not_stop_the_daily_request() {
+    Finished app;
+    int requests = 0;
+    app.platform.set_server([&](const HttpRequest&) {
+        ++requests;
+        return PcPlatform::Answer{{200}, bremen()};
+    });
+    app.open_wifi();
+    app.tap("Per Handy einrichten");
+    const auto send = [&](const WebRequest& request) {
+        app.platform.send_web(request);
+        app.pass_seconds(3);
+        app.platform.receive_web();
+    };
+    // Somebody types on the phone for a while. That does not count as leaving it.
+    for (int i = 0; i < 7; ++i) {
+        for (int k = 0; k < 20; ++k) send({"GET", "/state", "4.3.2.1"});
+        send({"POST", "/language", "4.3.2.1", "http://4.3.2.1", "application/json",
+              "{\"language\":\"de\"}"});
+        TEST_ASSERT_TRUE(app.platform.hotspot().has_value());
+    }
+    // Then only the page itself goes on asking.
+    for (int i = 0; i < 6 * 20; ++i) send({"GET", "/state", "4.3.2.1"});
+    TEST_ASSERT_FALSE(app.platform.hotspot().has_value());
+    ASSERT_SHOWS(app, "Mittwoch");
+    app.assert_untouched();
+    const int before = requests;
+    app.pass_seconds(24 * 60 * kMinute);
+    TEST_ASSERT_GREATER_THAN(before, requests);
+}
+
 static void test_going_back_or_failing_keeps_the_old_network() {
     Finished app;
     app.open_wifi();
@@ -585,6 +616,7 @@ void run_wifi_and_reset_tests() {
     RUN_TEST(test_forgotten_settings_give_way_to_the_dates);
     RUN_TEST(test_a_new_network_keeps_everything_else);
     RUN_TEST(test_the_phone_can_change_the_network_and_the_language);
+    RUN_TEST(test_a_page_left_open_on_a_phone_does_not_stop_the_daily_request);
     RUN_TEST(test_going_back_or_failing_keeps_the_old_network);
     RUN_TEST(test_a_lost_router_leads_to_the_setup_while_the_dates_stay);
     RUN_TEST(test_the_notice_goes_when_the_router_is_back);
