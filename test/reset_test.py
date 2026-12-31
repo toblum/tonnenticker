@@ -35,8 +35,9 @@ MARK = b"Tonnenticker: erase everything"
 ADDRESS = {"street": "Am Markt", "houseNumber": "21", "zip": "28195", "city": "Bremen", "country": "DE"}
 API_KEY, HOTSPOT = "test-key-reset", "test-hotspot"
 HOLD = "Zum Löschen drei Sekunden halten"
-# After the button has been held long enough. The board needs about a second to start again.
-CUTS = (0.05, 0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.4)
+# After the button has been held long enough. The board starts again and erases
+# everything within the first second.
+CUTS = (0.05, 0.78, 0.82, 0.86, 0.9)
 
 started = time.monotonic()
 
@@ -76,6 +77,7 @@ class Tester(User):
         board.save("time_zone", "EET-2EEST,M3.5.0/3,M10.5.0/4")
         board.save("api_key", API_KEY)
         board.save("hotspot", HOTSPOT)
+        board.save("today", str(date.today()))
         board.save("fetch", f"0 {now} {now + 6 * 86400} 0")
         board.save("done", f"{(self.days[0] - date(1970, 1, 1)).days} paper Papier")
         dates = {"paper": {"dates": [str(day) for day in self.days]}}
@@ -266,7 +268,7 @@ def main():
         finally:
             board_tool.reset(port)
             time.sleep(2)
-            for key in ("address", "time_zone", "api_key", "hotspot", "fetch", "response", "done"):
+            for key in ("address", "time_zone", "api_key", "hotspot", "fetch", "response", "done", "today"):
                 tester.board.save(key)
             tester.board.release()
             tester.board.save("language", "de")
