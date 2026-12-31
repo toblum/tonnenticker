@@ -29,9 +29,11 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 
 `--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`. Als Adresse passt zum Beispiel Postleitzahl 28195, Am Markt 21. Die Antworten sind gespeichert, der Straßenname „Fehler“ führt zu einer unbekannten Adresse, „Leer“ zu einer ohne Termine.
 
-Nach „Per Handy einrichten“ gibt es die Seite für das Handy unter <http://localhost:8081>, also am nächsten Port.
+Die Webseite des Geräts selbst liegt am nächsten Port, <http://localhost:8081>: die Einstellungen, für ein neues Gerät nach „Per Handy einrichten“ die Seite für das Handy. Als API-Key ist nur `example-key` richtig.
 
-Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und `GET /screen.png`.
+Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release`, `GET /screen.png` und `GET /texts` für alle Texte am Display.
+
+`pio test` startet so viele Compiler, wie der Rechner Kerne hat. Reicht der Arbeitsspeicher dafür nicht, dauert der Build zehnmal so lange. Dann hilft `export PYTHON_CPU_COUNT=3`.
 
 ## Tests
 
@@ -63,17 +65,18 @@ pio test -e test --without-testing && python3 test/pc_tests.py $PLATFORMIO_BUILD
 
 LVGL gibt es nur einmal pro Programm, deshalb darf ein Test nie zwei `AppDriver` gleichzeitig haben.
 
-### Seite für das Handy
+### Webseiten
 
-Die Seite steht in `lib/core/src/web/setup.html`. Nach jeder Änderung packt `python3 scripts/generate_web_page.py` sie für die Firmware, die CI prüft das. Sichtbare Texte gehören nach `texts.cpp`, die Seite fragt sie beim Gerät ab.
+In `lib/core/src/web` stehen die Seite für das Handy im Hotspot (`setup.html`) und die Einstellungen im Heimnetz (`settings.html`). Gemeinsame Teile fügt `include` ein. Nach jeder Änderung packt `python3 scripts/generate_web_page.py` beide für die Firmware, die CI prüft das. Sichtbare Texte gehören nach `texts.cpp`, die Seiten fragen sie beim Gerät ab.
 
-`test/phone_page_test.mjs` bedient sie in einem schmalen Chromium mit dem Simulator als Gerät, einmal nur mit der Tastatur. Die Bilder liegen danach in `.pio/screenshots/page-*.png`:
+`test/phone_page_test.mjs` und `test/settings_page_test.mjs` bedienen sie in einem schmalen Chromium mit dem Simulator als Gerät, einmal nur mit der Tastatur. Die Bilder liegen danach in `.pio/screenshots/page-*.png` und `settings-page-*.png`:
 
 ```sh
 npm install --no-save --prefix /tmp/browser playwright-core@1.66.1
 npx --prefix /tmp/browser playwright-core install chromium
 export PLAYWRIGHT=/tmp/browser/node_modules/playwright-core
 pio run -e simulator && node test/phone_page_test.mjs     # etwa eine Minute
+node test/settings_page_test.mjs                           # etwa 20 Sekunden
 ```
 
 Automatische Tests rufen weder binable noch OpenPLZ auf.
@@ -171,6 +174,16 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 - Mit `--serve` hält der Test bei der Adresse an, dann lässt sich die Seite des Boards im Browser öffnen.
 - Ob Handys den Hotspot finden und die Seite von selbst öffnen, prüft nur die [Abnahme](abnahme.md).
 
+### Einstellungen im Heimnetz
+
+`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es zehnmal den Speicher, während zwei langsame Browser alle Verbindungen belegen, ein dritter wartet und das Gerät neue Termine abruft und anzeigt:
+
+```sh
+python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa zwei Minuten
+```
+
+Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerversion gibt. Weder PIN noch Adressen erscheinen in der Ausgabe. Adresse und Einstellungen löscht es am Ende.
+
 ### WLAN über USB
 
 `test/flasher_test.py` prüft Improv, das der Web-Flasher nach dem Flashen spricht, mit beiden Varianten: `--running` lässt die Firmware, wie sie ist. Ohne die Angabe flasht es die fertige Seite, siehe [Release](release.md).
@@ -220,7 +233,11 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
 | `lib/core/src/phone_setup.h` | Einrichtung per Handy: Hotspot öffnen, Anfragen annehmen, wieder schließen |
 | `lib/core/src/web_setup.h` | Einrichtung als Webseite: Anfragen, Antworten und Schutz vor fremden Seiten |
-| `lib/core/src/web/setup.html` | die Seite selbst |
+| `lib/core/src/web_settings.h` | Einstellungen als Webseite im Heimnetz |
+| `lib/core/src/web_login.h` | PIN, Wartezeiten und Anmeldungen |
+| `lib/core/src/web_answers.h` | was beide Webseiten gemeinsam haben, auch die Prüfung der Herkunft |
+| `lib/core/src/web` | die Seiten selbst |
+| `lib/core/src/settings_screen.h` | Einstellungen am Display: Name, IP-Adresse und PIN |
 | `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache, WLAN und Handy, Bausteine in `setup_pages.h` |
 | `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
 | `lib/core/src/tiles.cpp` | lange Listen als ein einziges Objekt, spart Speicher |
@@ -233,7 +250,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/led_signal.cpp` | Farbe und Pulsieren der LED |
 | `lib/core/src/packed_image.cpp` | zeichnet die komprimierten Bilder zeilenweise |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
-| `lib/web_server` | Webserver und Namensdienst des Hotspots, für Board und PC dieselben |
+| `lib/web_server` | Webserver, Namensdienst des Hotspots und `tonnenticker.local`, für Board und PC dieselben |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
 | `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
@@ -251,6 +268,10 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
+- `App` zeigt immer genau einen von drei Bildschirmen: Einrichtung, Hauptansicht oder Einstellungen. Die Hauptansicht gibt ihren Speicher solange frei.
+- Einstellungen liegen zusammen unter dem Schlüssel `settings`, eine pro Zeile. Unbekannte und beschädigte Zeilen überspringt das Gerät, so schadet auch eine ältere Firmware nicht.
+- Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
+- `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
 - Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
 - Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
 - Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.

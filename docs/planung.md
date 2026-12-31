@@ -105,9 +105,24 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 
 ### Weboberfläche
 
-- Sie bleibt im Heimnetz unter `tonnenticker.local` erreichbar.
-- Änderungen erfordern eine PIN, die das Display anzeigt.
-- WLAN-Passwort und API-Key gibt sie nie wieder aus.
+- Sie bleibt im Heimnetz unter `http://tonnenticker.local` erreichbar, sonst unter der IP-Adresse. Beides steht am Display in den Einstellungen. Dorthin führt ein Tipp auf eine freie Stelle der Hauptansicht, das Zahnrad oben rechts weist darauf hin.
+- Einstellbar sind Adresse, Sprache, **Rausstell-Phase**, Helligkeit der LED, Farbe und Sichtbarkeit jeder **Abfallart** und der API-Key. Alles gilt sofort und übersteht einen Neustart. Bei einer Abfallart, die das Gerät nicht kennt, gelten Farbe und Sichtbarkeit für alle unbekannten zusammen.
+- Eine neue Adresse und ein neuer API-Key ersetzen die bisherigen erst, wenn binable sie angenommen hat. Lehnt binable einen gespeicherten Key später ab, steht das ebenfalls auf der Seite.
+- WLAN-Passwort und API-Key gibt sie nie wieder aus, nur ob ein Key eingetragen ist.
+
+Zugang:
+
+- Ohne PIN verrät die Seite nichts über den Haushalt, auch nicht Adresse, Termine oder Sprache. Nur dass hier ein Tonnenticker steht, ist zu erkennen.
+- Die PIN hat sechs zufällige Ziffern und steht nur am Display. Jeder Besuch der Einstellungen bringt eine neue. Sie gilt für eine einzige Anmeldung und höchstens zehn Minuten.
+- Nach einer falschen PIN muss dieser Rechner 2 Sekunden warten, dann 4, 8, 16, 32 und immer 60, auch mit neuen Verbindungen. Andere dürfen weiter. Eine neue PIN am Display hebt alle Wartezeiten auf, niemand sperrt sich also aus.
+- Die Anmeldung gilt eine Stunde in diesem Browser-Tab, für höchstens zwei Geräte gleichzeitig, und endet mit einem Neustart.
+- Fremde Webseiten können nichts lesen oder ändern: Das Gerät antwortet nur unter seinem eigenen Namen oder seiner IP-Adresse, prüft die Herkunft jeder Anfrage und verwendet keine Cookies. Es nimmt nur Anfragen aus dem eigenen Netz an.
+- **Die Verbindung ist nicht verschlüsselt.** Für ein Gerät im Heimnetz gibt es kein Zertifikat, dem Browser ohne Warnung vertrauen. Wer im selben WLAN den Funkverkehr mitlesen oder umleiten kann, sieht auch Adresse, PIN und einen gerade eingetippten API-Key und könnte eine laufende Anmeldung mitbenutzen. Das WLAN-Passwort geht hier nie über die Leitung. Die Seite rät deshalb zu einem WLAN, dem man vertraut.
+
+Name im Netz:
+
+- Ist `tonnenticker.local` schon vergeben, zum Beispiel an ein zweites Gerät, heißt dieses `tonnenticker-2.local`, dann `-3` bis `-9`. Es behält die Nummer nach einem Neustart. Am Display steht der richtige Name.
+- Manche Router, Gastnetze und VPNs leiten solche Namen nicht weiter. Dann hilft die IP-Adresse.
 
 ## Technik
 

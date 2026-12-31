@@ -50,6 +50,18 @@ Ein Handy konnte bisher niemand testen, nur Seite und Ablauf mit einem Browser a
 - [ ] Mit VoiceOver oder TalkBack ist die Seite verständlich, auch Meldungen werden vorgelesen.
 - [ ] An einem Windows-Laptop oder in Firefox öffnet sich die Seite ebenfalls.
 
+## Einstellungen im Heimnetz
+
+Mit einem eingerichteten Gerät und einem Handy oder Rechner im selben WLAN:
+
+- [ ] Das Zahnrad oben rechts ist zu erkennen, stört aber nicht. Ein Tipp darauf oder auf eine freie Stelle öffnet die Einstellungen.
+- [ ] `http://tonnenticker.local` öffnet die Seite auf iPhone, Android, Windows und Mac. Wo nicht, geht die angezeigte IP-Adresse.
+- [ ] Die PIN lässt sich ablesen und in Ruhe eintippen, danach zeigt das Display wieder die Hauptansicht.
+- [ ] Farbe, Uhrzeiten und Helligkeit lassen sich mit den Auswahlfeldern des Handys bequem einstellen.
+- [ ] Eine neue Farbe ist auf Display und LED sofort zu sehen und dort als dieselbe zu erkennen.
+- [ ] Mit VoiceOver oder TalkBack sind Felder und Meldungen verständlich.
+- [ ] Mit einem zweiten Gerät im Netz: Eines heißt `tonnenticker-2.local`, beide sind erreichbar.
+
 ## LED
 
 - [ ] `python3 scripts/board.py led 255 0 0` leuchtet rot, `led 0 255 0` grün, `led 0 0 255` blau.
