@@ -72,6 +72,7 @@ struct App::State {
     uint32_t online_at_ms = last_uptime_ms;  // latest
     bool offline = false;  // for so long that the user should know
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
+    std::optional<Schedule> first_dates;    // from anywhere, until the settings are closed
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
     std::optional<Color> led;
@@ -119,8 +120,11 @@ struct App::State {
             main_screen->set_schedule(std::move(schedule));
             return;
         }
+        if (settings_screen) {  // must not vanish under the finger
+            first_dates = std::move(schedule);
+            return;
+        }
         setup_screen.reset();
-        settings_screen.reset();
         main_screen.emplace(lv_screen_active(), std::move(schedule),
                             load_language(platform).value_or(Language::kGerman), platform,
                             settings);
@@ -275,9 +279,14 @@ void App::update() {
         state_->checked_dates.reset();
     }
     if (ready) {
-        if (std::optional<Schedule> schedule = state_->updater->update(
-                utc_time, main_screen ? &main_screen->schedule() : nullptr)) {
+        std::optional<Schedule>& first_dates = state_->first_dates;
+        const Schedule* current = main_screen   ? &main_screen->schedule()
+                                  : first_dates ? &*first_dates
+                                                : nullptr;
+        if (std::optional<Schedule> schedule = state_->updater->update(utc_time, current)) {
             state_->show_dates(std::move(*schedule));
+        } else if (first_dates && !state_->settings_screen) {
+            state_->show_dates(*std::exchange(first_dates, std::nullopt));
         }
     }
     state_->show_screen(utc_time);

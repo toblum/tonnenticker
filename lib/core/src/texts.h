@@ -74,6 +74,7 @@ struct Texts {
     const char* reset_hint;
     const char* cancel;
     const char* hold_to_reset;
+    const char* let_go_to_reset;
     const char* reset_failed;
     const char* reset_failed_hint;
     // Address

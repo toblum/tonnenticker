@@ -81,6 +81,9 @@ public:
         }
     }
 
+    // The app does not run for so long.
+    void stall(uint32_t ms) { platform.advance(ms); }
+
     // The same in larger steps, for some minutes.
     void pass_seconds(int seconds) {
         for (int i = 0; i < seconds * 4; ++i) {
@@ -181,10 +184,17 @@ public:
         run_for(1000);
     }
 
+    // Leaves the finger there. Returns where that is.
+    Point press(const std::string& text) {
+        const std::optional<lv_point_t> found = locate(text);
+        TEST_ASSERT_TRUE_MESSAGE(found, ("Nothing to press: " + text).c_str());
+        const Point point{found->x, found->y};
+        platform.press(point);
+        return point;
+    }
+
     void hold(const std::string& text, uint32_t ms) {
-        const std::optional<lv_point_t> point = locate(text);
-        TEST_ASSERT_TRUE_MESSAGE(point, ("Nothing to hold: " + text).c_str());
-        platform.press({point->x, point->y});
+        press(text);
         run_for(ms);
         platform.release();
         run_for(300);
@@ -301,6 +311,6 @@ private:
 }  // namespace tonnenticker
 
 #define ASSERT_SHOWS(driver, text) \
-    TEST_ASSERT_TRUE_MESSAGE((driver).shows(text), "Not on the screen: " text)
+    TEST_ASSERT_TRUE_MESSAGE((driver).shows(text), (std::string("Not on the screen: ") + (text)).c_str())
 #define ASSERT_SHOWS_NOT(driver, text) \
-    TEST_ASSERT_FALSE_MESSAGE((driver).shows(text), "Unexpectedly on the screen: " text)
+    TEST_ASSERT_FALSE_MESSAGE((driver).shows(text), (std::string("Unexpectedly on the screen: ") + (text)).c_str())

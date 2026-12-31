@@ -28,14 +28,21 @@ public:
 
 private:
     enum class Page { kList, kReset, kResetFailed };
+    struct Hold {
+        uint32_t since_ms;
+        uint32_t seen_ms;  // latest
+        bool is_long_enough() const;
+    };
     enum Action : int { kClose = 1, kChangeWifi, kAskReset, kBackToList };
 
     void execute(int action);
     void build();
     void build_list();
     void build_reset();
-    // Erases everything once the button has been held long enough.
-    void follow_reset_button();
+    // The finger on the button that erases everything. It has to stay long enough and then be lifted
+    // there.
+    static void follow_finger(lv_event_t* event);
+    void show_reset_progress();
 
     Setup& setup_;
     Platform& platform_;
@@ -47,7 +54,10 @@ private:
     std::optional<Page> shown_;
     lv_obj_t* reset_button_ = nullptr;  // on the page kReset
     lv_obj_t* reset_progress_ = nullptr;
-    std::optional<uint32_t> held_since_ms_;
+    lv_obj_t* hold_text_ = nullptr;
+    lv_obj_t* let_go_text_ = nullptr;
+    std::optional<Hold> hold_;
+    bool reset_confirmed_ = false;
 };
 
 }  // namespace tonnenticker

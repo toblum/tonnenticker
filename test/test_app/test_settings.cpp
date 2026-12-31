@@ -63,6 +63,7 @@ struct Finished : AppDriver {
 };
 
 const char* const kHold = "Zum Löschen drei Sekunden halten";
+const char* const kLetGo = "Jetzt loslassen";
 
 }  // namespace
 
@@ -231,7 +232,15 @@ static void test_the_reset_erases_everything_and_starts_from_the_beginning() {
     Finished app;
     app.open_reset();
     ASSERT_SHOWS(app, "Alles entfernen");
-    app.hold(kHold, 6000);  // still there after the restart, where "English" is now
+    app.press(kHold);
+    app.run_for(2900);
+    ASSERT_SHOWS(app, kHold);
+    app.run_for(200);
+    ASSERT_SHOWS(app, kLetGo);
+    app.run_for(2000);
+    app.assert_untouched();  // only letting go decides
+    app.platform.release();
+    app.run_for(300);
 
     ASSERT_SHOWS(app, "Deutsch");
     ASSERT_SHOWS(app, "English");
@@ -273,6 +282,104 @@ static void test_sliding_off_the_button_or_cancelling_keeps_everything() {
     app.tap(kIconBack);
     ASSERT_SHOWS(app, "Mittwoch");
     app.assert_untouched();
+}
+
+static void test_sliding_off_at_the_last_moment_keeps_everything() {
+    Finished app;
+    app.open_reset();
+    const Point button = app.press(kHold);
+    app.run_for(3500);
+    ASSERT_SHOWS(app, kLetGo);
+    app.platform.press({button.x, 60});
+    app.run_for(100);
+    ASSERT_SHOWS(app, kHold);
+    app.platform.press(button);  // back again, which starts anew
+    app.run_for(1000);
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Alles entfernen");
+    app.assert_untouched();
+}
+
+static void test_time_in_which_nobody_looked_at_the_finger_does_not_count() {
+    Finished app;
+    app.open_reset();
+    const Point button = app.press(kHold);
+    app.run_for(1000);
+    app.stall(5000);  // the finger leaves in the meantime
+    app.platform.release();
+    app.run_for(300);
+    app.assert_untouched();
+    ASSERT_SHOWS(app, "Alles entfernen");
+
+    app.platform.press(button);
+    app.run_for(1000);
+    app.stall(5000);  // it leaves and comes back
+    app.run_for(1000);
+    app.platform.release();
+    app.run_for(300);
+    app.assert_untouched();
+
+    app.platform.press(button);
+    app.run_for(3500);
+    ASSERT_SHOWS(app, kLetGo);
+    app.stall(5000);  // nobody knows where it left
+    app.platform.release();
+    app.run_for(300);
+    app.assert_untouched();
+    ASSERT_SHOWS(app, kHold);
+
+    app.hold(kHold, 3300);
+    ASSERT_SHOWS(app, "Deutsch");
+}
+
+static void test_a_finger_that_never_lifts_erases_nothing() {
+    Finished app;
+    app.open_reset();
+    app.press(kHold);
+    app.pass_seconds(10 * kMinute);
+    app.assert_untouched();
+    // The touch chip has recovered. That was no decision either.
+    app.platform.release();
+    app.run_for(300);
+    app.assert_untouched();
+    ASSERT_SHOWS(app, kHold);
+    app.hold(kHold, 3300);
+    ASSERT_SHOWS(app, "Deutsch");
+}
+
+static void test_a_finger_already_there_at_the_start_means_no_button() {
+    AppDriver app(utc(2027, 1, 4, 11, 0), "", "");
+    app.press("English");
+    app.restart();
+    app.run_for(2000);
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Deutsch");
+    ASSERT_SHOWS(app, "English");
+    app.tap("English");
+    ASSERT_SHOWS_NOT(app, "Deutsch");
+}
+
+static void test_the_first_dates_wait_until_the_settings_close() {
+    for (const bool clock_comes_late : {false, true}) {
+        Finished app("", "de", clock_comes_late ? std::nullopt : std::optional(utc(2027, 1, 4, 11, 0)));
+        app.tap("Einstellungen");
+        app.tap("Auf Werkseinstellungen zurücksetzen");
+        app.platform.set_server([](const HttpRequest&) { return PcPlatform::Answer{{200}, bremen()}; });
+        app.press(kHold);
+        app.run_for(1500);
+        app.platform.set_utc_time(utc(2027, 1, 4, 13, 0));
+        app.run_for(1000);
+        app.platform.release();
+        app.run_for(3000);
+        TEST_ASSERT_FALSE(app.stored("response").empty());  // there, but not in the way
+        ASSERT_SHOWS(app, "Alles entfernen");
+        app.tap("Abbrechen");
+        ASSERT_SHOWS(app, "Einstellungen");
+        app.tap(kIconBack);
+        ASSERT_SHOWS(app, "Mittwoch");
+    }
 }
 
 static void test_says_when_the_memory_refuses_the_reset() {
@@ -318,6 +425,10 @@ static void test_every_page_of_the_settings_fits() {
         app.platform.press({button.x, button.y});
         app.run_for(1500);
         app.save("reset-held-" + language);
+        app.run_for(2000);
+        app.save("reset-let-go-" + language);
+        app.platform.press({button.x, 60});
+        app.run_for(100);
         app.platform.release();
         app.run_for(300);
         app.platform.set_storage_broken(true);
@@ -344,6 +455,11 @@ void run_settings_tests() {
     RUN_TEST(test_the_reset_erases_everything_and_starts_from_the_beginning);
     RUN_TEST(test_no_number_of_taps_resets_anything);
     RUN_TEST(test_sliding_off_the_button_or_cancelling_keeps_everything);
+    RUN_TEST(test_sliding_off_at_the_last_moment_keeps_everything);
+    RUN_TEST(test_time_in_which_nobody_looked_at_the_finger_does_not_count);
+    RUN_TEST(test_a_finger_that_never_lifts_erases_nothing);
+    RUN_TEST(test_a_finger_already_there_at_the_start_means_no_button);
+    RUN_TEST(test_the_first_dates_wait_until_the_settings_close);
     RUN_TEST(test_says_when_the_memory_refuses_the_reset);
     RUN_TEST(test_a_device_without_dates_can_be_reset_too);
     RUN_TEST(test_every_page_of_the_settings_fits);

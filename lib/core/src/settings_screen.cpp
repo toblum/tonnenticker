@@ -12,6 +12,11 @@ namespace {
 
 // No number of taps can do this by accident, wherever they hit.
 constexpr uint32_t kHoldMs = 3000;
+// Nobody waits so long before letting go. The touch chip is stuck, and what it says next is no
+// decision.
+constexpr uint32_t kLongestHoldMs = 15000;
+// Between two looks at the finger. After more it may have been somewhere else in the meantime.
+constexpr uint32_t kLongestGapMs = 300;
 
 constexpr uint32_t kDangerous = 0xB3261E;
 constexpr uint32_t kProgress = 0x7A1610;
@@ -26,7 +31,12 @@ SettingsScreen::~SettingsScreen() { lv_obj_delete(root_); }
 void SettingsScreen::show() {
     execute(std::exchange(tapped_, kNoAction));
     if (shown_ != page_) build();
-    if (page_ == Page::kReset) follow_reset_button();
+    if (page_ != Page::kReset) return;
+    if (!std::exchange(reset_confirmed_, false)) {
+        show_reset_progress();
+    } else if (!platform_.factory_reset()) {
+        page_ = Page::kResetFailed;
+    }
 }
 
 void SettingsScreen::execute(int action) {
@@ -42,24 +52,46 @@ void SettingsScreen::execute(int action) {
     }
 }
 
-void SettingsScreen::follow_reset_button() {
-    if (!lv_obj_has_state(reset_button_, LV_STATE_PRESSED)) {
-        held_since_ms_.reset();
-        lv_obj_set_width(reset_progress_, 0);
-        return;
+// Called for each look at the finger while it is on the button, and once when it leaves. The state
+// of the button alone could be old: it only changes when somebody looks.
+void SettingsScreen::follow_finger(lv_event_t* event) {
+    auto* screen = static_cast<SettingsScreen*>(lv_event_get_user_data(event));
+    std::optional<Hold>& hold = screen->hold_;
+    const uint32_t now_ms = screen->platform_.uptime_ms();
+    if (hold && now_ms - hold->seen_ms > kLongestGapMs) hold.reset();
+    switch (lv_event_get_code(event)) {
+        case LV_EVENT_PRESSED: hold = {now_ms, now_ms}; break;
+        case LV_EVENT_PRESSING:
+            if (!hold) hold = {now_ms, now_ms};
+            hold->seen_ms = now_ms;
+            break;
+        case LV_EVENT_RELEASED:
+            screen->reset_confirmed_ = hold && hold->is_long_enough();
+            hold.reset();
+            break;
+        case LV_EVENT_PRESS_LOST: hold.reset(); break;  // slid off, which means no
+        default: break;
     }
-    const uint32_t now_ms = platform_.uptime_ms();
-    if (!held_since_ms_) held_since_ms_ = now_ms;
-    const uint32_t held_ms = std::min(now_ms - *held_since_ms_, kHoldMs);
-    lv_obj_set_width(reset_progress_, static_cast<int>(kHalfWidth * held_ms / kHoldMs));
-    if (held_ms < kHoldMs) return;
-    held_since_ms_.reset();
-    if (!platform_.factory_reset()) page_ = Page::kResetFailed;
+}
+
+bool SettingsScreen::Hold::is_long_enough() const {
+    const uint32_t held_ms = seen_ms - since_ms;
+    return held_ms >= kHoldMs && held_ms <= kLongestHoldMs;
+}
+
+void SettingsScreen::show_reset_progress() {
+    const uint32_t held_ms = hold_ ? hold_->seen_ms - hold_->since_ms : 0;
+    const bool let_go = hold_ && hold_->is_long_enough();
+    const uint32_t shown_ms = held_ms > kLongestHoldMs ? 0 : std::min(held_ms, kHoldMs);
+    lv_obj_set_width(reset_progress_, static_cast<int>(kHalfWidth * shown_ms / kHoldMs));
+    lv_obj_set_hidden(hold_text_, let_go);
+    lv_obj_set_hidden(let_go_text_, !let_go);
 }
 
 void SettingsScreen::build() {
     shown_ = page_;
     lv_obj_clean(root_);
+    hold_.reset();
     const Texts& text = texts(setup_.language());
     switch (page_) {
         case Page::kList: build_list(); break;
@@ -100,8 +132,17 @@ void SettingsScreen::build_reset() {
     lv_obj_set_style_bg_color(reset_button_, lv_color_hex(kDangerous), LV_STATE_PRESSED);
     lv_obj_set_press_lock(reset_button_, false);  // sliding off means no
     reset_progress_ = add_box(reset_button_, area(0, 0, 1, kButtonHeight), kProgress, 8);
-    add_text(reset_button_, area(4, 0, kHalfWidth - 8, kButtonHeight), {text.hold_to_reset},
-             {&font_condensed_17, &font_condensed_14}, kOnStreet, LV_TEXT_ALIGN_CENTER);
+    for (const lv_event_code_t code :
+         {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) {
+        lv_obj_add_event_cb(reset_button_, follow_finger, code, this);
+    }
+    const auto add_label = [&](const char* label) {
+        add_text(reset_button_, area(4, 0, kHalfWidth - 8, kButtonHeight), {label},
+                 {&font_condensed_17, &font_condensed_14}, kOnStreet, LV_TEXT_ALIGN_CENTER);
+        return lv_obj_get_child(reset_button_, -1);
+    };
+    hold_text_ = add_label(text.hold_to_reset);
+    let_go_text_ = add_label(text.let_go_to_reset);
 }
 
 }  // namespace tonnenticker
