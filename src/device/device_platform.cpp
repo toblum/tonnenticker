@@ -250,7 +250,7 @@ Color DevicePlatform::led() {
     return {read(kLedRedPin), read(kLedGreenPin), read(kLedBluePin)};
 }
 
-int DevicePlatform::backlight() { return ledcRead(kBacklightPin) * 255 / 512; }
+int DevicePlatform::backlight() { return (ledcRead(kBacklightPin) * 255 + 256) / 512; }
 
 void DevicePlatform::read_row(int y, uint16_t* pixels) {
     const int rotation = display_.getRotation();

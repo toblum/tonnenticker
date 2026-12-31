@@ -99,6 +99,25 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 
 - [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Bei hellem Tageslicht ist 0 normal. Bleibt der Wert auch im Dunkeln bei 0, ist der Sensor defekt, das erkennt `test/board_test.py` nicht. Beide Werte und den Wert bei normalem Raumlicht notieren.
 
+Die Regelung ließ sich nur mit vorgetäuschten Werten prüfen, denn der Rechner kann das Licht im Raum nicht ändern. Die Grenze für Dunkelheit ist geschätzt:
+
+- [ ] Im dunklen Raum wird das Display nach spätestens zehn Sekunden langsam deutlich dunkler, blendet nicht und bleibt lesbar. `info` nennt dazu `backlight` von 0 bis 255.
+  - Es bleibt zu hell: `kDarkRoom` in `lib/core/src/backlight.cpp` auf den im Dunkeln gemessenen Wert senken
+  - Zu dunkel oder zu hell am Ende: `kDimmest` ändern
+- [ ] Mit Licht wird es wieder hell. Bei Tageslicht und bei normaler Lampe ist es gut lesbar.
+  - Bei normaler Lampe zu dunkel: `kLitRoom` erhöhen
+- [ ] Bei gleichbleibendem Licht flackert nichts, auch nicht im Dunkeln, während die LED pulsiert.
+- [ ] Auch 10 % feste Helligkeit lässt sich im beleuchteten Raum noch lesen.
+
+## Nachtmodus und Drehung
+
+In der Weboberfläche einstellen, der Nachtmodus gilt dann nach 30 Sekunden ohne Berührung:
+
+- [ ] In der Nacht sind Display und LED ganz dunkel, auch kein Schimmer der Beleuchtung.
+- [ ] Ein Tipp weckt das Display ohne spürbare Verzögerung und löst nichts aus, auch mitten auf „Abholung erledigt“. Der nächste Tipp wirkt wie gewohnt.
+- [ ] 30 Sekunden reichen zum Nachsehen, fünf Minuten zum Eingeben eines Passworts.
+- [ ] Um 180° gedreht: Das Bild steht richtig, wenn das Gerät umgedreht ist, und Buttons reagieren dort, wo man sie sieht.
+
 ## Web-Flasher
 
 Mit der Seite aus dem Release-Entwurf, siehe [Release](release.md). Dafür `tonnenticker-…-flasher.zip` auf dem Rechner entpacken, an dem das Board direkt steckt, dort `python3 -m http.server` starten und <http://localhost:8000> in Chrome oder Edge öffnen. Über WSL sieht der Browser das Board nicht.

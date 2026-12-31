@@ -79,7 +79,9 @@ class Simulator:
         self.process.stdout.close()
 
 
-class BoardTest(unittest.TestCase):
+class BoardCase(unittest.TestCase):
+    """The board and what to do with it, for other tests, too."""
+
     @classmethod
     def setUpClass(cls):
         cls.port = board_tool.open_port(board_tool.find_port())
@@ -97,12 +99,21 @@ class BoardTest(unittest.TestCase):
 
     @classmethod
     def start_empty(cls):
-        for key in ("address", "fetch", "response", "done", "today", "language"):
+        for key in ("address", "fetch", "response", "done", "today", "language", "settings"):
             cls.board.save(key)
         cls.restart()
         cls.board.set_time(0)
         time.sleep(0.2)
 
+    def brightest_led(self):
+        seen = []
+        end = time.monotonic() + 3.5  # a little more than one pulse
+        while time.monotonic() < end:
+            seen.append([int(value) for value in self.board.info()["led"].split(",")])
+        return max(seen, key=sum)
+
+
+class BoardTest(BoardCase):
     def test_chips_answer(self):
         info = self.board.info()
         self.assertEqual("ILI9341", info["display"])
@@ -116,13 +127,6 @@ class BoardTest(unittest.TestCase):
         self.addCleanup(simulator.stop)
         picture = decode_png(board_tool.png(self.board.screenshot()))
         self.assertTrue(simulator.picture() == picture)
-
-    def brightest_led(self):
-        seen = []
-        end = time.monotonic() + 3.5  # a little more than one pulse
-        while time.monotonic() < end:
-            seen.append([int(value) for value in self.board.info()["led"].split(",")])
-        return max(seen, key=sum)
 
     def test_done_ends_the_reminder_and_survives_a_restart(self):
         evening = datetime(2027, 1, 5, 17, 0, tzinfo=timezone.utc)

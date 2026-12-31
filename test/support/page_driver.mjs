@@ -34,6 +34,9 @@ export async function startSimulator(options, port = 0) {
     },
     // What can be read at the display
     texts: async () => (await (await fetch(`${screen}/texts`)).text()).split("\n"),
+    // The light behind the display, 0 to 255
+    backlight: async () => Number((await (await fetch(`${screen}/revision`)).text()).split(" ")[1]),
+    picture: async () => Buffer.from(await (await fetch(`${screen}/screen.png`)).arrayBuffer()),
     stop: async () => {
       simulator.kill();
       await stopped;

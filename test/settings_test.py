@@ -222,6 +222,18 @@ def run(user, ssid, password, server, start_server):
 
     check_changes()
     done("colour, hidden bin and LED changed at once")
+
+    before = board.screenshot()
+    answer = browser.json("/settings", {"auto_brightness": "0", "brightness": "20", "rotated": "1"})
+    expect("problem" not in answer, "The display settings are refused.")
+    time.sleep(1.5)
+    expect(board.info()["backlight"] == "51", "The brightness does not change.")
+    pixels = [pixel for (pixel,) in struct.iter_unpack("<H", before)]
+    expect(struct.pack(f"<{len(pixels)}H", *reversed(pixels)) == board.screenshot(), "Not upside down.")
+    browser.json("/settings", {"auto_brightness": "1", "rotated": "0"})
+    time.sleep(1.5)
+    expect(before == board.screenshot(), "Not upright again.")
+    done("brightness and rotation changed at once")
     user.restart()
     board.wait_until_online()
     start_server()
