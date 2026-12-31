@@ -43,6 +43,7 @@ Ein Handy konnte bisher niemand testen, nur Seite und Ablauf mit einem Browser a
 - [ ] Die Seite öffnet sich von selbst oder über einen Hinweis „Im Netzwerk anmelden“. Sonst geht `http://4.3.2.1` im Browser, auch bei eingeschalteten mobilen Daten.
 - [ ] Bleibt das Handy im Hotspot, obwohl er kein Internet hat? Fragt es nach, reicht einmal „Verbunden bleiben“.
 - [ ] Ein falsches WLAN-Passwort steht danach auf Handy und Display. Verliert das Handy dabei den Kontakt, kommt es selbst oder mit dem QR-Code zurück.
+- [ ] Bei offener Seite das WLAN am Handy ausschalten, mobile Daten bleiben an: Die Seite meldet „Kein Kontakt zum Gerät“, der Knopf zum Absenden ist gesperrt und das Eingetippte steht noch da. Zurück im Hotspot geht es weiter.
 - [ ] Mit dem richtigen Passwort geht es zur Adresse. Vorschläge für Ort und Straße erscheinen.
 - [ ] Nach „Prüfen“ zeigt das Display die Termine und das Handy „Fertig!“. Danach verschwindet der Hotspot und das Handy kehrt in sein eigenes WLAN zurück.
 - [ ] „Am Display weiter“ funktioniert in jedem Schritt.

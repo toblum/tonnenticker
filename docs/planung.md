@@ -87,8 +87,12 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Das Passwort hat zehn zufällige Zeichen ohne verwechselbare wie `l` und `1`. Jedes Gerät würfelt sein eigenes und behält es.
 - Die Seite öffnet sich über die Hotspot-Erkennung des Handys, sonst unter `http://4.3.2.1`. Sie kommt auf Deutsch und Englisch ohne Inhalte aus dem Internet aus.
 - `4.3.2.1` ist absichtlich keine private Adresse: Manche Android-Geräte bieten die Seite eines Hotspots sonst nicht an. Solange der Hotspot läuft, erreicht das Gerät die Rechner im Internet mit solchen Adressen nicht.
+- Im Internet gehört diese Adresse jemand anderem. Verlässt das Handy den Hotspot, während die Seite offen ist, könnte es über mobile Daten dorthin senden. Deshalb denkt sich das Gerät bei jedem Öffnen des Hotspots eine zufällige Kennung aus. Unmittelbar vor jedem Absenden fragt die Seite sie frisch ab und sendet nur, wenn sie stimmt. Ohne Kontakt sind die Formulare gesperrt, das Eingetippte bleibt stehen und nichts geht später von selbst hinaus. Kennt die Seite die Kennung nicht wieder, beginnt sie von vorn.
+- Es bleibt eine winzige Lücke: Wechselt das Handy genau in den Millisekunden zwischen Abfrage und Absenden das Netz, können WLAN-Passwort oder Adresse unverschlüsselt an die fremde Adresse gehen. HTTPS würde das verhindern, aber für einen Hotspot gibt es kein Zertifikat, dem Handys ohne Warnung vertrauen.
 - Beim Verbinden mit dem WLAN kann der Hotspot den Kanal wechseln und das Handy kurz trennen. Das Display zeigt deshalb jeden Schritt und jedes Ergebnis mit, die Seite findet von selbst zurück.
-- Am Display lässt sich jederzeit weitermachen, das schließt den Hotspot. Nach der Einrichtung schaltet er sich ab, sobald die Seite das Ergebnis kennt, spätestens nach einer Minute.
+- Am Display lässt sich jederzeit weitermachen, das schließt den Hotspot. Nach der Einrichtung schaltet er sich ab, sobald eine Seite das Ende angezeigt hat, spätestens nach einer Minute.
+- Lässt sich der Hotspot nicht öffnen, steht das am Display, mit „Nochmal“ und „Am Display weiter“.
+- Mehrere Handys gleichzeitig sehen denselben Stand. Versucht ein anderes Handy ein anderes WLAN, wird ein schon eingetipptes Passwort verworfen. „Trotzdem speichern“ gibt es nur dort, wo genau die geprüfte Adresse im Formular steht.
 - Die Seite ist nur im Hotspot erreichbar, nicht aus dem Heimnetz. Andere Webseiten können nichts ändern: Das Gerät prüft Host, Herkunft und Art jeder Anfrage.
 
 ### Adresse

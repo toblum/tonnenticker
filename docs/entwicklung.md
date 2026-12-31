@@ -27,7 +27,7 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 .pio/build/simulator/program --time 2027-03-08T14:59 --screenshot bild.png
 ```
 
-`--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`. Als Adresse passt zum Beispiel Postleitzahl 28195, Am Markt 21. Die Antworten sind gespeichert, der Straßenname „Fehler“ führt zu einer unbekannten Adresse.
+`--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`. Als Adresse passt zum Beispiel Postleitzahl 28195, Am Markt 21. Die Antworten sind gespeichert, der Straßenname „Fehler“ führt zu einer unbekannten Adresse, „Leer“ zu einer ohne Termine.
 
 Nach „Per Handy einrichten“ gibt es die Seite für das Handy unter <http://localhost:8081>, also am nächsten Port.
 
@@ -166,8 +166,8 @@ Das WLAN bleibt gespeichert, die Adresse löscht es am Ende wieder.
 python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minuten
 ```
 
-- Der Rechner tritt dem Hotspot nicht bei. Stattdessen reicht das Board Anfragen an eine zweite Instanz derselben Server weiter: WLAN-Daten nur über USB, alles andere danach über das Heimnetz. Diesen Weg (`HotspotRelay`) gibt es nur in der Entwicklerversion.
-- Für binable und OpenPLZ antwortet der Rechner, siehe unten. Während jeder von zwölf Prüfungen der Adresse lädt ein Client ständig die Seite neu und ein zweiter fragt den Zustand ab.
+- Der Rechner tritt dem Hotspot nicht bei. WLAN-Daten bekommt das Board nur über USB. Danach öffnet es dieselben Server zusätzlich im Heimnetz, an den Ports 8080 und 8053. Beides gibt es nur in der Entwicklerversion.
+- Für binable und OpenPLZ antwortet der Rechner, siehe unten. Während vier Prüfungen der Adresse lädt ein Client ständig die Seite neu. Während zehn weiterer belegen langsame Clients alle drei Verbindungen mit den größten Antworten und ein vierter wartet. Bleiben dabei weniger als 20 KB frei, schlägt der Test fehl.
 - Mit `--serve` hält der Test bei der Adresse an, dann lässt sich die Seite des Boards im Browser öffnen.
 - Ob Handys den Hotspot finden und die Seite von selbst öffnen, prüft nur die [Abnahme](abnahme.md).
 
@@ -251,7 +251,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
-- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens vier Verbindungen, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein.
+- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens drei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
 - Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft er ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.
