@@ -61,3 +61,15 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 `python3 scripts/board.py info` zeigt den Messwert unter `light`. Kleiner heißt heller.
 
 - [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Beide Werte und den Wert bei normalem Raumlicht notieren.
+
+## Web-Flasher
+
+Mit der Seite aus dem Release-Entwurf, siehe [Release](release.md). Dafür `tonnenticker-…-flasher.zip` auf dem Rechner entpacken, an dem das Board direkt steckt, dort `python3 -m http.server` starten und <http://localhost:8000> in Chrome oder Edge öffnen. Über WSL sieht der Browser das Board nicht.
+
+- [ ] „Gerät verbinden“ zeigt das Board in der Auswahl, die Beschreibung auf der Seite passt dazu.
+- [ ] Die Installation mit **Erase device** läuft durch. Danach fragt der Browser nach dem WLAN.
+- [ ] Das eigene WLAN steht in der Liste und verbindet. Das Display zeigt das ohne Zutun.
+- [ ] Ein falsches Passwort führt zu einer Meldung, ein zweiter Versuch klappt.
+- [ ] Beim nächsten Release: **Update Tonnenticker** behält WLAN, Sprache und Adresse.
+- [ ] In Firefox oder Safari erklärt die Seite, was fehlt, oder die Installation funktioniert dort.
+- [ ] Anleitung und Hilfe zum Treiber sind auf Deutsch und Englisch verständlich.

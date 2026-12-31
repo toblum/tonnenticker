@@ -12,6 +12,7 @@ Ein kleines Display, das zeigt, welche Tonnen als Nächstes abgeholt werden, und
 
 - [Planung](docs/planung.md): Umfang, Verhalten und Technik
 - [Entwicklung](docs/entwicklung.md): Simulator, Tests, Build und Aufbau
+- [Release](docs/release.md): Versionen bauen, prüfen und veröffentlichen, Web-Flasher
 - [Glossar](GLOSSARY.md): Begriffe im Projekt
 - [Architekturentscheidungen](docs/adr/)
 
