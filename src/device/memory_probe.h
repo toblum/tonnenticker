@@ -26,8 +26,7 @@ public:
 // server, DNS server, mDNS and a form with a keyboard. Runs until the next restart.
 class SetupLoad {
 public:
-    // Returns what each part costs in bytes, also a list of 20 networks, which is removed again:
-    // only one screen exists at a time.
+    // Returns what each part costs in bytes.
     static std::string start();
     static void update();
 };

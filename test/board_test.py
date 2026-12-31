@@ -1,7 +1,7 @@
 """Short check of a board running the developer version: python3 test/board_test.py
 
 Needs the built simulator, because the board has to show exactly the same pictures. Removes the
-dates stored on the board.
+dates stored on the board, but keeps the WiFi. For the setup by touch see setup_test.py.
 """
 
 import http.client
@@ -85,6 +85,7 @@ class BoardTest(unittest.TestCase):
         cls.addClassCleanup(cls.port.close)
         cls.board = board_tool.Board(cls.port)
         cls.start_empty()
+        cls.addClassCleanup(cls.board.save, "language", "de")
 
     @classmethod
     def restart(cls):
@@ -95,7 +96,7 @@ class BoardTest(unittest.TestCase):
 
     @classmethod
     def start_empty(cls):
-        for key in ("response", "done"):
+        for key in ("response", "done", "language"):
             cls.board.save(key)
         cls.restart()
         cls.board.set_time(0)
@@ -107,18 +108,11 @@ class BoardTest(unittest.TestCase):
         self.assertEqual("b7", info["touch_id"], "expected a CST820")
         self.assertTrue(0 < int(info["light"]) < 4095, info["light"])
 
-    def test_shows_and_does_the_same_as_the_simulator(self):
+    def test_a_new_device_shows_the_same_as_the_simulator(self):
         simulator = Simulator()
         self.addCleanup(simulator.stop)
-        pictures = []
-        for tap in (None, (160, 200), (160, 200)):
-            if tap:
-                simulator.tap(*tap)
-                self.board.tap(*tap)
-            picture = decode_png(board_tool.png(self.board.screenshot()))
-            self.assertTrue(simulator.picture() == picture, f"different picture after {tap}")
-            pictures.append(picture)
-        self.assertNotEqual(pictures[0], pictures[1], "the tap did nothing")
+        picture = decode_png(board_tool.png(self.board.screenshot()))
+        self.assertTrue(simulator.picture() == picture)
 
     def brightest_led(self):
         seen = []

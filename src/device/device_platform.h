@@ -18,6 +18,13 @@ public:
     bool load(const char* key, const Receiver& receiver) override;
     void save(const char* key, std::string_view value) override;
     bool online() override { return wifi_.online(); }
+    void start_wifi_scan() override { wifi_.start_scan(); }
+    std::optional<std::vector<WifiNetwork>> poll_wifi_scan() override { return wifi_.poll_scan(); }
+    void start_wifi(const std::string& ssid, const std::string& password) override {
+        wifi_.start_attempt(ssid, password);
+    }
+    std::optional<WifiResult> poll_wifi() override { return wifi_.poll_attempt(); }
+    std::string wifi_ssid() override { return wifi_.ssid(); }
     bool start_http(const HttpRequest& request) override { return http_.start(request); }
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {
         return http_.poll(receiver);

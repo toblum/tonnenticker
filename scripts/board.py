@@ -8,6 +8,7 @@
   board.py touch X Y / release      the same in two steps, for dragging and holding
   board.py wifi SSID_FILE PASSWORD_FILE
                                     stores the credentials on the board and connects
+  board.py forget-wifi              removes them; the setup starts there after the next start
   board.py fetch URL [JSON]         HTTPS request by the board: result, time and memory
   board.py led RED GREEN BLUE       0 to 255 each
   board.py time UNIX_SECONDS        set the clock, 0 makes it unknown again
@@ -129,6 +130,11 @@ class Board:
     def set_wifi(self, ssid, password):
         """Takes bytes. They only ever appear in the request to the board."""
         self.request(f"wifi-credentials {encode(ssid)} {encode(password)}", timeout=5)
+
+    def locate(self, text):
+        """Returns where to tap for a label or key with this text, or None. It may be secret."""
+        point = self.request(f"locate-text {encode(text.encode())}")
+        return tuple(int(value) for value in point.split()) or None
 
     def wait_until_online(self, seconds=20):
         deadline = time.monotonic() + seconds
@@ -254,7 +260,7 @@ def main():
     )
     parser.add_argument("--port")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("info", "release", "pattern"):
+    for name in ("info", "release", "pattern", "forget-wifi"):
         commands.add_parser(name)
     commands.add_parser("flash").add_argument("variant", choices=("dev", "release"))
     commands.add_parser("screenshot").add_argument("file")

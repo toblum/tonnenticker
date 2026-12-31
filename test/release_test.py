@@ -11,9 +11,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Commands understood over USB, and names in the symbol table of the program
 COMMANDS = [b"screen-checksum", b"pixels %d", b"touch %d", b"led %d", b"time %lld", b"save %15s",
-            b"wifi-credentials", b"trust-test-root", b"fetch-result", b"setup-load", b"show-dates"]
+            b"wifi-credentials", b"trust-test-root", b"fetch-result", b"setup-load", b"show-dates",
+            b"forget-wifi", b"locate-text"]
 FUNCTIONS = [b"DevConsole", b"simulated_touch", b"DevicePlatform8read_row",
-             b"MemoryProbe", b"SetupLoad", b"TestRelay"]
+             b"MemoryProbe", b"SetupLoad", b"TestRelay", b"set_credentials"]
 
 
 def build_output(variant, file):

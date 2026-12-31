@@ -1,0 +1,180 @@
+"""Sets up a board running the developer version by touch alone, like a user would.
+
+  python3 test/setup_test.py SSID_FILE PASSWORD_FILE
+
+Needs a network in reach. Name and password never appear in the output, nor does this take
+pictures. Starts with a new device and ends with a working connection, also if something fails.
+"""
+
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import board as board_tool  # noqa: E402
+
+# See icons.h
+SHIFT, BACKSPACE, BACK = "\uf062", "\uf55a", "\uf060"
+MISSING = "Test Netz (gibt's nicht)"
+
+
+class SetupFailed(Exception):
+    """Never contains anything secret."""
+
+
+class User:
+    def __init__(self, port):
+        self.port = port
+        self.board = board_tool.Board(port)
+
+    def restart(self):
+        board_tool.reset(self.port)
+        time.sleep(0.5)
+        self.board.info()  # answers once the app runs
+        time.sleep(0.3)
+
+    def sees(self, text):
+        return self.board.locate(text) is not None
+
+    def wait_for(self, *texts, seconds=5):
+        """Returns the first of these texts to appear."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            for text in texts:
+                if self.sees(text):
+                    return text
+            time.sleep(0.1)
+        raise SetupFailed("Did not appear: " + " / ".join(texts))
+
+    def tap(self, text, name=None):
+        """`name` describes a text that is secret."""
+        for _ in range(8):
+            point = self.board.locate(text)
+            if not point:
+                raise SetupFailed(f"Nothing to tap: {name or text}")
+            if point[1] < 225:
+                self.board.touch(*point)
+                time.sleep(0.06)
+                self.board.release()
+                time.sleep(0.06)
+                return
+            for y in range(220, 60, -20):  # further down in the list
+                self.board.touch(160, y)
+            self.board.release()
+            time.sleep(1)
+        raise SetupFailed(f"Out of reach: {name or text}")
+
+    def type(self, text):
+        for character in text:
+            self._type_character(character)
+
+    def _type_character(self, character):
+        # The key that leads to each page, starting with the page shown.
+        for page in ("", "abc", "123", "#=<", "abc", "äöé", "1/3", "2/3"):
+            if page and not self.sees(page):
+                continue
+            if page:
+                self.tap(page)
+            if not self.sees(character) and self.sees(SHIFT):
+                self.tap(SHIFT)
+                if not self.sees(character):
+                    self.tap(SHIFT)
+                    self.tap(SHIFT)
+            if self.sees(character):
+                self.tap(character, "a character")
+                return
+        raise SetupFailed("A character is not on the keyboard.")
+
+    def enter_password(self, password):
+        self.type(password)
+        time.sleep(1.7)  # the last character stays readable for a moment
+        if not self.sees("*" * len(password)):
+            raise SetupFailed("The field does not hold as many characters as typed.")
+        self.tap("Verbinden")
+
+
+def run(user, ssid, password):
+    board = user.board
+    started = time.monotonic()
+
+    def done(what):
+        print(f"{time.monotonic() - started:5.1f} s  {what}", flush=True)
+
+    def result(*texts):
+        since = time.monotonic()
+        text = user.wait_for(*texts, seconds=40)
+        done(f"{text}, after {time.monotonic() - since:.1f} s")
+        return text
+
+    for key in ("response", "done", "language"):
+        board.save(key)
+    board.request("forget-wifi")
+    user.restart()
+    user.wait_for("Deutsch")
+    user.tap("Deutsch")
+    user.wait_for("WLAN wählen")
+    user.restart()
+    user.wait_for("WLAN wählen")
+    done("language chosen, still known after a restart")
+
+    wait_for_secret(user, ssid)
+    done("network found, free memory " + board.info()["free"])
+
+    user.tap(ssid, "the network")
+    wrong = "test-" + "x" * 5
+    user.enter_password(wrong)
+    if result("Falsches Passwort", "Nicht erreichbar", "Keine Verbindung") != "Falsches Passwort":
+        raise SetupFailed("Wrong explanation for a wrong password.")
+    user.tap("Passwort ändern")
+    for _ in wrong:
+        user.tap(BACKSPACE)
+
+    user.enter_password(password)
+    done(f"password typed, free memory {board.info()['free']}")
+    if result("WLAN verbunden", "Falsches Passwort", "Nicht erreichbar",
+              "Keine Verbindung") != "WLAN verbunden":
+        raise SetupFailed("No connection with the right password.")
+    user.restart()
+    result("WLAN verbunden")
+
+    user.tap("WLAN ändern")
+    user.wait_for("Anderes WLAN eintragen")
+    time.sleep(5)  # the list is there
+    user.tap("Anderes WLAN eintragen")
+    user.type(MISSING)
+    user.tap("Weiter")
+    user.enter_password(wrong)
+    if result("Falsches Passwort", "Nicht erreichbar", "Keine Verbindung") != "Nicht erreichbar":
+        raise SetupFailed("Wrong explanation for a missing network.")
+    user.tap("Anderes WLAN")
+    user.wait_for("WLAN wählen")
+    user.tap(BACK)
+    result("WLAN verbunden")
+    print("Shortest free memory block:", board.info()["block"])
+
+
+def wait_for_secret(user, text):
+    for _ in range(100):
+        time.sleep(0.15)
+        if user.sees(text):
+            return
+    raise SetupFailed("The network is not in the list.")
+
+
+def main():
+    ssid, password = (Path(name).read_bytes().rstrip(b"\r\n") for name in sys.argv[1:3])
+    with board_tool.open_port(board_tool.find_port()) as port:
+        user = User(port)
+        try:
+            run(user, ssid.decode(), password.decode())
+        except (SetupFailed, board_tool.BoardError) as error:
+            user.board.release()
+            user.board.save("language", "de")
+            user.board.set_wifi(ssid, password)
+            sys.exit(f"Failed: {error}")
+
+
+if __name__ == "__main__":
+    main()

@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "locate.h"
 #include "memory_probe.h"
 #include "test_relay.h"
 
@@ -114,6 +115,16 @@ std::string DevConsole::execute(const std::string& command) {
     if (command == "info") return "ok " + info();
     const auto [name, arguments] = split(command);
     if (name == "wifi-credentials") return set_wifi(arguments);
+    if (command == "forget-wifi") {
+        platform_.wifi().forget();
+        return "ok";
+    }
+    if (name == "locate-text") {
+        // Where to tap for a text in base64. The answer never repeats it, it may be secret.
+        const std::optional<lv_point_t> point = locate(from_base64(arguments));
+        return point ? format("ok %d %d", static_cast<int>(point->x), static_cast<int>(point->y))
+                     : "ok";
+    }
     if (name == "trust-test-root") return trust(arguments);
     if (name == "fetch") return fetch(arguments);
     if (command == "fetch-result") return "ok " + fetch_.result;

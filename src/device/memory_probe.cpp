@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <optional>
+
+#include "text_input.h"
 
 namespace tonnenticker {
 
@@ -34,23 +37,15 @@ void watch(void*) {
 std::unique_ptr<WebServer> web_server;
 std::unique_ptr<DNSServer> dns_server;
 
-void show_networks() {
-    lv_obj_t* networks = lv_obj_create(lv_layer_top());
-    lv_obj_set_size(networks, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_flex_flow(networks, LV_FLEX_FLOW_COLUMN);
-    for (int i = 1; i <= 20; ++i) {
-        lv_obj_t* network = lv_button_create(networks);
-        lv_obj_set_width(network, LV_PCT(100));
-        lv_label_set_text_fmt(lv_label_create(network), "Example network %d", i);
-    }
-}
+std::optional<TextInput> input;
 
 void show_form() {
-    lv_obj_t* input = lv_textarea_create(lv_layer_top());
-    lv_textarea_set_one_line(input, true);
-    lv_obj_set_width(input, LV_PCT(100));
-    lv_obj_t* keyboard = lv_keyboard_create(lv_layer_top());
-    lv_keyboard_set_textarea(keyboard, input);
+    lv_obj_t* form = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(form);
+    lv_obj_set_size(form, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_opa(form, LV_OPA_COVER, 0);  // hides the app behind it
+    input.emplace(form, TextInput::Options{"Test", "", "OK"}, Language::kGerman,
+                  TextInput::Actions{[] {}, [] {}});
 }
 
 }  // namespace
@@ -83,10 +78,6 @@ std::string SetupLoad::start() {
                  std::to_string(static_cast<int>(before) - static_cast<int>(free_memory())) + " ";
         before = free_memory();
     };
-    show_networks();
-    note("list");
-    lv_obj_clean(lv_layer_top());
-    before = free_memory();
     show_form();
     note("form");
     const std::string password = "test" + std::to_string(100000000 + esp_random() % 900000000);
