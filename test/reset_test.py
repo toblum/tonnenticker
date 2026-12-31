@@ -28,7 +28,7 @@ from setup_test import BACK, SetupFailed, User, wait_for_secret  # noqa: E402
 
 # See partitions.csv
 RESET, SETTINGS = (0x9000, 0x5000), (0x3F0000, 0x10000)
-WHOLE_FLASH = [(start, 0x80000) for start in range(0, 0x400000, 0x80000)]
+WHOLE_FLASH = [(start, 0x20000) for start in range(0, 0x400000, 0x20000)]
 SECTOR = 0x1000
 MARK = b"Tonnenticker: erase everything"
 
@@ -62,7 +62,7 @@ class Tester(User):
             "password": password,
             "address": b"Am Markt",
             "town": b"Bremen",
-            "time zone": b"EET-2EEST",
+            "time zone": b"TST-2TDT",
             "API key": API_KEY.encode(),
             "hotspot password": HOTSPOT.encode(),
             "dates": str(self.days[0]).encode(),
@@ -74,7 +74,8 @@ class Tester(User):
         board, now = self.board, int(time.time())
         board.save("language", "de")
         board.save("address", json.dumps(ADDRESS, separators=(",", ":")))
-        board.save("time_zone", "EET-2EEST,M3.5.0/3,M10.5.0/4")
+        # Made up, because the firmware itself contains the real ones
+        board.save("time_zone", "TST-2TDT,M3.5.0/3,M10.5.0/4")
         board.save("api_key", API_KEY)
         board.save("hotspot", HOTSPOT)
         board.save("today", str(date.today()))
