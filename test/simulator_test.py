@@ -103,7 +103,7 @@ class SimulatorTest(unittest.TestCase):
         time.sleep(0.5)
         dates = self.screen()
         # a free spot, "Auf Werkseinstellungen zurücksetzen", and the red button for three seconds
-        for x, y, seconds in ((160, 20, 0.2), (160, 117, 0.2), (240, 200, 3.3)):
+        for x, y, seconds in ((160, 20, 0.2), (160, 215, 0.2), (240, 200, 3.3)):
             self.request("POST", f"/touch?x={x}&y={y}")
             time.sleep(seconds)
             self.request("POST", "/release")
