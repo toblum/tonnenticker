@@ -24,6 +24,7 @@ constexpr uint32_t kSoftOnStreet = 0xB4C2CD;
 constexpr uint32_t kDoneGreen = 0x1C8240;
 
 constexpr int kMargin = 4;
+constexpr int kIconButtonSize = 46;
 constexpr int kNamesHeight = 34;
 constexpr size_t kMaxLargeBins = 4;
 
@@ -31,6 +32,15 @@ constexpr size_t kMaxLargeBins = 4;
 lv_area_t area(int x, int y, int width, int height);
 
 lv_obj_t* add_box(lv_obj_t* parent, const lv_area_t& area, uint32_t color, int radius = 0);
+
+// A box to tap. Its clicks reach the parent, too.
+lv_obj_t* add_button(lv_obj_t* parent, const lv_area_t& area, uint32_t color);
+
+// One of the characters in icons.h, centred.
+void add_icon_label(lv_obj_t* parent, const lv_area_t& box, const char* icon);
+
+// Without a background, for the corners of the screen. The icon is its first child.
+lv_obj_t* add_icon_button(lv_obj_t* parent, int x, int y, const char* icon);
 
 // Stands on `bottom`.
 void add_silhouette(lv_obj_t* parent, const image_layer_t& layer, int x, int bottom,

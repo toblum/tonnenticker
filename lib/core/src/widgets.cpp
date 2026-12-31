@@ -68,6 +68,33 @@ lv_obj_t* add_box(lv_obj_t* parent, const lv_area_t& area, uint32_t color, int r
     return box;
 }
 
+lv_obj_t* add_button(lv_obj_t* parent, const lv_area_t& area, uint32_t color) {
+    lv_obj_t* button = add_box(parent, area, color, 8);
+    lv_obj_set_clickable(button, true);
+    lv_obj_set_event_bubble(button, true);
+    lv_obj_set_style_bg_color(button, lv_color_hex(kSoftOnStreet), LV_STATE_PRESSED);
+    return button;
+}
+
+void add_icon_label(lv_obj_t* parent, const lv_area_t& box, const char* icon) {
+    lv_obj_t* label = lv_label_create(parent);
+    const int line_height = lv_font_get_line_height(&font_icons);
+    lv_obj_set_style_text_font(label, &font_icons, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(kInk), 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(label, box.x1, box.y1 + (lv_area_get_height(&box) - line_height) / 2);
+    lv_obj_set_size(label, lv_area_get_width(&box), line_height);
+    lv_label_set_text(label, icon);
+}
+
+lv_obj_t* add_icon_button(lv_obj_t* parent, int x, int y, const char* icon) {
+    lv_obj_t* button = add_button(parent, area(x, y, kIconButtonSize, kIconButtonSize), kCard);
+    lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
+    add_icon_label(button, area(0, 0, kIconButtonSize, kIconButtonSize), icon);
+    return button;
+}
+
 void add_silhouette(lv_obj_t* parent, const image_layer_t& layer, int x, int bottom,
                     uint32_t color) {
     lv_obj_t* image = lv_image_create(parent);

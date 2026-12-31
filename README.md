@@ -17,4 +17,4 @@ Ein kleines Display, das zeigt, welche Tonnen als Nächstes abgeholt werden, und
 
 ## Lizenz
 
-[MIT](LICENSE). Die Schriften stehen unter der SIL Open Font License: [Montserrat](lib/core/src/fonts/OFL.txt) und [Barlow](lib/core/src/fonts/OFL-Barlow.txt).
+[MIT](LICENSE). Die Schriften stehen unter der SIL Open Font License: [Barlow](lib/core/src/fonts/OFL-Barlow.txt) und die Symbole von [Font Awesome Free](lib/core/src/fonts/OFL-FontAwesome.txt).

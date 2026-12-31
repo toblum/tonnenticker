@@ -17,8 +17,6 @@ struct BinName {
 // All texts the user can see. The languages are in texts.cpp.
 struct Texts {
     const char* time_unknown;
-    const char* other_language;
-    const char* date_format;        // weekday, day, month, year
     const char* day_format;         // day, month
     const char* short_date_format;  // short weekday, day, short month
     const char* weekdays[7];        // starting on Sunday, like tm_wday
@@ -38,6 +36,36 @@ struct Texts {
     const char* mark_as_done;
     const char* done;
     const char* done_question;
+    // Setup
+    const char* choose_wifi;
+    const char* scanning;
+    const char* no_networks;
+    const char* other_network;
+    const char* enter_ssid;
+    const char* password_format;           // network
+    const char* optional_password_format;  // network
+    const char* next;
+    const char* connect;
+    const char* ssid_missing;
+    const char* ssid_too_long;
+    const char* password_too_short;
+    const char* password_too_long;
+    const char* connecting;
+    const char* wrong_password;
+    const char* wrong_password_hint;
+    const char* wifi_not_found;
+    const char* wifi_not_found_hint;
+    const char* wifi_failed;
+    const char* wifi_failed_hint;
+    const char* change_password;
+    const char* try_again;
+    const char* other_wifi;
+    const char* wifi_connected;
+    const char* address_missing;
+    const char* wifi_offline;
+    const char* wifi_offline_hint;
+    const char* change_wifi;
+
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name
 };
 

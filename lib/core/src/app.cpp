@@ -13,7 +13,8 @@
 #include "led_signal.h"
 #include "main_screen.h"
 #include "packed_image.h"
-#include "start_screen.h"
+#include "setup.h"
+#include "setup_screen.h"
 
 namespace tonnenticker {
 
@@ -23,12 +24,6 @@ constexpr int kDrawBufferLines = 24;
 
 // Until the address decides, see docs/planung.md.
 constexpr char kTimeZone[] = "CET-1CEST,M3.5.0,M10.5.0/3";
-
-Language load_language(Platform& platform) {
-    std::string value;
-    platform.load("language", [&](std::string_view piece) { value += piece; });
-    return value == "en" ? Language::kEnglish : Language::kGerman;
-}
 
 std::optional<Schedule> load_schedule(Platform& platform) {
     Binable binable;
@@ -45,7 +40,8 @@ struct App::State {
     Platform& platform;
     const Settings settings;
     uint32_t last_uptime_ms;
-    std::optional<StartScreen> start_screen;  // while there are no dates
+    std::optional<Setup> setup;  // while there are no dates
+    std::optional<SetupScreen> setup_screen;
     std::optional<MainScreen> main_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
@@ -65,21 +61,29 @@ struct App::State {
         lv_display_set_buffers(display, draw_buffer, nullptr, sizeof draw_buffer,
                                LV_DISPLAY_RENDER_MODE_PARTIAL);
 
+        lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_COVER, 0);
+
         lv_indev_t* touch = lv_indev_create();
         lv_indev_set_type(touch, LV_INDEV_TYPE_POINTER);
         lv_indev_set_user_data(touch, this);
         lv_indev_set_read_cb(touch, read_touch);
+        // Quick typing needs more than the default of 30 times a second.
+        lv_timer_set_period(lv_indev_get_read_timer(touch), 15);
 
-        const Language language = load_language(platform);
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
-            main_screen.emplace(lv_screen_active(), std::move(*schedule), language, platform,
+            main_screen.emplace(lv_screen_active(), std::move(*schedule),
+                                load_language(platform).value_or(Language::kGerman), platform,
                                 settings);
         } else {
-            start_screen.emplace(lv_screen_active(), language);
+            setup.emplace(platform);
+            setup_screen.emplace(lv_screen_active(), *setup, platform);
         }
     }
 
-    ~State() { lv_deinit(); }
+    ~State() {
+        setup_screen.reset();
+        lv_deinit();
+    }
 
     void choose_led_colors(const Collection* reminder) {
         if (led_colors.empty()) led_started_ms = last_uptime_ms;
@@ -139,7 +143,8 @@ void App::update() {
             state_->choose_led_colors(state_->main_screen->reminder());
         }
     } else {
-        state_->start_screen->show(utc_time);
+        state_->setup->update();
+        state_->setup_screen->show();
     }
     state_->update_led();
     lv_timer_handler();

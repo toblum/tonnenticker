@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "app.h"
+#include "icons.h"
+#include "locate.h"
 #include "pc_platform.h"
 
 namespace tonnenticker {
@@ -33,12 +35,12 @@ class AppDriver {
 public:
     PcPlatform platform;
 
-    // Without a response the device has not been set up yet.
+    // Without a response the device has not been set up yet, without a language it is new.
     explicit AppDriver(std::optional<std::time_t> time, const std::string& response = "",
                        const std::string& language = "de", const Settings& settings = {})
         : settings_(settings) {
         platform.set_utc_time(time);
-        platform.store("language", language);
+        if (!language.empty()) platform.store("language", language);
         if (!response.empty()) platform.store("response", response);
         restart();
     }
@@ -92,6 +94,7 @@ public:
         const std::vector<lv_obj_t*> labels = visible_labels();
         for (lv_obj_t* label : labels) {
             const std::string text = lv_label_get_text(label);
+            if (is_scrolled_away(label)) continue;
             if (!is_drawn(label)) return "not on the screen: " + text;
             const lv_area_t area = coords(label);
             const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
@@ -119,12 +122,31 @@ public:
         return "";
     }
 
+    // Also reaches the keys of the keyboard.
     void tap(const std::string& text) {
-        lv_obj_t* label = find(lv_screen_active(), text);
-        TEST_ASSERT_NOT_NULL_MESSAGE(label, ("Nothing to tap: " + text).c_str());
-        lv_area_t area;
-        lv_obj_get_coords(label, &area);
-        tap(Point{(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2});
+        const std::optional<lv_point_t> point = locate(text);
+        TEST_ASSERT_TRUE_MESSAGE(point, ("Nothing to tap: " + text).c_str());
+        tap(Point{point->x, point->y});
+    }
+
+    // Moves the finger evenly in half a second.
+    void drag(Point from, Point to) {
+        for (int i = 0; i <= 10; ++i) {
+            platform.press({from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10});
+            run_for(50);
+        }
+        platform.release();
+        run_for(1000);
+    }
+
+    // Finds each character on the pages of the keyboard.
+    void type(const std::string& text) {
+        for (size_t i = 0; i < text.size();) {
+            size_t end = i + 1;
+            while (end < text.size() && (text[end] & 0xC0) == 0x80) ++end;
+            type_character(text.substr(i, end - i));
+            i = end;
+        }
     }
 
     void tap(Point point) {
@@ -137,6 +159,20 @@ public:
 private:
     const Settings settings_;
     std::unique_ptr<App> app_;
+
+    void type_character(const std::string& character) {
+        if (!locate(character) && locate("abc")) tap("abc");
+        for (const char* page : {"", "123", "#=<", "abc", "äöé", "1/3", "2/3", "abc"}) {
+            if (*page) tap(page);
+            if (locate(character)) return tap(character);
+            if (!locate(kIconShift)) continue;
+            tap(kIconShift);
+            if (locate(character)) return tap(character);
+            tap(kIconShift);  // locked
+            tap(kIconShift);  // off
+        }
+        TEST_FAIL_MESSAGE(("Not on the keyboard: " + character).c_str());
+    }
 
     static lv_area_t coords(lv_obj_t* object) {
         lv_area_t area;
@@ -165,6 +201,15 @@ private:
             if (lv_obj_t* found = find(lv_obj_get_child(object, i), text)) return found;
         }
         return nullptr;
+    }
+
+    // Outside of a list, or cut by its edge
+    static bool is_scrolled_away(lv_obj_t* label) {
+        for (lv_obj_t* list = lv_obj_get_parent(label); list; list = lv_obj_get_parent(list)) {
+            if (!lv_obj_is_scrollable(list)) continue;
+            return coords(label).y1 < coords(list).y1 || coords(label).y2 > coords(list).y2;
+        }
+        return false;
     }
 
     // Completely on the screen, and the pixels there are not all the same.

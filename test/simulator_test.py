@@ -41,7 +41,7 @@ def decode_png(data):
 class SimulatorTest(unittest.TestCase):
     def setUp(self):
         self.process = subprocess.Popen(
-            # Without dates the screen has a button to touch.
+            # Without dates it asks for the language.
             [SIMULATOR, "--port", "0", "--time", "2027-03-08T14:59", "--response", ""],
             stdout=subprocess.PIPE,
             text=True,
@@ -79,7 +79,7 @@ class SimulatorTest(unittest.TestCase):
 
     def test_reacts_to_touch(self):
         before = self.screen()
-        self.request("POST", "/touch?x=160&y=200")
+        self.request("POST", "/touch?x=80&y=200")
         time.sleep(0.2)
         self.request("POST", "/release")
         time.sleep(0.5)

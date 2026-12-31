@@ -259,6 +259,11 @@ static void test_shows_no_dates_without_a_known_time() {
     ASSERT_SHOWS(app, "in 2 Tagen");
 }
 
+static void test_the_sky_is_light_blue() {
+    AppDriver app(utc(2027, 1, 4, 12, 0), bremen());
+    TEST_ASSERT_EQUAL_HEX16(0xDF5E, app.platform.pixel(2, 60));  // DCE9F1
+}
+
 static void test_ignores_damaged_responses() {
     const std::string good = bremen();
     const std::string damaged[] = {
@@ -274,11 +279,12 @@ static void test_ignores_damaged_responses() {
     };
     for (const std::string& text : damaged) {
         AppDriver app(utc(2027, 1, 4, 12, 0), text);
-        TEST_ASSERT_TRUE_MESSAGE(app.shows("Montag, 4. Januar 2027"), text.substr(0, 60).c_str());
+        TEST_ASSERT_TRUE_MESSAGE(app.shows("WLAN wählen"), text.substr(0, 60).c_str());
     }
 }
 
 void run_main_screen_tests() {
+    RUN_TEST(test_the_sky_is_light_blue);
     RUN_TEST(test_shows_the_next_and_the_three_following_collections);
     RUN_TEST(test_shows_everything_in_english);
     RUN_TEST(test_a_collection_stays_until_midnight);

@@ -27,7 +27,7 @@ struct Options {
     int port = 8080;
     std::optional<std::tm> local_time;
     bool time_unknown = false;
-    std::string language = "de";
+    std::string language;
     std::string response = "test/fixtures/binable_bremen_town_hall.json";
     std::string screenshot;
 };
@@ -38,7 +38,7 @@ struct Options {
                  "  --port N                  Port of the web page, default 8080\n"
                  "  --time YYYY-MM-DDTHH:MM   Local time to start at, default now\n"
                  "  --time unknown            As if the clock had never been set\n"
-                 "  --language de|en          Default de\n"
+                 "  --language de|en          Default not chosen yet, which means de with dates\n"
                  "  --response FILE.json      Response from binable, default the town hall in\n"
                  "                            Bremen, \"\" for a device that is not set up yet\n"
                  "  --screenshot FILE.png     Save the first screen and exit\n");
@@ -122,7 +122,12 @@ public:
 private:
     static PcPlatform prepare_platform(const Options& options) {
         PcPlatform platform;
-        platform.store("language", options.language);
+        if (!options.language.empty()) platform.store("language", options.language);
+        // Try them all: one works, one does not let anybody in, one is hidden.
+        platform.set_networks({{"Beispielnetz", "test1234", -48},
+                               {"Café Offen", "", -63},
+                               {"Kaputter Router", "test1234", -72, false, /*broken=*/true},
+                               {"Verstecktes Netz", "test1234", -60, /*hidden=*/true}});
         if (!options.response.empty()) platform.store("response", read_file(options.response));
         return platform;
     }

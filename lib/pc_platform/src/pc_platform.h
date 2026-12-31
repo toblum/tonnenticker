@@ -3,10 +3,21 @@
 #include <array>
 #include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "platform.h"
 
 namespace tonnenticker {
+
+// A network in reach of the simulated device
+struct PcNetwork {
+    std::string ssid;
+    std::string password;  // empty for an open network
+    int signal = -50;
+    bool hidden = false;
+    bool broken = false;  // lets nobody in, whatever the password
+};
 
 // Platform for simulator and tests. Time only passes through advance(), so the
 // caller decides whether it runs in real time or as fast as possible.
@@ -16,6 +27,8 @@ public:
     void advance(uint32_t ms) { uptime_ms_ += ms; }
     void set_utc_time(std::optional<std::time_t> time);
     void store(const std::string& key, const std::string& value) { stored_[key] = value; }
+    void set_networks(std::vector<PcNetwork> networks) { networks_ = std::move(networks); }
+    void store_wifi(const std::string& ssid) { stored_ssid_ = ssid; }
     void press(Point point) { touch_ = point; }
     void release() { touch_.reset(); }
 
@@ -33,17 +46,33 @@ public:
     bool load(const char* key, const Receiver& receiver) override;
     void save(const char* key, std::string_view value) override { stored_[key] = value; }
     void set_led(Color color) override { led_ = color; }
-    bool online() override { return false; }
+    bool online() override { return find_network(stored_ssid_) != nullptr; }
+    void start_wifi_scan() override { scan_ends_at_ms_ = uptime_ms_ + kScanMs; }
+    std::optional<std::vector<WifiNetwork>> poll_wifi_scan() override;
+    void start_wifi(const std::string& ssid, const std::string& password) override;
+    std::optional<WifiResult> poll_wifi() override;
+    std::string wifi_ssid() override { return stored_ssid_; }
     bool start_http(const HttpRequest&) override { return false; }
     std::optional<HttpResult> poll_http(const Receiver&) override { return std::nullopt; }
     std::optional<Point> touch() override { return touch_; }
     void draw(const Area& area, const uint16_t* pixels) override;
 
 private:
+    static constexpr uint32_t kScanMs = 1500;
+    static constexpr uint32_t kConnectMs = 2000;
+
+    const PcNetwork* find_network(const std::string& ssid) const;
+
     uint32_t uptime_ms_ = 0;
     uint32_t time_set_at_ms_ = 0;
     std::optional<std::time_t> time_;
     std::map<std::string, std::string> stored_;
+    std::vector<PcNetwork> networks_;
+    std::string stored_ssid_;
+    std::optional<uint32_t> scan_ends_at_ms_;
+    std::optional<uint32_t> attempt_ends_at_ms_;
+    std::string attempted_ssid_;
+    std::string attempted_password_;
     std::optional<Point> touch_;
     Color led_{};
     uint32_t revision_ = 0;

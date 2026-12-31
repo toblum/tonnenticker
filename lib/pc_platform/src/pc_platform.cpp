@@ -26,6 +26,41 @@ bool PcPlatform::load(const char* key, const Receiver& receiver) {
     return true;
 }
 
+const PcNetwork* PcPlatform::find_network(const std::string& ssid) const {
+    for (const PcNetwork& network : networks_) {
+        if (network.ssid == ssid) return &network;
+    }
+    return nullptr;
+}
+
+std::optional<std::vector<WifiNetwork>> PcPlatform::poll_wifi_scan() {
+    if (!scan_ends_at_ms_ || uptime_ms_ < *scan_ends_at_ms_) return std::nullopt;
+    scan_ends_at_ms_.reset();
+    std::vector<WifiNetwork> found;
+    for (const PcNetwork& network : networks_) {
+        found.push_back({network.hidden ? "" : network.ssid, network.signal,
+                         !network.password.empty()});
+    }
+    return found;
+}
+
+void PcPlatform::start_wifi(const std::string& ssid, const std::string& password) {
+    attempted_ssid_ = ssid;
+    attempted_password_ = password;
+    attempt_ends_at_ms_ = uptime_ms_ + kConnectMs;
+}
+
+std::optional<WifiResult> PcPlatform::poll_wifi() {
+    if (!attempt_ends_at_ms_ || uptime_ms_ < *attempt_ends_at_ms_) return std::nullopt;
+    attempt_ends_at_ms_.reset();
+    const PcNetwork* network = find_network(attempted_ssid_);
+    if (!network) return WifiResult::kNotFound;
+    if (network->broken) return WifiResult::kFailed;
+    if (network->password != attempted_password_) return WifiResult::kWrongPassword;
+    stored_ssid_ = attempted_ssid_;
+    return WifiResult::kConnected;
+}
+
 void PcPlatform::draw(const Area& area, const uint16_t* pixels) {
     for (int row = 0; row < area.height; ++row) {
         for (int column = 0; column < area.width; ++column) {

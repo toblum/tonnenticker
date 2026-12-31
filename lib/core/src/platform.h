@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace tonnenticker {
 
@@ -40,6 +41,19 @@ struct HttpResult {
     int status;  // 0 if no complete response arrived
 };
 
+struct WifiNetwork {
+    std::string ssid;  // up to 32 bytes, not necessarily UTF-8, empty if hidden
+    int signal;        // dBm, about -30 (next to the router) to -90
+    bool secured;      // needs a password
+};
+
+enum class WifiResult {
+    kConnected,
+    kWrongPassword,  // probably, the router does not say so
+    kNotFound,
+    kFailed,  // found, but the network did not let the device in or gave it no address
+};
+
 // Everything the app core needs from the outside world. One implementation runs
 // on the board, one on the PC. The core calls it only from within App::update(),
 // and no call may block noticeably.
@@ -64,6 +78,20 @@ public:
 
     // True while there is a network connection.
     virtual bool online() = 0;
+
+    // Looks for networks in the background. The result comes once, in any order.
+    virtual void start_wifi_scan() = 0;
+    virtual std::optional<std::vector<WifiNetwork>> poll_wifi_scan() = 0;
+
+    // Tries to connect in the background, at most about half a minute. The password is empty for
+    // an open network. The result comes once. Only a network that works replaces the stored one;
+    // after a failure the platform returns to that.
+    virtual void start_wifi(const std::string& ssid, const std::string& password) = 0;
+    virtual std::optional<WifiResult> poll_wifi() = 0;
+
+    // The stored network, which the platform stays connected to by itself. Empty if there is
+    // none. There is no way to read its password.
+    virtual std::string wifi_ssid() = 0;
 
     // Starts a request in the background. False if one is still running.
     virtual bool start_http(const HttpRequest& request) = 0;

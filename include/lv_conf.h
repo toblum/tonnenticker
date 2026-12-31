@@ -19,17 +19,20 @@
 // Our own fonts contain umlauts and accents, see scripts/generate_fonts.sh.
 #define LV_FONT_MONTSERRAT_14 0
 #define LV_FONT_CUSTOM_DECLARE \
-    LV_FONT_DECLARE(font_16) LV_FONT_DECLARE(font_28) LV_FONT_DECLARE(font_condensed_12) \
-    LV_FONT_DECLARE(font_condensed_14) LV_FONT_DECLARE(font_condensed_17) \
-    LV_FONT_DECLARE(font_condensed_22) LV_FONT_DECLARE(font_headline)
+    LV_FONT_DECLARE(font_condensed_12) LV_FONT_DECLARE(font_condensed_14) \
+    LV_FONT_DECLARE(font_condensed_17) LV_FONT_DECLARE(font_condensed_22) \
+    LV_FONT_DECLARE(font_headline) LV_FONT_DECLARE(font_icons)
 #define LV_USE_CUSTOM_FONT_DEFAULT 1
-#define LV_FONT_DEFAULT &font_16
+#define LV_FONT_DEFAULT &font_condensed_17
 
+// All screens style their objects themselves, see widgets.h. The default theme would also link
+// every enabled widget into the firmware, whether used or not.
+#define LV_USE_THEME_DEFAULT 0
 #define LV_USE_THEME_SIMPLE 0
 #define LV_USE_THEME_MONO 0
 
-// The default theme links every enabled widget into the firmware, whether used or not. Together
-// with the unused pixel formats these cost over 100 KB. Enable a widget when a screen needs it.
+// Together with the unused pixel formats these cost over 100 KB with a theme. Enable a widget when
+// a screen needs it.
 #define LV_USE_ANIMIMG 0
 #define LV_USE_ARC 0
 #define LV_USE_ARCLABEL 0
