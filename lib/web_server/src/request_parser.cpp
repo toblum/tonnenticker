@@ -116,6 +116,7 @@ void RequestParser::read_header() {
     } else if (name == "transfer-encoding") {
         fail(411);
     } else if (name == "content-length") {
+        if (line_too_long_) return fail(431);  // the number may have been cut off
         if (has_length_ || value.empty() ||
             value.find_first_not_of("0123456789") != std::string::npos) {
             return fail(400);

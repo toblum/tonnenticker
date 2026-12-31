@@ -14,12 +14,14 @@ namespace tonnenticker {
 
 namespace {
 
-// Each one can occupy 6 KB in the network stack of the board while it sends.
-constexpr size_t kMostConnections = 4;
+// A phone that takes its answers slowly occupies about 7 KB on the board. With more of them there is
+// not enough memory left for HTTPS, see test/phone_test.py.
+constexpr size_t kMostConnections = 3;
 constexpr int kBacklog = 2;
 // Until a request is complete or some more of an answer is sent
 constexpr uint32_t kPatienceMs = 8000;
 constexpr uint32_t kIdleMs = 30000;
+constexpr uint32_t kIdleWhileOthersWaitMs = 1000;
 constexpr size_t kPieceSize = 512;
 #ifdef ARDUINO
 constexpr int kSendFlags = MSG_DONTWAIT;
@@ -28,6 +30,16 @@ constexpr int kSendFlags = MSG_DONTWAIT | MSG_NOSIGNAL;
 #endif
 
 bool would_block() { return errno == EAGAIN || errno == EWOULDBLOCK; }
+
+// Whether something is waiting there (or whether there is much room for sending).
+bool is_ready(int socket, bool for_sending) {
+    fd_set sockets;
+    FD_ZERO(&sockets);
+    FD_SET(socket, &sockets);
+    timeval no_time{};
+    return select(socket + 1, for_sending ? nullptr : &sockets, for_sending ? &sockets : nullptr,
+                  nullptr, &no_time) > 0;
+}
 
 uint32_t network_of(const in_addr& address) { return ntohl(address.s_addr) >> 8; }
 
@@ -86,11 +98,7 @@ void WebServer::accept_new(uint32_t now_ms) {
     if (connections_.size() == kMostConnections) {
         // Browsers keep connections open just in case. The oldest of these makes room, but only if
         // somebody is waiting.
-        fd_set waiting;
-        FD_ZERO(&waiting);
-        FD_SET(listener_, &waiting);
-        timeval no_time{};
-        if (select(listener_ + 1, &waiting, nullptr, nullptr, &no_time) <= 0) return;
+        if (!is_ready(listener_, false)) return;
         const auto oldest = std::max_element(
             connections_.begin(), connections_.end(), [&](const Connection& a, const Connection& b) {
                 const auto idle = [&](const Connection& connection) {
@@ -98,7 +106,7 @@ void WebServer::accept_new(uint32_t now_ms) {
                 };
                 return idle(a) < idle(b);
             });
-        if (oldest->answering) return;
+        if (oldest->answering || now_ms - oldest->active_at_ms < kIdleWhileOthersWaitMs) return;
         close(oldest->socket);
         connections_.erase(oldest);
     }
@@ -169,10 +177,13 @@ bool WebServer::send(Connection& connection, uint32_t now_ms) {
     const std::string& head = connection.head;
     const std::string_view body = connection.response.file;
     while (connection.sent < head.size() + body.size()) {
+        // The network stack of the board says no as soon as half of its 6 KB for this connection is in
+        // use. In small pieces it hardly gets beyond that.
+        if (!is_ready(connection.socket, true)) return true;
         const std::string_view rest = connection.sent < head.size()
                                           ? std::string_view(head).substr(connection.sent)
                                           : body.substr(connection.sent - head.size());
-        const ssize_t size = ::send(connection.socket, rest.data(), rest.size(), kSendFlags);
+        const ssize_t size = ::send(connection.socket, rest.data(), std::min(rest.size(), kPieceSize), kSendFlags);
         if (size < 0) return would_block();
         connection.sent += size;
         connection.active_at_ms = now_ms;

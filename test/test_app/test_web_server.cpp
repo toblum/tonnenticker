@@ -209,6 +209,9 @@ static void test_refuses_what_is_no_proper_request() {
         {"414", "GET /" + long_line + " HTTP/1.1\r\nHost: x\r\n\r\n"},
         {"431", "GET / HTTP/1.1\r\nHost: x\r\n" + std::string(20000, 'b')},
         {"431", "GET / HTTP/1.1\r\nHost: " + long_line + "\r\n\r\n"},
+        // Only the first digit fits into the longest line, the number would be another one.
+        {"431", "POST / HTTP/1.1\r\nHost: x\r\nContent-Length:" +
+                    std::string(RequestParser::kLongestLine - 16, ' ') + "12\r\n\r\na"},
     };
     Server server;
     for (const auto& test : kCases) {
@@ -220,6 +223,14 @@ static void test_refuses_what_is_no_proper_request() {
         TEST_ASSERT_TRUE(client.closed);
     }
     TEST_ASSERT_EQUAL(0, server.requests.size());
+
+    // A line of exactly the longest length counts in full.
+    Client full(server);
+    assert_contains(full.ask("POST / HTTP/1.1\r\nHost: x\r\nContent-Length:" +
+                             std::string(RequestParser::kLongestLine - 18, ' ') +
+                             "12\r\n\r\nabcdefghijkl"),
+                    "hello");
+    TEST_ASSERT_EQUAL_STRING("abcdefghijkl", server.requests.back().body.c_str());
 
     // Long headers that nobody needs are fine.
     Client client(server);
@@ -233,8 +244,8 @@ static void test_silent_clients_do_not_keep_others_out() {
     for (int i = 0; i < 12; ++i) {
         silent.push_back(std::make_unique<Client>(server));
         silent.back()->send(i % 2 ? "GET / HT" : "");
+        server.now_ms += 1000;
     }
-    server.now_ms += 1000;
     Client client(server);
     assert_contains(client.ask(kGet), "hello");
     TEST_ASSERT_FALSE(client.closed);
@@ -244,6 +255,22 @@ static void test_silent_clients_do_not_keep_others_out() {
     server.run();
     client.receive();
     TEST_ASSERT_TRUE(client.closed);
+}
+
+static void test_a_newcomer_waits_for_connections_in_use() {
+    Server server;
+    Client first(server);
+    Client second(server);
+    Client third(server);
+    for (Client* client : {&first, &second, &third}) assert_contains(client->ask(kGet), "hello");
+    Client newcomer(server);
+    newcomer.send(kGet);
+    // A page first makes sure who it is talking to, then sends what matters.
+    server.now_ms += 400;
+    assert_contains(first.ask(kGet), "hello");
+    TEST_ASSERT_FALSE(first.closed);
+    server.now_ms += 700;
+    assert_contains(newcomer.receive(), "hello");
 }
 
 static void test_random_requests_do_no_harm() {
@@ -330,6 +357,7 @@ void run_web_server_tests() {
     RUN_TEST(test_a_large_answer_does_not_wait_for_a_slow_client);
     RUN_TEST(test_refuses_what_is_no_proper_request);
     RUN_TEST(test_silent_clients_do_not_keep_others_out);
+    RUN_TEST(test_a_newcomer_waits_for_connections_in_use);
     RUN_TEST(test_random_requests_do_no_harm);
     RUN_TEST(test_every_name_leads_to_the_device);
     RUN_TEST(test_other_questions_get_an_empty_answer);
