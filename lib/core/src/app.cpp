@@ -72,11 +72,11 @@ struct App::State {
     std::optional<MainScreen> main_screen;  // hidden while there is another one
     // A finger that is there at the start has just reset the device and means none of the buttons.
     bool ignore_touch = true;
+    std::optional<Point> touched_at;  // what LVGL knows
     uint32_t busy_at_ms = 0;  // something else than a touch kept the setup open, latest
     uint32_t online_at_ms = last_uptime_ms;  // latest
     bool offline = false;  // for so long that the user should know
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
-    std::optional<Schedule> first_dates;    // from anywhere, until the settings are closed
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
     std::optional<Color> led;
@@ -107,7 +107,7 @@ struct App::State {
         lv_timer_set_period(lv_indev_get_read_timer(touch), 15);
 
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
-            show_dates(std::move(*schedule));
+            take_dates(std::move(*schedule));
         } else {
             open_setup();
         }
@@ -119,16 +119,12 @@ struct App::State {
         lv_deinit();
     }
 
-    void show_dates(Schedule schedule) {
+    // Another screen that is in use stays, see show_screen(). The LED reminds from now on.
+    void take_dates(Schedule schedule) {
         if (main_screen) {
             main_screen->set_schedule(std::move(schedule));
             return;
         }
-        if (settings_screen) {  // must not vanish under the finger
-            first_dates = std::move(schedule);
-            return;
-        }
-        setup_screen.reset();
         main_screen.emplace(lv_screen_active(), std::move(schedule), setup.language(), platform,
                             settings);
     }
@@ -214,7 +210,8 @@ struct App::State {
     }
 
     void close_when_idle() {
-        if (!settings_screen && !(setup_screen && main_screen)) return;
+        // During the first setup there is nothing to go back to.
+        if (!settings_screen && !(setup_screen && updater->has_location())) return;
         if (setup.connecting() || setup.checking() || phone.in_use()) busy_at_ms = last_uptime_ms;
         const uint32_t idle_ms = std::min(lv_display_get_inactive_time(nullptr),
                                           last_uptime_ms - busy_at_ms);
@@ -223,9 +220,10 @@ struct App::State {
                 settings_screen.reset();
                 if (!main_screen) open_setup();
             }
-        } else if (idle_ms > kSetupIdleMs && setup.step() == Setup::Step::kWifi) {
+        } else if (idle_ms > kSetupIdleMs && (setup.step() == Setup::Step::kWifi ||
+                                              setup.step() == Setup::Step::kAddress)) {
             phone.stop();
-            setup.go_back();  // to the stored network
+            setup.go_back();  // to the stored network or address
         }
     }
 
@@ -263,9 +261,17 @@ struct App::State {
 
     static void read_touch(lv_indev_t* indev, lv_indev_data_t* data) {
         auto* state = static_cast<State*>(lv_indev_get_user_data(indev));
-        std::optional<Point> point = state->platform.touch();
-        if (!point) state->ignore_touch = false;
-        if (state->ignore_touch) point.reset();
+        const Touch touch = state->platform.touch();
+        const bool known = touch.finger != Touch::Finger::kUnknown;
+        if (state->settings_screen) state->settings_screen->look_at_finger(known);
+        // For anything but the confirmation of a reset the finger is still where it was: a single
+        // failed look must not break a tap.
+        if (known) state->touched_at.reset();
+        if (touch.finger == Touch::Finger::kNone) state->ignore_touch = false;
+        if (touch.finger == Touch::Finger::kThere && !state->ignore_touch) {
+            state->touched_at = touch.point;
+        }
+        const std::optional<Point>& point = state->touched_at;
         data->state = point ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         if (point) {
             data->point.x = point->x;
@@ -298,31 +304,25 @@ void App::update() {
     }
     if (state_->setup.take_other_address()) {
         state_->checked_dates.reset();
-        state_->first_dates.reset();
         if (main_screen) main_screen->start_over();
     }
     if (std::optional<Schedule> dates = state_->setup.take_dates()) {
         state_->checked_dates = std::move(dates);
     }
-    // The first dates must not replace the setup while somebody uses it.
-    const bool ready = !state_->setup_screen || state_->setup.step() == Setup::Step::kFinished;
-    std::optional<Schedule>& first_dates = state_->first_dates;
-    const Schedule* known = main_screen   ? &main_screen->schedule()
-                            : first_dates ? &*first_dates
-                                          : nullptr;
-    if (ready && state_->checked_dates && utc_time) {
+    if (state_->checked_dates && utc_time) {
         std::optional<Schedule> dates =
-            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time, known);
-        if (dates) state_->show_dates(std::move(*dates));
+            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time,
+                                   main_screen ? &main_screen->schedule() : nullptr);
+        if (dates) state_->take_dates(std::move(*dates));
         state_->checked_dates.reset();
     }
-    if (ready) {
-        known = main_screen ? &main_screen->schedule() : first_dates ? &*first_dates : nullptr;
-        if (std::optional<Schedule> schedule = state_->updater->update(utc_time, known)) {
-            state_->show_dates(std::move(*schedule));
-        } else if (first_dates && !state_->settings_screen) {
-            state_->show_dates(*std::exchange(first_dates, std::nullopt));
-        }
+    // Somebody who changes the WiFi or the address needs the connection for that. What has already been
+    // asked for still arrives.
+    const bool may_start =
+        !state_->setup_screen || state_->setup.step() == Setup::Step::kFinished;
+    if (std::optional<Schedule> schedule = state_->updater->update(
+            utc_time, main_screen ? &main_screen->schedule() : nullptr, may_start)) {
+        state_->take_dates(std::move(*schedule));
     }
     state_->show_screen(utc_time);
     state_->update_led();

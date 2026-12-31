@@ -162,9 +162,9 @@ bool DevicePlatform::start_http(const HttpRequest& request) {
     return http_.start(request);
 }
 
-std::optional<Point> DevicePlatform::touch() {
+Touch DevicePlatform::touch() {
 #ifdef TONNENTICKER_DEV
-    if (simulated_touch_) return simulated_touch_;
+    if (simulated_touch_) return *simulated_touch_;
 #endif
     int32_t x = 0;
     int32_t y = 0;
@@ -172,18 +172,19 @@ std::optional<Point> DevicePlatform::touch() {
     if (!touched) {
         // The driver also says so when it could not ask. Only an answer means that the finger has
         // left, unless the chip has been silent for long.
-        const bool unknown = last_touch_ && millis() - touched_at_ms_ < kLongestSilenceMs &&
+        const bool unknown = touched_ && millis() - touched_at_ms_ < kLongestSilenceMs &&
                              !display_.touch_chip_id();
-        if (!unknown) last_touch_.reset();
-        return last_touch_;
+        if (unknown) return {Touch::Finger::kUnknown};
+        touched_ = false;
+        return {};
     }
 #ifdef TONNENTICKER_DEV
-    if (report_touches_ && !last_touch_) Serial.printf("Touch: %ld %ld\n", x, y);
+    if (report_touches_ && !touched_) Serial.printf("Touch: %ld %ld\n", x, y);
 #endif
     touched_at_ms_ = millis();
-    last_touch_ = Point{constrain(static_cast<int>(x), 0, kScreenWidth - 1),
-                        constrain(static_cast<int>(y), 0, kScreenHeight - 1)};
-    return last_touch_;
+    touched_ = true;
+    return {Touch::Finger::kThere, {constrain(static_cast<int>(x), 0, kScreenWidth - 1),
+                                    constrain(static_cast<int>(y), 0, kScreenHeight - 1)}};
 }
 
 void DevicePlatform::draw(const Area& area, const uint16_t* pixels) {

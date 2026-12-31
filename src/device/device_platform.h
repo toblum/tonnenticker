@@ -45,7 +45,7 @@ public:
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {
         return http_.poll(receiver);
     }
-    std::optional<Point> touch() override;
+    Touch touch() override;
     void draw(const Area& area, const uint16_t* pixels) override;
     void set_led(Color color) override;
     std::string read_usb() override;
@@ -81,7 +81,7 @@ public:
     // To the app it looks as if so much time had passed.
     void skip_time(uint32_t ms) { skipped_ms_ += ms; }
     // Replaces the real touch until called with nothing.
-    void simulate_touch(std::optional<Point> point) { simulated_touch_ = point; }
+    void simulate_touch(std::optional<Touch> touch) { simulated_touch_ = touch; }
 #endif
 
 private:
@@ -98,7 +98,7 @@ private:
     std::unique_ptr<HotspotDns> dns_;        // in the hotspot
     std::unique_ptr<LocalName> local_name_;  // at home
     int local_number_ = 0;                   // stored
-    std::optional<Point> last_touch_;        // until the finger has left
+    bool touched_ = false;                   // as far as the touch chip has said
     uint32_t touched_at_ms_ = 0;
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
@@ -106,7 +106,7 @@ private:
     std::string stand_in_;
     std::unique_ptr<WebServer> other_web_server_;
     std::unique_ptr<HotspotDns> other_dns_;
-    std::optional<Point> simulated_touch_;
+    std::optional<Touch> simulated_touch_;
     bool report_touches_ = false;
 #endif
 };

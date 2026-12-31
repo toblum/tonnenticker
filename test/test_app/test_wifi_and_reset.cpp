@@ -364,6 +364,54 @@ static void test_time_in_which_nobody_looked_at_the_finger_does_not_count() {
     ASSERT_SHOWS(app, "Deutsch");
 }
 
+static void test_a_touch_chip_that_does_not_answer_confirms_nothing() {
+    Finished app;
+    app.open_reset();
+    // The app goes on looking all the time.
+    for (const int held_ms : {300, 2000, 3500}) {
+        for (const int silent_ms : {50, 5000, 11000}) {
+            app.press(kHold);
+            app.run_for(held_ms);
+            app.platform.lose_touch_chip();
+            app.run_for(silent_ms);
+            ASSERT_SHOWS(app, kHold);
+            app.platform.release();
+            app.run_for(300);
+            app.assert_untouched();
+            ASSERT_SHOWS(app, "Alles entfernen");
+        }
+    }
+    // It answers again, and the finger is still there: the three seconds begin anew.
+    const Point button = app.press(kHold);
+    app.run_for(2500);
+    app.platform.lose_touch_chip();
+    app.run_for(50);
+    app.platform.press(button);
+    app.run_for(2500);
+    ASSERT_SHOWS(app, kHold);
+    app.run_for(1000);
+    ASSERT_SHOWS(app, kLetGo);
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Deutsch");
+}
+
+static void test_a_tap_survives_single_failed_looks() {
+    Finished app;
+    app.open_reset();
+    const Point cancel = app.press("Abbrechen");
+    for (int i = 0; i < 4; ++i) {
+        app.platform.press(cancel);
+        app.run_for(20);
+        app.platform.lose_touch_chip();
+        app.run_for(20);
+        ASSERT_SHOWS(app, "Alles entfernen");  // not lifted yet
+    }
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Einstellungen");
+}
+
 static void test_a_finger_that_never_lifts_erases_nothing() {
     Finished app;
     app.open_reset();
@@ -410,6 +458,43 @@ static void test_the_first_dates_wait_until_the_settings_close() {
         ASSERT_SHOWS(app, "Einstellungen");
         app.tap(kIconBack);
         ASSERT_SHOWS(app, "Mittwoch");
+    }
+}
+
+static void test_the_first_dates_remind_behind_any_page() {
+    // Where to go from "Gleich fertig", what is there then, and how long it stays untouched.
+    struct Page {
+        std::vector<const char*> taps;
+        const char* title;
+        int idle_minutes;
+    };
+    for (const Page& page : {Page{{"Einstellungen"}, "Einstellungen", 2},
+                             Page{{"Einstellungen", "WLAN ändern"}, "WLAN wählen", 5},
+                             Page{{"WLAN ändern"}, "WLAN wählen", 5},
+                             Page{{"Adresse ändern"}, "Zum Ändern antippen", 5}}) {
+        Finished app("", "de", utc(2027, 1, 5, 13, 0));
+        app.run_for(1500);  // the first request fails
+        app.platform.set_server([](const HttpRequest&) { return PcPlatform::Answer{{200}, bremen()}; });
+        app.platform.set_answer_time(8000);
+        app.set_time(utc(2027, 1, 5, 15, 0));  // the next request, and the reminder has begun
+        for (const char* text : page.taps) app.tap(text);
+        ASSERT_SHOWS(app, page.title);
+        TEST_ASSERT_EQUAL(0, app.platform.led().blue);
+        app.run_for(8000);
+        TEST_ASSERT_GREATER_THAN(100, brightest(app).blue);
+        ASSERT_SHOWS(app, page.title);
+        app.pass_seconds(page.idle_minutes * kMinute);
+        ASSERT_SHOWS(app, "Heute rausstellen");
+    }
+}
+
+static void test_pages_opened_without_dates_close_by_themselves_too() {
+    for (const char* button : {"Einstellungen", "WLAN ändern", "Adresse ändern"}) {
+        Finished app("");
+        app.tap(button);
+        ASSERT_SHOWS_NOT(app, "Gleich fertig");
+        app.pass_seconds(6 * kMinute);
+        ASSERT_SHOWS(app, "Gleich fertig");
     }
 }
 
@@ -488,7 +573,11 @@ void run_wifi_and_reset_tests() {
     RUN_TEST(test_sliding_off_the_button_or_cancelling_keeps_everything);
     RUN_TEST(test_sliding_off_at_the_last_moment_keeps_everything);
     RUN_TEST(test_time_in_which_nobody_looked_at_the_finger_does_not_count);
+    RUN_TEST(test_a_touch_chip_that_does_not_answer_confirms_nothing);
+    RUN_TEST(test_a_tap_survives_single_failed_looks);
     RUN_TEST(test_a_finger_that_never_lifts_erases_nothing);
+    RUN_TEST(test_the_first_dates_remind_behind_any_page);
+    RUN_TEST(test_pages_opened_without_dates_close_by_themselves_too);
     RUN_TEST(test_a_finger_already_there_at_the_start_means_no_button);
     RUN_TEST(test_the_first_dates_wait_until_the_settings_close);
     RUN_TEST(test_says_when_the_memory_refuses_the_reset);

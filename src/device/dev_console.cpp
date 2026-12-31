@@ -188,7 +188,11 @@ std::string DevConsole::execute(const std::string& command) {
         if (a < 0 || a >= kScreenWidth || b < 0 || b >= kScreenHeight) {
             return "error point outside the screen";
         }
-        platform_.simulate_touch(Point{a, b});
+        platform_.simulate_touch(Touch{Touch::Finger::kThere, {a, b}});
+        return "ok";
+    }
+    if (command == "lose-touch-chip") {
+        platform_.simulate_touch(Touch{Touch::Finger::kUnknown});
         return "ok";
     }
     if (command == "release") {

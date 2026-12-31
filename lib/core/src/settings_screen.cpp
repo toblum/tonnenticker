@@ -73,6 +73,10 @@ void SettingsScreen::follow_finger(lv_event_t* event) {
     std::optional<Hold>& hold = screen->hold_;
     const uint32_t now_ms = screen->platform_.uptime_ms();
     if (hold && now_ms - hold->seen_ms > kLongestGapMs) hold.reset();
+    if (!screen->finger_known_) {
+        hold.reset();
+        return;
+    }
     switch (lv_event_get_code(event)) {
         case LV_EVENT_PRESSED: hold = {now_ms, now_ms}; break;
         case LV_EVENT_PRESSING:
