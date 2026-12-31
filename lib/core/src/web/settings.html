@@ -421,7 +421,11 @@ $("display").onsubmit = (event) => {
   event.preventDefault();
   const data = Object.fromEntries(switches.map((id) => [id, $(id).checked ? "1" : "0"]));
   for (const id of ["brightness", ...(data.night_mode === "1" ? nightTimes : [])]) data[id] = $(id).value;
-  submit("display", () => change(data));
+  submit("display", async () => {
+    const problem = await change(data);
+    for (const id of nightTimes) $(id).value ||= settings[id];
+    return problem;
+  });
 };
 $("bins").onsubmit = (event) => {
   event.preventDefault();

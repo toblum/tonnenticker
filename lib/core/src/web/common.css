@@ -21,7 +21,7 @@ li button { text-align: left; }
 small { display: block; color: #445664; font-size: 15px; }
 .row { display: flex; gap: 8px; margin-top: 16px; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; font-weight: 400; }
-.check input { width: 24px; min-height: 24px; margin: 0; }
+.check input { flex: none; width: 24px; min-height: 24px; margin: 0; }
 .note { margin: 0 0 16px; padding: 12px; border-left: 6px solid #b3261e; background: #fff; }
 .note p, .note small { margin: 0; }
 button:disabled { opacity: .5; }

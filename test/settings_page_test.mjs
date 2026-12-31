@@ -242,10 +242,14 @@ async function display(page, picture, device) {
   await page.keyboard.press("Enter");
   await saved(page, "display");
   assert.equal(await page.evaluate(() => settings.night_start), "10:59");
+  assert.equal(await page.locator("#night_start").inputValue(), "10:59");
 
   await page.getByRole("button", { name: "English" }).click();
   await page.getByLabel("Fixed brightness").waitFor();
   await page.getByLabel("Night mode").check();
+  for (const box of await page.locator("#display input[type=checkbox]").all()) {
+    assert.equal((await box.boundingBox()).width, 24); // also next to a long text
+  }
   await picture("english");
 }
 
