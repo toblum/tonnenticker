@@ -16,6 +16,8 @@ form p:last-child { margin: 0; }
 input[type=color] { width: 64px; padding: 4px; }
 input[type=range] { padding: 0; accent-color: #1c8240; }
 summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
+progress { width: 100%; height: 24px; accent-color: #1c8240; }
+.restarting #lost { display: none; }
 #pin { font-size: 24px; letter-spacing: 4px; }
 </style>
 <header>
@@ -28,6 +30,7 @@ summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
 <div role="alert"><div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div></div>
 
 <p id="language-problem" class="problem" role="alert"></p>
+<div role="status"><p id="firmware" class="note" hidden></p></div>
 
 <section id="login" hidden>
 <h1 data-t="settings" tabindex="-1"></h1>
@@ -39,6 +42,7 @@ summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
 <div class="row"><button class="main" data-t="log_in"></button></div>
 </form>
 <p><small data-t="no_encryption"></small></p>
+<p><small class="installed"></small></p>
 </section>
 
 <section id="settings" hidden>
@@ -81,6 +85,17 @@ summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
 <p id="key-done" class="done" role="status"></p>
 <div class="row"><button type="button" id="remove" data-t="remove"></button><button class="main" data-t="check"></button></div>
 </form>
+<form id="update">
+<h2 data-t="update_title"></h2>
+<p class="installed"></p>
+<p data-t="update_hint"></p>
+<label for="file" data-t="choose_file"></label>
+<input id="file" type="file" accept=".bin" required>
+<progress id="sent" max="1" aria-label="Update" hidden></progress>
+<p id="update-problem" class="problem" role="alert"></p>
+<p id="update-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="install"></button></div>
+</form>
 <button id="log-out" data-t="log_out"></button>
 </section>
 </main>
@@ -108,7 +123,7 @@ const send = (path, data) => ask(() => post(path, data));
 
 // Another device, or this one after a restart. What was typed was meant for the earlier one.
 function startOver() {
-  sessionStorage.clear();
+  sessionStorage.removeItem("login");
   location.reload();
   throw new Error("the device has started again");
 }
@@ -125,13 +140,14 @@ function open(name) {
 
 function logOut() {
   token = "";
-  sessionStorage.clear();
+  sessionStorage.removeItem("login");
   open("login");
 }
 
 async function enter() {
   settings = await read("/settings");
   if (language !== settings.language) await translateTo(language = settings.language, `/texts/${language}`);
+  showFirmware();
   await loadCountries();
   if (view !== "settings") {
     // After a new login, whatever has been typed is still there.
@@ -139,6 +155,65 @@ async function enter() {
     showKey();
   }
   open("settings");
+}
+
+// What the device says about its firmware, and what has become of an update from this tab.
+let firmware = null;
+const expected = sessionStorage.getItem("update"); // the version installed before the last reload
+function showFirmware(device = firmware) {
+  firmware = device;
+  const { version, trial, returned } = firmware;
+  const news = trial ? texts.update_trial
+    : returned || (expected && expected !== version) ? texts.update_returned
+    : expected ? texts.update_done : "";
+  if (!trial) sessionStorage.removeItem("update");
+  for (const place of document.querySelectorAll(".installed")) place.textContent = `${texts.version} ${version}`;
+  const text = news && `${texts.version} ${version}. ${news}`;
+  if ($("firmware").textContent !== text) $("firmware").textContent = text;
+  $("firmware").hidden = !news;
+}
+
+// The whole file in one request. Returns the answer.
+function sendFile(file) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "/update");
+    request.setRequestHeader("Authorization", `Bearer ${token}`);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.responseType = "json";
+    request.upload.onprogress = ({ loaded, total }) => {
+      $("sent").value = loaded / total;
+      if (loaded === total) tell("update", "", texts.checking_update);
+    };
+    request.onload = () => {
+      if (request.status === 401) logOut();
+      if (request.status !== 200 || !request.response) reject(new Error("no answer of the device"));
+      resolve(request.response);
+    };
+    request.onerror = reject;
+    request.send(file);
+  });
+}
+
+async function install() {
+  const file = $("file").files[0];
+  if (file.size > settings.update_limit) return texts.update_too_large;
+  await recognise(2500); // as in post()
+  tell("update", "", `${texts.installing} … ${texts.keep_plugged_in}`);
+  $("sent").value = 0;
+  $("sent").hidden = false;
+  const answer = await sendFile(file).catch(() => ({ problem: texts.update_interrupted }));
+  $("sent").hidden = true;
+  if (answer.problem) return answer.problem;
+  sessionStorage.setItem("update", answer.version);
+  tell("update", "", `${texts.restarting} … ${texts.keep_plugged_in}`);
+  document.body.className = "restarting";
+  setTimeout(() => (document.body.className = ""), 60000);
+  // It comes back with another session, and recognise() loads its new page.
+  for (;;) {
+    await sleep(2000);
+    await recognise(2500).catch(() => {});
+  }
 }
 
 function fill() {
@@ -194,6 +269,11 @@ function tell(form, problem, done = "") {
   $(`${form}-problem`).textContent = problem;
   $(`${form}-done`).textContent = done;
 }
+
+$("update").onsubmit = (event) => {
+  event.preventDefault();
+  submit("update", install);
+};
 
 // Sends the form with one of its buttons, which is off meanwhile. `action` returns the problem.
 async function submit(form, action) {
@@ -307,6 +387,7 @@ for (const code of ["de", "en"]) {
       const problem = token && await change({ language: code });
       if (problem) return ($("language-problem").textContent = problem);
       await translateTo(language = code, `/texts/${code}`);
+      showFirmware();
       if (!token) return;
       await loadCountries();
       refreshBins();
@@ -323,16 +404,17 @@ for (const code of ["de", "en"]) {
 let looking = false;
 setInterval(async () => {
   const waiting = token && view === "login";
-  if (looking || !(lost || waiting)) return;
+  if (looking || !(lost || waiting || firmware?.trial)) return;
   looking = true;
-  await (waiting ? enter() : recognise()).catch(() => {});
+  await (waiting ? enter() : recognise().then(showFirmware)).catch(() => {});
   looking = false;
 }, 3000);
 
 (async function start() {
   try {
-    await recognise();
+    const device = await recognise();
     await translateTo(language, `/texts/${language}`);
+    showFirmware(device);
     const login = JSON.parse(sessionStorage.getItem("login"));
     if (login?.session !== session) return logOut();
     token = login.token;

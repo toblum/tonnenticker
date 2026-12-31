@@ -136,8 +136,8 @@ public:
 
     [[noreturn]] void run(int port) {
         const std::unique_ptr<WebServer> screen = open_server(port);
-        const std::unique_ptr<WebServer> web = open_server(port ? port + 1 : 0);
-        web_address_ = "localhost:" + std::to_string(web->port());
+        web_ = open_server(port ? port + 1 : 0);
+        web_address_ = "localhost:" + std::to_string(web_->port());
         std::printf("Simulator: http://localhost:%d (Ctrl+C to stop)\n", screen->port());
         std::printf("Page of the device: http://%s\n", web_address_.c_str());
         std::fflush(stdout);
@@ -148,8 +148,8 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             screen->poll(platform_.uptime_ms(),
                          [this](const WebRequest& request) { return answer(request); });
-            web->poll(platform_.uptime_ms(),
-                      [this](const WebRequest& request) { return pass_on(request); });
+            web_->poll(platform_.uptime_ms(),
+                       [this](const WebRequest& request) { return pass_on(request); });
             const auto passed =
                 std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - last);
             last += passed;
@@ -184,10 +184,16 @@ private:
         platform_.advance(ms);
         apply_touches();
         app_->update();
-        if (!platform_.take_reset() && !platform_.take_restart()) return;
+        if (platform_.take_reset() || platform_.take_restart()) power_cycle();
+    }
+
+    void power_cycle() {
+        const int port = web_ ? web_->port() : 0;
+        web_.reset();  // may be receiving a file for the app
         app_.reset();  // only one can exist
         platform_.power_cycle();
         app_ = std::make_unique<App>(platform_);
+        if (port) web_ = open_server(port);
     }
 
     void apply_touches() {
@@ -217,6 +223,10 @@ private:
             std::string texts;
             add_texts(lv_screen_active(), texts);
             return {200, kNoStore, texts};
+        }
+        if (route == "POST /power-cycle") {
+            power_cycle();
+            return {204};
         }
         if (route == "POST /release") {
             touches_.push_back(std::nullopt);
@@ -262,6 +272,7 @@ private:
 
     PcPlatform platform_;
     std::unique_ptr<App> app_;
+    std::unique_ptr<WebServer> web_;  // of the device
     std::string web_address_;
     std::deque<std::optional<Point>> touches_;  // still to come, nothing means a release
     uint32_t touch_changed_at_ms_ = 0;          // since then pressed or released

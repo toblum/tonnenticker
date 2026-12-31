@@ -34,6 +34,8 @@ export async function startSimulator(options, port = 0) {
     },
     // What can be read at the display
     texts: async () => (await (await fetch(`${screen}/texts`)).text()).split("\n"),
+    // Out of the socket and in again
+    powerCycle: () => fetch(`${screen}/power-cycle`, { method: "POST" }),
     stop: async () => {
       simulator.kill();
       await stopped;
