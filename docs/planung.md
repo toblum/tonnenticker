@@ -84,8 +84,9 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 ### Adresse
 
 - Möglich sind alle Länder, die binable unterstützt.
-- In Deutschland, Österreich, der Schweiz und Liechtenstein schlägt [OpenPLZ](https://openplzapi.org) nach Eingabe der Postleitzahl Ort und Straßen vor. Die Eingabe von Hand geht immer.
+- In Deutschland, Österreich, der Schweiz und Liechtenstein schlägt [OpenPLZ](https://openplzapi.org) nach Eingabe der Postleitzahl Ort und Straßen vor. Gibt es nur einen Ort, wird er ohne Nachfrage übernommen. Die Eingabe von Hand geht immer, auch wenn die Suche langsam oder nicht erreichbar ist.
 - Die Zeitzone folgt dem Land. Hat ein Land mehrere, wählt man sie aus.
+- Gespeichert wird die Adresse erst, wenn binable dafür Termine liefert. Sonst steht da, woran es liegt, und jede Angabe lässt sich einzeln korrigieren.
 
 ### Weboberfläche
 
@@ -110,6 +111,12 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Die Termine stehen in der Antwort unter `collections`. Das OpenAPI-Schema beschreibt sie nur auf oberster Ebene.
 - Es gibt 14 **Abfallarten**. Nicht genutzte kommen mit leerer Terminliste.
 - Termine fürs Folgejahr können Ende Dezember noch fehlen.
+
+### Beobachtungen zu OpenPLZ
+
+- Suchbegriffe sind reguläre Ausdrücke ohne Unterscheidung von Groß- und Kleinschreibung, eine Seite hat höchstens 50 Einträge.
+- Straßen in Deutschland sind abgekürzt („Marktstr.“). Das Gerät schreibt sie aus. binable versteht beides.
+- Orte in Österreich tragen den Bezirk im Namen („Graz, 01.Bez.:Innere Stadt“), einzelne in der Schweiz eine Nummer („Lausanne 25“). Beides lässt das Gerät weg.
 
 ### Updates und Veröffentlichung
 

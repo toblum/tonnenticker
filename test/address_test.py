@@ -24,6 +24,7 @@ def forget_address(user):
     for key in SETUP:
         user.board.save(key)
     user.restart()
+    user.board.request("watch-memory")
 
 
 def run(user, pictures):
@@ -43,7 +44,6 @@ def run(user, pictures):
 
     board.save("language", "de")
     forget_address(user)
-    board.request("watch-memory")
     user.wait_for("Land wählen")
     done("countries")
 
@@ -87,6 +87,7 @@ def run(user, pictures):
     done(f"dates after {time.monotonic() - since:.1f} s")
     picture("dates")
     user.restart()
+    board.request("watch-memory")
     user.wait_for("Restmüll", "Papier", "Bio", "Wertstoff", "Weihnachtsbaum")
     done("dates still there after a restart")
 

@@ -27,7 +27,7 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 .pio/build/simulator/program --time 2027-03-08T14:59 --screenshot bild.png
 ```
 
-`--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`.
+`--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`. Als Adresse passt zum Beispiel Postleitzahl 28195, Am Markt 21. Die Antworten sind gespeichert, der Straßenname „Fehler“ führt zu einer unbekannten Adresse.
 
 Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und `GET /screen.png`.
 
@@ -35,6 +35,7 @@ Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und 
 
 ```sh
 pio test -e test                  # App-Kern
+.pio/build/test/program address   # danach auch einzelne Gruppen, siehe test/test_app/test_main.cpp
 pio run -e simulator && python3 test/simulator_test.py
 python3 test/privacy_check_test.py
 ```
@@ -50,7 +51,7 @@ app.platform.save_png(".pio/screenshots/choose-wifi.png");
 
 Eine binable-Antwort und die Sprache nimmt `AppDriver` als weitere Angaben entgegen. `tap()` findet auch Tasten der Bildschirmtastatur, `type()` sucht jedes Zeichen selbst auf ihren Seiten. `app.platform.set_networks()` gibt die WLANs in Reichweite vor. `layout_problem()` meldet abgeschnittene und überlappende Texte. Die Bilder der Tests liegen in `.pio/screenshots`.
 
-`test/fixtures` enthält echte Antworten öffentlicher Adressen. Tests rufen binable nie auf.
+`test/fixtures` enthält echte Antworten öffentlicher Adressen. Automatische Tests rufen weder binable noch OpenPLZ auf.
 
 ## Firmware
 
@@ -123,6 +124,14 @@ python3 test/setup_test.py SSID_DATEI PASSWORT_DATEI     # etwa eine Minute
 - Das Board vergisst dafür Sprache, WLAN, Adresse und Termine und ist am Ende wieder verbunden.
 - Name und Passwort erscheinen in keiner Ausgabe. Das Skript fragt das Board nur, wo ein Text oder eine Taste liegt, und macht keine Bilder.
 
+`test/address_test.py` gibt danach die Adresse des Bremer Rathauses ein, von der Länderauswahl bis zur Hauptansicht. Zwischendurch nimmt es dem Board das WLAN. Es nutzt OpenPLZ und einen Abruf bei binable und nennt den knappsten Speicher jedes Schritts:
+
+```sh
+python3 test/address_test.py [ORDNER_FÜR_BILDER]     # etwa eine Minute
+```
+
+Das WLAN bleibt gespeichert, die Adresse löscht es am Ende wieder.
+
 ### Netzwerk und Speicher messen
 
 `test/network_test.py` prüft Zertifikate samt Ablaufdatum, Zeitabgleich, die Rückkehr nach einem WLAN-Ausfall, unvollständige Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
@@ -159,7 +168,10 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/dates_request.h` | ein einzelner Abruf mit Ergebnis oder Fehlergrund |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
 | `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
-| `lib/core/src/setup_screen.cpp` | Bildschirme der Einrichtung |
+| `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache und WLAN, Bausteine in `setup_pages.h` |
+| `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
+| `lib/core/src/countries.cpp` | Länder mit Zeitzonen und Form der Postleitzahl |
+| `lib/core/src/street_lookup.cpp` | Vorschläge für Orte und Straßen von OpenPLZ |
 | `lib/core/src/text_input.h` | Eingabe einer Textzeile mit Bildschirmtastatur (`keyboard.cpp`) |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
@@ -179,6 +191,9 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
 - Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige und spätere Wege wie Handy oder Web-Flasher rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
 - WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
+- Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
+- Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
+- Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.
 - Ein Abruf gilt schon beim Start als Fehlversuch und erst bei Erfolg nicht mehr. So fragt ein Gerät, das dabei abstürzt, nicht nach jedem Neustart sofort wieder an.
