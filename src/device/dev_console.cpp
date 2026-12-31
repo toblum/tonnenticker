@@ -68,6 +68,22 @@ std::pair<std::string, std::string> split(const std::string& text) {
     return {text.substr(0, space), text.substr(space + 1)};
 }
 
+// The PIN at the display, in two groups of digits. Empty if there is none.
+std::string find_pin(lv_obj_t* object) {
+    if (lv_obj_check_type(object, &lv_label_class)) {
+        const std::string text = lv_label_get_text(object);
+        if (text.size() == 7 && text[3] == ' ' &&
+            text.find_first_not_of("0123456789 ") == std::string::npos) {
+            return text.substr(0, 3) + text.substr(4);
+        }
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(object); ++i) {
+        std::string pin = find_pin(lv_obj_get_child(object, i));
+        if (!pin.empty()) return pin;
+    }
+    return "";
+}
+
 }  // namespace
 
 void DevConsole::update() {
@@ -123,6 +139,7 @@ std::string DevConsole::execute(const std::string& command) {
         return point ? format("ok %d %d", static_cast<int>(point->x), static_cast<int>(point->y))
                      : "ok";
     }
+    if (command == "pin") return "ok " + find_pin(lv_screen_active());  // never for a log
     if (name == "trust-test-root") return trust(arguments);
     if (name == "fetch") return fetch(arguments);
     if (command == "fetch-result") return "ok " + fetch_.result;

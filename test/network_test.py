@@ -118,6 +118,7 @@ class StandIn:
         self.body = body
         self.status = 200  # of the recorded response
         self.requests = []
+        self.authorizations = []  # one for each of them
         self.gate = None  # an event to wait for before the encryption starts
         self.connections = 0  # with at least one byte from the board
         chain = Chain()
@@ -149,6 +150,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = self.rfile.read(int(self.headers["Content-Length"]))
+        self.server.authorizations.append(self.headers["Authorization"])
         self.server.requests.append(request.decode())
         while self.path == "/drip-headers":
             time.sleep(0.5)
