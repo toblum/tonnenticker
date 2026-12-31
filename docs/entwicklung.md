@@ -73,7 +73,7 @@ Die Seite steht in `lib/core/src/web/setup.html`. Nach jeder Änderung packt `py
 npm install --no-save --prefix /tmp/browser playwright-core@1.66.1
 npx --prefix /tmp/browser playwright-core install chromium
 export PLAYWRIGHT=/tmp/browser/node_modules/playwright-core
-pio run -e simulator && node test/phone_page_test.mjs     # etwa 20 Sekunden
+pio run -e simulator && node test/phone_page_test.mjs     # etwa eine Minute
 ```
 
 Automatische Tests rufen weder binable noch OpenPLZ auf.
@@ -176,7 +176,7 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 `test/flasher_test.py` prüft Improv, das der Web-Flasher nach dem Flashen spricht, mit beiden Varianten: `--running` lässt die Firmware, wie sie ist. Ohne die Angabe flasht es die fertige Seite, siehe [Release](release.md).
 
 ```sh
-python3 test/flasher_test.py --running SSID_DATEI PASSWORT_DATEI     # etwa 20 Sekunden
+python3 test/flasher_test.py --running SSID_DATEI PASSWORT_DATEI     # etwa eine Minute
 ```
 
 Improv, Protokoll und die Befehle von `board.py` teilen sich die Schnittstelle. Nur die App liest sie, `DevConsole` bekommt eine Kopie.

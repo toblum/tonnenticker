@@ -166,9 +166,8 @@ async function recognise(patience) {
 
 // Sends something once, and only to the device this page has come from. Never tries again: until
 // then the phone may be elsewhere.
-async function post(path, data) {
+async function post(path, data, mine = session) {
   if (lost) throw new Error("no contact");
-  const mine = session;
   try {
     await recognise(2500);
   } catch (error) {
@@ -181,6 +180,8 @@ async function post(path, data) {
 
 // The hotspot has been opened again. What was typed was meant for the earlier one.
 function startOver() {
+  lookForPlaces.forget();
+  lookForStreets.forget();
   document.querySelectorAll("form").forEach((form) => form.reset());
   $("password").type = "password";
   for (const id of ["login-problem", "address-problem", "street-status"]) $(id).textContent = "";
@@ -406,15 +407,18 @@ const offerSaving = () => ($("save-anyway").hidden = !canSave());
 // Suggestions after a pause in typing. Whatever goes wrong here, everything can be typed.
 function suggester(path, show) {
   let wait = 0, latest = 0;
-  return () => {
+  const forget = () => {
     clearTimeout(wait);
-    const mine = ++latest;
+    return ++latest;
+  };
+  const look = () => {
+    const mine = forget(), hotspot = session;
     if (!country().lookup) return show({ names: [] });
     wait = setTimeout(async () => {
       try {
         const { country, zip, city, street } = entries();
         for (let tries = 5; tries; --tries) {
-          let answer = await post(path, { country, zip, city, street });
+          let answer = await post(path, { country, zip, city, street }, hotspot);
           const { query } = answer;
           while (mine === latest && answer.query === query) {
             show(answer);
@@ -435,16 +439,21 @@ function suggester(path, show) {
       } catch {}
     }, 300);
   };
+  return Object.assign(look, { forget });
 }
 
 let foundPlace = "";
 const lookForPlaces = suggester("/places", ({ names = [], searching }) => {
   if (searching) return;
   // Only replaces what came from here.
-  if (names.length === 1 && ["", foundPlace].includes($("city").value)) $("city").value = foundPlace = names[0];
+  if (names.length === 1 && ["", foundPlace].includes($("city").value) && $("city").value !== names[0]) {
+    $("city").value = foundPlace = names[0];
+    newLocation();
+  }
   choices($("places"), names.length > 1 ? names : [], (name) => {
     $("city").value = foundPlace = name;
     $("places").hidden = true;
+    newLocation();
     $("street").focus();
     offerSaving();
   });
@@ -463,13 +472,25 @@ const lookForStreets = suggester("/streets", ({ names = [], searching, failed })
   });
 });
 
+// The streets found so far belong to another town.
+function newLocation() {
+  lookForStreets.forget();
+  choices($("streets"), []);
+  $("street-status").textContent = "";
+  if ($("street").value) lookForStreets();
+}
+
 $("country").onchange = () => {
   for (const id of fields.slice(2)) $(id).value = "";
   showZones("");
   lookForPlaces();
-  lookForStreets();
+  newLocation();
 };
-$("zip").oninput = lookForPlaces;
+$("zip").oninput = () => {
+  lookForPlaces();
+  newLocation();
+};
+$("city").oninput = newLocation;
 $("street").oninput = lookForStreets;
 $("change-wifi").onclick = () => send("/change-wifi");
 $("address").oninput = offerSaving;

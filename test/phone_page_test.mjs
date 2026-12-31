@@ -274,6 +274,42 @@ async function elsewhere(page, picture, device) {
   await lost.waitFor({ state: "hidden" });
   assert.equal(await page.getByLabel("Straße").inputValue(), "am m");
 
+  // A search that has to wait for another phone belongs to its town and to its hotspot.
+  const asked = [];
+  const displaced = () => page.route("**/streets", (route) => {
+    const mine = route.request().method() === "POST";
+    if (mine) asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: { query: mine ? "mine" : "of another phone", searching: mine, names: [] } });
+  });
+  const street = page.getByLabel("Straße");
+  await displaced();
+  const isDisplaced = () => page.waitForResponse((response) =>
+    response.url().endsWith("/streets") && response.request().method() === "GET");
+  let search = isDisplaced();
+  await street.fill("am ma");
+  await search;
+  await page.getByLabel("Postleitzahl").fill("21465");
+  asked.length = 0;
+  await page.waitForTimeout(2500);
+  assert.ok(asked.length > 0);
+  assert.deepEqual(asked.filter(({ zip }) => zip !== "21465"), []);
+  search = isDisplaced();
+  await street.fill("am m");
+  await search;
+  await leave(answers.at(-1));
+  await page.evaluate(() => follow()); // notices the other server before the search goes on
+  assert.equal(await page.locator("#street").inputValue(), "");
+  await page.waitForTimeout(2500);
+  assert.deepEqual(foreign.filter((request) => !request.startsWith("GET ")), []);
+  await page.unroute("**/*");
+  await page.unroute("**/streets");
+  await heading(page, "Schritt 2 von 2: Adresse");
+  await page.getByLabel("Postleitzahl").fill("28195");
+  await street.fill("am m");
+  await page.getByRole("button", { name: "Am Markt" }).waitFor();
+  await page.getByLabel("Postleitzahl").fill("2819");
+  await page.getByRole("button", { name: "Am Markt" }).waitFor({ state: "hidden" });
+
   // The hotspot is opened again, so everything typed for the earlier one goes.
   await device.touch(240, 200); // Am Display weiter
   await lost.waitFor();
