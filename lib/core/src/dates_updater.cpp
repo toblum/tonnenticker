@@ -56,9 +56,10 @@ std::optional<Schedule> DatesUpdater::update(std::optional<std::time_t> now,
     return std::nullopt;
 }
 
-Schedule DatesUpdater::adopt(Schedule schedule, std::time_t now) {
+std::optional<Schedule> DatesUpdater::adopt(Schedule schedule, std::time_t now,
+                                            const Schedule* current) {
     if (!record_) create_record(now);
-    return *accept({std::move(schedule), {}, {}}, now, nullptr);
+    return accept({std::move(schedule), {}, {}}, now, current);
 }
 
 void DatesUpdater::create_record(std::time_t now) {
@@ -77,6 +78,7 @@ void DatesUpdater::start(std::time_t now) {
 std::optional<Schedule> DatesUpdater::accept(DatesRequest::Result result, std::time_t now,
                                              const Schedule* current) {
     const Day today = local_time(now).day;
+    key_rejected_ = !result.schedule && result.error == FetchError::kInvalidApiKey;
     // At the turn of the year there may be no new dates yet, which is no failure.
     if (!result.schedule && result.error == FetchError::kNoResult) result.schedule = Schedule{};
     const bool usable = result.schedule && (has_date_from(*result.schedule, today) || !current ||

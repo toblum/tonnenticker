@@ -10,27 +10,26 @@ static_assert(kHugeBinSize == HUGE_BIN_SIZE && kLargeBinSize == LARGE_BIN_SIZE &
 namespace {
 
 struct Style {
-    uint32_t color;
     bin_shape_t shape;
     bin_emblem_t emblem;
 };
 
 constexpr Style kStyles[] = {
-    /*kResidual=*/{0x24282E, SHAPE_WHEELIE, EMBLEM_BAG},
-    /*kResidualLessFrequent=*/{0x47536B, SHAPE_WHEELIE, EMBLEM_BAG_CLOCK},
-    /*kResidualContainer=*/{0x7C5A43, SHAPE_CONTAINER, EMBLEM_BAG},
-    /*kResidualContainerLessFrequent=*/{0xB08968, SHAPE_CONTAINER, EMBLEM_BAG_CLOCK},
-    /*kBio=*/{0x2E9E4A, SHAPE_WHEELIE, EMBLEM_LEAF},
-    /*kPaper=*/{0x1F6FD6, SHAPE_WHEELIE, EMBLEM_PAPER},
-    /*kReusable=*/{0xF7C600, SHAPE_WHEELIE, EMBLEM_RECYCLE},
-    /*kGlass=*/{0x12A5A0, SHAPE_IGLOO, EMBLEM_BOTTLE},
-    /*kCollectionStation=*/{0x4B3FA8, SHAPE_PIN, EMBLEM_BIN},
-    /*kChristmasTree=*/{0x0F5C3A, SHAPE_TREE, EMBLEM_TREE},
-    /*kToxic=*/{0xE5532D, SHAPE_DRUM, EMBLEM_WARNING},
-    /*kDiaper=*/{0xF08FB4, SHAPE_SACK, EMBLEM_DIAPER},
-    /*kHedgeTrimming=*/{0x8DB02B, SHAPE_BRANCHES, EMBLEM_SHEARS},
-    /*kFleaMarket=*/{0xA63BB5, SHAPE_STALL, EMBLEM_STALL},
-    /*kUnknown=*/{0x9AA0A6, SHAPE_WHEELIE, EMBLEM_QUESTION},
+    /*kResidual=*/{SHAPE_WHEELIE, EMBLEM_BAG},
+    /*kResidualLessFrequent=*/{SHAPE_WHEELIE, EMBLEM_BAG_CLOCK},
+    /*kResidualContainer=*/{SHAPE_CONTAINER, EMBLEM_BAG},
+    /*kResidualContainerLessFrequent=*/{SHAPE_CONTAINER, EMBLEM_BAG_CLOCK},
+    /*kBio=*/{SHAPE_WHEELIE, EMBLEM_LEAF},
+    /*kPaper=*/{SHAPE_WHEELIE, EMBLEM_PAPER},
+    /*kReusable=*/{SHAPE_WHEELIE, EMBLEM_RECYCLE},
+    /*kGlass=*/{SHAPE_IGLOO, EMBLEM_BOTTLE},
+    /*kCollectionStation=*/{SHAPE_PIN, EMBLEM_BIN},
+    /*kChristmasTree=*/{SHAPE_TREE, EMBLEM_TREE},
+    /*kToxic=*/{SHAPE_DRUM, EMBLEM_WARNING},
+    /*kDiaper=*/{SHAPE_SACK, EMBLEM_DIAPER},
+    /*kHedgeTrimming=*/{SHAPE_BRANCHES, EMBLEM_SHEARS},
+    /*kFleaMarket=*/{SHAPE_STALL, EMBLEM_STALL},
+    /*kUnknown=*/{SHAPE_WHEELIE, EMBLEM_QUESTION},
 };
 static_assert(sizeof kStyles / sizeof kStyles[0] == kWasteTypeCount);
 
@@ -92,12 +91,13 @@ void draw_badge_emblem(lv_event_t* event) {
                emblem_color(lv_obj_get_style_bg_color(object, LV_PART_MAIN)));
 }
 
-lv_obj_t* create(lv_obj_t* parent, WasteType type, int size, lv_event_cb_t draw) {
+lv_obj_t* create(lv_obj_t* parent, WasteType type, uint32_t color, int size,
+                 lv_event_cb_t draw) {
     lv_obj_t* object = lv_obj_create(parent);
     lv_obj_remove_style_all(object);
     lv_obj_set_clickable(object, false);
     lv_obj_set_size(object, size, size);
-    lv_obj_set_style_bg_color(object, default_color(type), 0);
+    lv_obj_set_style_bg_color(object, lv_color_hex(color), 0);
     lv_obj_set_user_data(object, reinterpret_cast<void*>(static_cast<uintptr_t>(type)));
     lv_obj_add_event_cb(object, draw, LV_EVENT_DRAW_MAIN, nullptr);
     return object;
@@ -105,16 +105,12 @@ lv_obj_t* create(lv_obj_t* parent, WasteType type, int size, lv_event_cb_t draw)
 
 }  // namespace
 
-lv_color_t default_color(WasteType type) {
-    return lv_color_hex(kStyles[static_cast<int>(type)].color);
+lv_obj_t* create_bin(lv_obj_t* parent, WasteType type, uint32_t color, int size) {
+    return create(parent, type, color, size, draw_bin);
 }
 
-lv_obj_t* create_bin(lv_obj_t* parent, WasteType type, int size) {
-    return create(parent, type, size, draw_bin);
-}
-
-lv_obj_t* create_badge(lv_obj_t* parent, WasteType type) {
-    lv_obj_t* badge = create(parent, type, kBadgeSize, draw_badge_emblem);
+lv_obj_t* create_badge(lv_obj_t* parent, WasteType type, uint32_t color) {
+    lv_obj_t* badge = create(parent, type, color, kBadgeSize, draw_badge_emblem);
     lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(badge, 4, 0);
     return badge;

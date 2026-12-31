@@ -83,9 +83,9 @@ class Tester(User):
         """Stores a complete setup. The next daily request is far away, so nobody asks binable."""
         board, now = self.board, int(time.time())
         board.save("language", "de")
-        board.save("address", json.dumps(ADDRESS, separators=(",", ":")))
-        # Made up, because the firmware itself contains the real ones
-        board.save("time_zone", "TST-2TDT,M3.5.0/3,M10.5.0/4")
+        # The time zone is made up, because the firmware itself contains the real ones.
+        address = ADDRESS | {"timeZone": "TST-2TDT,M3.5.0/3,M10.5.0/4"}
+        board.save("address", json.dumps(address, separators=(",", ":")))
         board.save("api_key", API_KEY)
         board.save("hotspot", HOTSPOT)
         board.save("today", str(date.today()))
@@ -380,7 +380,7 @@ def main():
         finally:
             board_tool.reset(port)
             time.sleep(2)
-            for key in ("address", "time_zone", "api_key", "hotspot", "fetch", "response", "done", "today"):
+            for key in ("address", "api_key", "hotspot", "fetch", "response", "done", "today", "settings"):
                 tester.board.save(key)
             tester.board.release()
             tester.board.save("language", "de")

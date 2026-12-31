@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <utility>
 
 namespace tonnenticker {
 
@@ -31,6 +32,13 @@ constexpr int kSendFlags = MSG_DONTWAIT;
 constexpr int kSendFlags = MSG_DONTWAIT | MSG_NOSIGNAL;
 #endif
 
+// Unlike an assignment of {}, after which a string keeps its memory for later.
+template <typename T>
+void release(T& value) {
+    T empty{};
+    std::swap(value, empty);
+}
+
 bool would_block() { return errno == EAGAIN || errno == EWOULDBLOCK; }
 
 // Whether something is waiting there (or whether there is much room for sending).
@@ -43,8 +51,6 @@ bool is_ready(int socket, bool for_sending) {
                   nullptr, &no_time) > 0;
 }
 
-uint32_t network_of(const in_addr& address) { return ntohl(address.s_addr) >> 8; }
-
 const char* reason(int status) {
     switch (status) {
         case 200: return "OK";
@@ -56,7 +62,8 @@ const char* reason(int status) {
 
 }  // namespace
 
-std::unique_ptr<WebServer> WebServer::open(const char* address, int port) {
+std::unique_ptr<WebServer> WebServer::open(const char* address, int port,
+                                           const char* netmask) {
     const int listener = socket(AF_INET, SOCK_STREAM, 0);
     if (listener < 0) return nullptr;
     const int on = 1;
@@ -66,18 +73,20 @@ std::unique_ptr<WebServer> WebServer::open(const char* address, int port) {
     local.sin_port = htons(port);
     auto* const raw = reinterpret_cast<sockaddr*>(&local);
     socklen_t length = sizeof local;
-    if (inet_pton(AF_INET, address, &local.sin_addr) != 1 || bind(listener, raw, length) != 0 ||
+    in_addr mask{};
+    if (inet_pton(AF_INET, address, &local.sin_addr) != 1 ||
+        inet_pton(AF_INET, netmask, &mask) != 1 || bind(listener, raw, length) != 0 ||
         listen(listener, kBacklog) != 0 || getsockname(listener, raw, &length) != 0 ||
         fcntl(listener, F_SETFL, O_NONBLOCK) < 0) {
         close(listener);
         return nullptr;
     }
     return std::unique_ptr<WebServer>(
-        new WebServer(listener, network_of(local.sin_addr), ntohs(local.sin_port)));
+        new WebServer(listener, local.sin_addr.s_addr, mask.s_addr, ntohs(local.sin_port)));
 }
 
-WebServer::WebServer(int listener, uint32_t network, int port)
-    : listener_(listener), network_(network), port_(port) {}
+WebServer::WebServer(int listener, uint32_t address, uint32_t netmask, int port)
+    : listener_(listener), address_(address), netmask_(netmask), port_(port) {}
 
 WebServer::~WebServer() {
     for (const Connection& connection : connections_) close(connection.socket);
@@ -126,13 +135,13 @@ void WebServer::accept_new(uint32_t now_ms) {
     socklen_t length = sizeof peer;
     const int accepted = accept(listener_, reinterpret_cast<sockaddr*>(&peer), &length);
     if (accepted < 0) return;
-    if (network_of(peer.sin_addr) != network_ || fcntl(accepted, F_SETFL, O_NONBLOCK) < 0) {
+    if (((peer.sin_addr.s_addr ^ address_) & netmask_) != 0 || fcntl(accepted, F_SETFL, O_NONBLOCK) < 0) {
         close(accepted);
         return;
     }
     const int on = 1;
     setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
-    connections_.push_back({accepted, now_ms, now_ms});
+    connections_.push_back({accepted, peer.sin_addr.s_addr, now_ms, now_ms});
 }
 
 bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler& handler) {
@@ -182,19 +191,29 @@ void WebServer::answer(Connection& connection, uint32_t now_ms, const WebHandler
         const bool more = !connection.received.empty() || is_ready(connection.socket, false);
         if (!more || now_ms - connection.accepted_at_ms > kLongestTurnMs) connection.last = true;
     }
-    connection.response = parser.error() ? WebResponse{parser.error()} : handler(parser.request());
+    if (parser.error()) {
+        connection.response = {parser.error()};
+    } else {
+        WebRequest request = parser.request();
+        request.peer = connection.peer;
+        connection.response = handler(request);
+    }
     WebResponse& response = connection.response;
     const size_t size = response.file.empty() ? response.body.size() : response.file.size();
-    connection.head = "HTTP/1.1 " + std::to_string(response.status) + " " +
-                      reason(response.status) + "\r\n" + std::string(response.headers) +
-                      "Content-Length: " + std::to_string(size) + "\r\n" +
-                      (connection.last ? "Connection: close\r\n" : "") + "\r\n";
+    std::string head = "HTTP/1.1 " + std::to_string(response.status) + " " +
+                       reason(response.status) + "\r\n" + std::string(response.headers) +
+                       "Content-Length: " + std::to_string(size) + "\r\n" +
+                       (connection.last ? "Connection: close\r\n" : "") + "\r\n";
     if (parser.head_only()) {
         response.file = {};
-    } else {
-        connection.head += response.body;  // so that a short answer fits into one packet
+        release(response.body);
     }
-    response.body = {};
+    // In one piece, so that a short answer fits into one packet. Exactly as long as necessary: a slow
+    // client may leave it here for a while.
+    connection.head.reserve(head.size() + response.body.size());
+    connection.head.append(head).append(response.body);
+    release(response.body);
+    release(connection.parser);
 }
 
 bool WebServer::send(Connection& connection, uint32_t now_ms) {
@@ -213,14 +232,13 @@ bool WebServer::send(Connection& connection, uint32_t now_ms) {
         connection.sent += size;
     }
     connection.answering = false;
-    connection.response = {};
-    connection.head = {};
+    release(connection.response);
+    release(connection.head);
     if (connection.last) {
         connection.closing = true;
         return shutdown(connection.socket, SHUT_WR) == 0;
     }
     connection.active_at_ms = now_ms;
-    connection.parser = {};
     return true;
 }
 

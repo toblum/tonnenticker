@@ -23,6 +23,9 @@ public:
     void update();
 
     bool online() const;
+    // In the network at home, empty without a connection.
+    std::string address() const;
+    std::string netmask() const;
     const std::string& ssid() const { return stored_ssid_; }
 
     // See Platform. False if the hotspot could not be opened.

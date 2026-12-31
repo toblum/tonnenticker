@@ -18,19 +18,26 @@ constexpr uint32_t kLongestHoldMs = 15000;
 // Between two looks at the finger. After more it may have been somewhere else in the meantime.
 constexpr uint32_t kLongestGapMs = 300;
 
+constexpr int kInfoHeight = 30;
 constexpr uint32_t kDangerous = 0xB3261E;
 constexpr uint32_t kProgress = 0x7A1610;
 
 }  // namespace
 
-SettingsScreen::SettingsScreen(lv_obj_t* parent, Setup& setup, Platform& platform)
-    : setup_(setup), platform_(platform), root_(create_pages(parent, &tapped_)) {}
+SettingsScreen::SettingsScreen(lv_obj_t* parent, Setup& setup, WebLogin& login, Platform& platform)
+    : setup_(setup), login_(login), platform_(platform), root_(create_pages(parent, &tapped_)) {
+    login_.create_pin();
+}
 
 SettingsScreen::~SettingsScreen() { lv_obj_delete(root_); }
 
 void SettingsScreen::show() {
     execute(std::exchange(tapped_, kNoAction));
-    if (shown_ != page_) build();
+    if (page_ == Page::kList && login_.pin().empty()) closed_ = true;
+    if (closed_) return;
+    if (shown_ != page_ || (page_ == Page::kList && !(platform_.home_address() == shown_address_))) {
+        build();
+    }
     if (page_ != Page::kReset) return;
     if (!std::exchange(reset_confirmed_, false)) {
         show_reset_progress();
@@ -47,7 +54,10 @@ void SettingsScreen::execute(int action) {
             wifi_wanted_ = true;
             break;
         case kAskReset: page_ = Page::kReset; break;
-        case kBackToList: page_ = Page::kList; break;
+        case kBackToList:
+            page_ = Page::kList;
+            if (login_.pin().empty()) login_.create_pin();  // used in the meantime
+            break;
         default: break;
     }
 }
@@ -109,6 +119,20 @@ void SettingsScreen::build_list() {
     add_header_button(root_, 0, kIconBack, kClose);
     lv_obj_t* list = add_list(root_);
     int top = kMargin;
+    shown_address_ = platform_.home_address();
+    const auto add_info_row = [&](const char* name, const std::string& value) {
+        add_info(list, top, name, value);
+        top += kInfoHeight;
+    };
+    if (shown_address_) {
+        const std::string& name = shown_address_->name;
+        if (!name.empty()) add_info_row(text.in_the_browser, "http://" + name);
+        add_info_row(name.empty() ? text.in_the_browser : text.or_address,
+                     "http://" + shown_address_->ip);
+        add_info_row(text.pin, login_.pin().substr(0, 3) + " " + login_.pin().substr(3));
+    } else {
+        add_info_row(text.wifi_offline, "");
+    }
     const auto add_row = [&](int action, const char* name, const std::string& value) {
         constexpr int kValueLeft = 150;
         lv_obj_t* row = add_list_row(list, top, action, name, 12, value.empty() ? 296 : kValueLeft);
@@ -120,6 +144,18 @@ void SettingsScreen::build_list() {
     };
     add_row(kChangeWifi, text.change_wifi, platform_.wifi_ssid());
     add_row(kAskReset, text.factory_reset, "");
+}
+
+void SettingsScreen::add_info(lv_obj_t* list, int top, const char* name, const std::string& value) {
+    constexpr int kNameWidth = 84;
+    constexpr int kLeft = 12;
+    const int width = value.empty() ? kScreenWidth - 2 * kLeft : kNameWidth;
+    add_text(list, area(kLeft, top, width, kInfoHeight), {name}, {&font_condensed_17},
+             kSoftOnStreet);
+    if (value.empty()) return;
+    add_text(list, area(kLeft + kNameWidth, top, kScreenWidth - 2 * kLeft - kNameWidth, kInfoHeight),
+             {value.c_str()}, {&font_condensed_22, &font_condensed_17, &font_condensed_14},
+             kOnStreet);
 }
 
 void SettingsScreen::build_reset() {

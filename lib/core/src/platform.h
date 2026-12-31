@@ -69,6 +69,16 @@ struct WebRequest {
     std::string origin = {};
     std::string content_type = {};
     std::string body = {};
+    std::string authorization = {};
+    uint32_t peer = 0;  // the IPv4 address of the client
+};
+
+// Where browsers in the network at home find the device.
+struct HomeAddress {
+    std::string name;  // "tonnenticker.local" or with a number, empty while it is not known yet
+    std::string ip;
+
+    bool operator==(const HomeAddress& other) const { return name == other.name && ip == other.ip; }
 };
 
 struct WebResponse {
@@ -101,7 +111,7 @@ public:
 
     // Passes a stored value on in one or more pieces, or returns false if there is none.
     // So far: "language" ("de" or "en"), "response", the latest dates as a response of binable,
-    // "done", the collections that are done, "today", the latest known day, "fetch", when to fetch
+    // "done", the collections that are done, "settings", see settings.h, "today", the latest known day, "fetch", when to fetch
     // next, "hotspot", the password of the hotspot, and the values in location.h.
     using Receiver = std::function<void(std::string_view piece)>;
     virtual bool load(const char* key, const Receiver& receiver) = 0;
@@ -140,10 +150,13 @@ public:
     virtual bool start_hotspot(const std::string& ssid, const std::string& password) = 0;
     virtual void stop_hotspot() = 0;
 
-    // Lets `handler` answer what has arrived at the web server since the last call. Only devices in
-    // the hotspot can reach it. False while web or name server do not run; just after the start
-    // that may take a moment.
+    // Lets `handler` answer what has arrived at the web server since the last call. While the hotspot
+    // is on, only devices in it can reach the server, otherwise only those in the network at home.
+    // False while web or name server do not run; just after the start that may take a moment.
     virtual bool serve_web(const WebHandler& handler) = 0;
+
+    // Nothing without a connection. The name works while serve_web() is being called.
+    virtual std::optional<HomeAddress> home_address() = 0;
 
     // Starts a request in the background. False if one is still running.
     virtual bool start_http(const HttpRequest& request) = 0;

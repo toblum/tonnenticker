@@ -43,6 +43,9 @@ void add_icon_label(lv_obj_t* parent, const lv_area_t& box, const char* icon);
 // Without a background, for the corners of the screen. The icon is its first child.
 lv_obj_t* add_icon_button(lv_obj_t* parent, int x, int y, const char* icon);
 
+// A small gear in the corner: a tap anywhere on the screen leads to the settings.
+void add_settings_hint(lv_obj_t* parent);
+
 // Stands on `bottom`.
 void add_silhouette(lv_obj_t* parent, const image_layer_t& layer, int x, int bottom,
                     uint32_t color);

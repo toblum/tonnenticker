@@ -1,5 +1,7 @@
-// Runs the app on the PC. A web page shows the screen and passes touches on. The page that phones see
-// in the hotspot of the device is at the next port.
+// Runs the app on the PC. A web page shows the screen and passes touches on. The web page of the device
+// itself is at the next port: the one for phones in its hotspot, otherwise the one for the settings.
+
+#include <lvgl.h>
 
 #include <chrono>
 #include <cstdio>
@@ -10,11 +12,13 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <thread>
 
 #include "app.h"
+#include "location.h"
 #include "page.h"
 #include "pc_platform.h"
 #include "web_server.h"
@@ -39,8 +43,8 @@ struct Options {
 [[noreturn]] void exit_with_usage() {
     std::fprintf(stderr,
                  "Options:\n"
-                 "  --port N                  Port of the web page, default 8080. The page for\n"
-                 "                            phones gets the next one.\n"
+                 "  --port N                  Port of the web page, default 8080. The page of\n"
+                 "                            the device itself gets the next one.\n"
                  "  --time YYYY-MM-DDTHH:MM   Local time to start at, default now\n"
                  "  --time unknown            As if the clock had never been set\n"
                  "  --language de|en          Default not chosen yet, which means de with dates\n"
@@ -91,14 +95,15 @@ std::string read_file(const std::string& path) {
 }
 
 // Recorded answers for the town hall in Bremen, whatever the address. "Fehler" as the street shows
-// what happens with an unknown one, "Leer" with one that has no dates.
-PcPlatform::Answer answer_request(const HttpRequest& request) {
+// what happens with an unknown one, "Leer" with one that has no dates. No API key but one is right.
+PcPlatform::Answer answer_request(const HttpRequest& request, const std::string& response) {
     const auto asks = [&](const char* part) { return request.url.find(part) != std::string::npos; };
+    if (!request.authorization.empty() && request.authorization != "ApiKey example-key") return {{401}};
     if (request.json.find("Fehler") != std::string::npos) return {{400}};
     if (request.json.find("Leer") != std::string::npos) return {{404}};
     if (asks("postalCode=21465") && asks("/Localities?")) return {{200}, R"([{"name":"Reinbek"}])"};
+    if (!asks("/Localities?") && !asks("/Streets?")) return {{200}, read_file(response)};
     const char* file = asks("/Localities?") ? "openplz_de_places_28195.json"
-                       : !asks("/Streets?") ? "binable_bremen_town_hall.json"
                        : asks("&name=")     ? "openplz_de_streets_28195_am.json"
                                             : "openplz_de_streets_28195.json";
     return {{200}, read_file(std::string("test/fixtures/") + file)};
@@ -131,11 +136,10 @@ public:
 
     [[noreturn]] void run(int port) {
         const std::unique_ptr<WebServer> screen = open_server(port);
-        const std::unique_ptr<WebServer> phone = open_server(port ? port + 1 : 0);
-        phone_address_ = "localhost:" + std::to_string(phone->port());
+        const std::unique_ptr<WebServer> web = open_server(port ? port + 1 : 0);
+        web_address_ = "localhost:" + std::to_string(web->port());
         std::printf("Simulator: http://localhost:%d (Ctrl+C to stop)\n", screen->port());
-        std::printf("After \"Per Handy einrichten\", as seen by a phone: http://%s\n",
-                    phone_address_.c_str());
+        std::printf("Page of the device: http://%s\n", web_address_.c_str());
         std::fflush(stdout);
 
         using Clock = std::chrono::steady_clock;
@@ -144,8 +148,8 @@ public:
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             screen->poll(platform_.uptime_ms(),
                          [this](const WebRequest& request) { return answer(request); });
-            phone->poll(platform_.uptime_ms(),
-                        [this](const WebRequest& request) { return answer_phone(request); });
+            web->poll(platform_.uptime_ms(),
+                      [this](const WebRequest& request) { return pass_on(request); });
             const auto passed =
                 std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - last);
             last += passed;
@@ -162,8 +166,17 @@ private:
                                {"Café Offen", "", -63},
                                {"Kaputter Router", "test1234", -72, false, /*broken=*/true},
                                {"Verstecktes Netz", "test1234", -60, /*hidden=*/true}});
-        platform.set_server(answer_request);
-        if (!options.response.empty()) platform.store("response", read_file(options.response));
+        const std::string response =
+            options.response.empty() ? "test/fixtures/binable_bremen_town_hall.json" : options.response;
+        platform.set_server([response](const HttpRequest& request) {
+            return answer_request(request, response);
+        });
+        platform.set_random(std::random_device{}());
+        if (options.response.empty()) return platform;
+        // Set up already
+        platform.store("response", read_file(response));
+        platform.store_wifi("Beispielnetz");
+        save_location(platform, {{"Am Markt", "21", "28195", "Bremen", "DE"}, kDefaultTimeZone, ""});
         return platform;
     }
 
@@ -200,6 +213,11 @@ private:
         if (route == "GET /screen.png") {
             return {200, "Content-Type: image/png\r\nCache-Control: no-store\r\n", platform_.png()};
         }
+        if (route == "GET /texts") {  // for tests, one per line
+            std::string texts;
+            add_texts(lv_screen_active(), texts);
+            return {200, kNoStore, texts};
+        }
         if (route == "POST /release") {
             touches_.push_back(std::nullopt);
             return {204};
@@ -217,15 +235,23 @@ private:
         return {404};
     }
 
-    // To the app this computer looks like a phone in the hotspot.
-    WebResponse answer_phone(WebRequest request) {
-        if (!platform_.hotspot()) {
-            return {503, kNoStore, "The hotspot is off. Tap \"Per Handy einrichten\" first.\n"};
+    static void add_texts(lv_obj_t* parent, std::string& texts) {
+        for (uint32_t i = 0; i < lv_obj_get_child_count(parent); ++i) {
+            lv_obj_t* child = lv_obj_get_child(parent, i);
+            if (lv_obj_check_type(child, &lv_label_class)) {
+                texts += std::string(lv_label_get_text(child)) + "\n";
+            }
+            add_texts(child, texts);
         }
-        if (request.host == phone_address_) request.host = kHotspotAddress;
-        if (request.origin == "http://" + phone_address_) {
-            request.origin = std::string("http://") + kHotspotAddress;
-        }
+    }
+
+    // To the app this computer looks like a phone in the hotspot or a browser at home.
+    WebResponse pass_on(WebRequest request) {
+        const std::optional<HomeAddress> home = platform_.home_address();
+        if (!platform_.hotspot() && !home) return {503, kNoStore, "The device is offline.\n"};
+        const std::string host = platform_.hotspot() ? kHotspotAddress : home->name;
+        if (request.host == web_address_) request.host = host;
+        if (request.origin == "http://" + web_address_) request.origin = "http://" + host;
         platform_.send_web(std::move(request));
         app_->update();
         return platform_.receive_web().value_or(WebResponse{503});
@@ -236,7 +262,7 @@ private:
 
     PcPlatform platform_;
     std::unique_ptr<App> app_;
-    std::string phone_address_;
+    std::string web_address_;
     std::deque<std::optional<Point>> touches_;  // still to come, nothing means a release
     uint32_t touch_changed_at_ms_ = 0;          // since then pressed or released
 };

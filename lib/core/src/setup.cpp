@@ -132,16 +132,18 @@ void Setup::go_back() {
     enter(ssid_.empty() ? Step::kLanguage : first_missing_step());
 }
 
-void Setup::choose_language(Language language) {
+bool Setup::choose_language(Language language) {
+    const bool stored = platform_.save("language", language == Language::kEnglish ? "en" : "de");
+    if (!stored && step_ != Step::kLanguage) return false;
     language_ = language;
-    platform_.save("language", language == Language::kEnglish ? "en" : "de");
     const std::string stored_ssid = platform_.wifi_ssid();
     if (step_ != Step::kLanguage) {  // on the phone it can be changed at any time
         ++revision_;
-        return;
+        return true;
     }
     if (!connecting_) ssid_ = stored_ssid;
     enter(first_missing_step());
+    return stored;
 }
 
 void Setup::scan() {
@@ -231,8 +233,32 @@ InputProblem Setup::check_address(const Address& address, const std::string& tim
                          format_zip(*find_country(address.country), address.zip),
                          trim(address.city), address.country};
     location_.time_zone = time_zone;
+    // Not one that was refused a moment ago
+    if (const std::optional<Location> stored = load_location(platform_)) {
+        location_.api_key = stored->api_key;
+    }
+    checking_key_ = false;
     start_check();
     return InputProblem::kNone;
+}
+
+void Setup::check_api_key(const std::string& key) {
+    const std::optional<Location> stored = load_location(platform_);
+    if (!stored || checking_) return;
+    location_ = *stored;
+    location_.api_key = key;
+    checking_key_ = true;
+    start_check();
+}
+
+bool Setup::remove_api_key() {
+    if (!platform_.save("api_key", "")) return false;
+    location_.api_key.clear();
+    saved_attempt_ = ++attempt_;
+    ++revision_;
+    address_failure_.reset();
+    new_location_ = true;
+    return true;
 }
 
 void Setup::start_check() {
@@ -245,29 +271,41 @@ void Setup::start_check() {
 
 void Setup::finish_check(DatesRequest::Result result) {
     checking_ = false;
-    if (!result.schedule) {
+    // Without dates the key is right all the same.
+    if (!result.schedule && !(checking_key_ && result.error == FetchError::kNoResult)) {
         address_failure_ = AddressFailure{result.error, result.wait_s};
         ++revision_;
         return;
     }
-    accept_address(std::move(*result.schedule));
+    accept_location(std::move(result.schedule));
 }
 
-void Setup::save_address_anyway() {
-    if (!address_failure_ || address_failure_->error != FetchError::kNoResult) return;
+bool Setup::save_address_anyway() {
+    if (!address_failure_ || address_failure_->error != FetchError::kNoResult) return false;
     address_failure_.reset();
-    accept_address({});
+    accept_location(std::nullopt);
+    return true;
 }
 
-void Setup::accept_address(Schedule dates) {
-    if (!save_location(platform_, location_)) {
+void Setup::accept_location(std::optional<Schedule> dates) {
+    const std::optional<Location> before = load_location(platform_);
+    const bool other = !before || to_json(before->address) != to_json(location_.address);
+    bool stored = true;
+    if (other) {
+        // They belong to the previous address, so they go first: should the power fail in between, that
+        // address merely gets its dates again. Without "fetch" this happens at once.
+        for (const char* key : {"fetch", "response", "done"}) stored = stored && platform_.save(key, "");
+    }
+    if (!stored || !save_location(platform_, location_)) {
         address_failure_ = AddressFailure{};
         ++revision_;
         return;
     }
-    // They belong to the previous address.
-    for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
+    if (other && !dates) dates.emplace();
     dates_ = std::move(dates);
+    new_location_ = true;
+    saved_attempt_ = attempt_;
+    other_address_ = other;
     enter(Step::kFinished);
 }
 
@@ -276,7 +314,12 @@ void Setup::dismiss_address_failure() {
     ++revision_;
 }
 
-void Setup::change_address() { enter(Step::kAddress); }
+void Setup::change_address() {
+    if (checking_) return;  // from elsewhere, and soon done
+    address_failure_.reset();
+    location_ = load_location(platform_).value_or(location_);
+    enter(Step::kAddress);
+}
 
 std::optional<Schedule> Setup::take_dates() { return std::exchange(dates_, std::nullopt); }
 

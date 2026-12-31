@@ -76,7 +76,8 @@ struct Item {
             x += kCheckWidth;
         }
         for (size_t i = 0; i < shown; ++i) {
-            lv_obj_set_pos(create_badge(line, entry.collection.bins[i].type), x,
+            const Bin& bin = entry.collection.bins[i];
+            lv_obj_set_pos(create_badge(line, bin.type, bin.color), x,
                            (kLineHeight - kBadgeSize) / 2);
             x += kBadgeWidth;
         }
@@ -141,8 +142,10 @@ void build_reminder(lv_obj_t* parent, const Agenda& agenda, Day today, const Tex
     add_silhouette(parent, houses_image, houses_image.x, kStreetTop - 5, kHouses);
     add_street(parent, kStreetTop);
 
-    add_text(parent, area(4, 0, kScreenWidth - 8, 40), {text.put_out_today}, {&font_headline},
-             kInk, LV_TEXT_ALIGN_CENTER);
+    // Leaves room for the hint at the settings on the right.
+    constexpr int kTitleX = 26;
+    add_text(parent, area(kTitleX, 0, kScreenWidth - 2 * kTitleX, 40), {text.put_out_today},
+             {&font_headline}, kInk, LV_TEXT_ALIGN_CENTER);
     char when[64];
     std::snprintf(when, sizeof when,
                   collection.day == today ? text.collection_today_format

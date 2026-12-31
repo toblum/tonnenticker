@@ -128,12 +128,12 @@ class SlowPhone:
     """Asks for the largest answer again and again but takes little at a time, so that the answers pile
     up on the board."""
 
-    def __init__(self, address, target):
-        self.request = f"GET {target} HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode()
+    def __init__(self, address, target, port=WEB_PORT, host=HOST, more=""):
+        self.request = f"GET {target} HTTP/1.1\r\nHost: {host}\r\n{more}\r\n".encode()
         self.socket = socket.socket()
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least possible
         self.socket.settimeout(8)
-        self.socket.connect((address, WEB_PORT))
+        self.socket.connect((address, port))
         self.socket.sendall(self.request * 20)
         self.received = 0
         self.connected = True
@@ -161,7 +161,7 @@ def run(user, ssid, password, serve):
         board.request("watch-memory")
         return int(info["low_free"])
 
-    for key in ("address", "time_zone", "fetch", "response", "done", "today", "hotspot"):
+    for key in ("address", "fetch", "response", "done", "today", "hotspot"):
         board.save(key)
     board.save("language", "de")
     board.request("forget-wifi")
@@ -360,7 +360,7 @@ def main():
         except (SetupFailed, board_tool.BoardError, OSError, http.client.HTTPException) as error:
             print(f"Failed: {type(error).__name__ if isinstance(error, OSError) else error}", flush=True)
             failed = True
-        for key in ("address", "time_zone", "fetch", "response", "done", "today"):
+        for key in ("address", "fetch", "response", "done", "today"):
             user.board.save(key)
         if failed:
             user.board.set_wifi(ssid, password)

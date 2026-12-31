@@ -1,6 +1,7 @@
 #include "setup_pages.h"
 
 #include "bin_view.h"
+#include "settings.h"
 
 namespace tonnenticker {
 
@@ -102,7 +103,8 @@ void add_choice(lv_obj_t* root, int left_action, const char* left, int right_act
 }
 
 void add_rolling_bin(lv_obj_t* root) {
-    lv_obj_t* bin = create_bin(root, WasteType::kPaper, kLargeBinSize);
+    lv_obj_t* bin = create_bin(root, WasteType::kPaper,
+                               kDefaultBinColors[static_cast<int>(WasteType::kPaper)], kLargeBinSize);
     lv_obj_set_y(bin, kStreetTop - 1 - kLargeBinSize);
     lv_anim_t roll;
     lv_anim_init(&roll);

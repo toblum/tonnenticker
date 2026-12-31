@@ -22,6 +22,8 @@
 #include "settings_screen.h"
 #include "setup.h"
 #include "setup_screen.h"
+#include "web_login.h"
+#include "web_settings.h"
 
 namespace tonnenticker {
 
@@ -55,13 +57,15 @@ std::optional<Schedule> load_schedule(Platform& platform) {
 
 struct App::State {
     Platform& platform;
-    const Settings settings;
+    Settings settings;
     HttpClient http;  // outlives everything that makes requests
     std::optional<DatesUpdater> updater;
     uint32_t last_uptime_ms;
     Setup setup;  // also later: the WiFi can be changed over USB at any time
     Improv improv;
     PhoneSetup phone;
+    WebLogin login;
+    WebSettings web;
     // Only one of these three is on the display.
     std::optional<SetupScreen> setup_screen;  // while there are no dates or the WiFi is changed
     std::optional<SettingsScreen> settings_screen;
@@ -78,10 +82,10 @@ struct App::State {
     std::optional<Color> led;
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
-    explicit State(Platform& platform, const Settings& settings)
-        : platform(platform), settings(settings), http(platform),
+    explicit State(Platform& platform)
+        : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
-          phone(platform, setup) {
+          phone(platform, setup), login(platform), web(platform, setup, login, settings) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -125,9 +129,21 @@ struct App::State {
             return;
         }
         setup_screen.reset();
-        main_screen.emplace(lv_screen_active(), std::move(schedule),
-                            load_language(platform).value_or(Language::kGerman), platform,
+        main_screen.emplace(lv_screen_active(), std::move(schedule), setup.language(), platform,
                             settings);
+    }
+
+    // The page for the network at home. The hotspot has its own, see PhoneSetup.
+    void serve_home() {
+        if (phone.on()) return;
+        platform.serve_web([this](const WebRequest& request) {
+            return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
+                                        updater->key_rejected()});
+        });
+        if (!web.take_change() || !main_screen) return;
+        // So that the change can be seen at once, unless somebody is about to erase everything.
+        if (settings_screen && settings_screen->shows_list()) settings_screen.reset();
+        main_screen->configure(setup.language(), settings);
     }
 
     void open_setup() {
@@ -140,7 +156,7 @@ struct App::State {
     void open_settings() {
         setup_screen.reset();
         if (main_screen) main_screen->hide();
-        settings_screen.emplace(lv_screen_active(), setup, platform);
+        settings_screen.emplace(lv_screen_active(), setup, login, platform);
         busy_at_ms = last_uptime_ms;
     }
 
@@ -218,8 +234,9 @@ struct App::State {
         led_colors.clear();
         if (!reminder) return;
         for (const Bin& bin : reminder->bins) {
-            const lv_color_t color = default_color(bin.type);
-            led_colors.push_back(led_color({color.red, color.green, color.blue}));
+            led_colors.push_back(led_color({static_cast<uint8_t>(bin.color >> 16),
+                                            static_cast<uint8_t>(bin.color >> 8),
+                                            static_cast<uint8_t>(bin.color)}));
         }
     }
 
@@ -257,8 +274,7 @@ struct App::State {
     }
 };
 
-App::App(Platform& platform, const Settings& settings)
-    : state_(std::make_unique<State>(platform, settings)) {}
+App::App(Platform& platform) : state_(std::make_unique<State>(platform)) {}
 
 App::~App() = default;
 
@@ -271,25 +287,38 @@ void App::update() {
     state_->setup.update();
     state_->improv.update();
     state_->phone.update();
+    state_->login.update();
+    state_->serve_home();
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     std::optional<MainScreen>& main_screen = state_->main_screen;
-    if (std::optional<Schedule> dates = state_->setup.take_dates()) {
+    if (state_->setup.take_new_location()) {
         apply_time_zone(state_->platform);
         state_->updater.emplace(state_->platform, state_->http);
+        if (main_screen) main_screen->configure(state_->setup.language(), state_->settings);
+    }
+    if (state_->setup.take_other_address()) {
+        state_->checked_dates.reset();
+        state_->first_dates.reset();
+        if (main_screen) main_screen->start_over();
+    }
+    if (std::optional<Schedule> dates = state_->setup.take_dates()) {
         state_->checked_dates = std::move(dates);
     }
     // The first dates must not replace the setup while somebody uses it.
     const bool ready = !state_->setup_screen || state_->setup.step() == Setup::Step::kFinished;
+    std::optional<Schedule>& first_dates = state_->first_dates;
+    const Schedule* known = main_screen   ? &main_screen->schedule()
+                            : first_dates ? &*first_dates
+                                          : nullptr;
     if (ready && state_->checked_dates && utc_time) {
-        state_->show_dates(state_->updater->adopt(std::move(*state_->checked_dates), *utc_time));
+        std::optional<Schedule> dates =
+            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time, known);
+        if (dates) state_->show_dates(std::move(*dates));
         state_->checked_dates.reset();
     }
     if (ready) {
-        std::optional<Schedule>& first_dates = state_->first_dates;
-        const Schedule* current = main_screen   ? &main_screen->schedule()
-                                  : first_dates ? &*first_dates
-                                                : nullptr;
-        if (std::optional<Schedule> schedule = state_->updater->update(utc_time, current)) {
+        known = main_screen ? &main_screen->schedule() : first_dates ? &*first_dates : nullptr;
+        if (std::optional<Schedule> schedule = state_->updater->update(utc_time, known)) {
             state_->show_dates(std::move(*schedule));
         } else if (first_dates && !state_->settings_screen) {
             state_->show_dates(*std::exchange(first_dates, std::nullopt));

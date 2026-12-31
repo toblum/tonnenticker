@@ -1,6 +1,32 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
+
+#include "platform.h"
+#include "schedule.h"
+
 namespace tonnenticker {
+
+using BinColors = std::array<uint32_t, kWasteTypeCount>;  // 0xRRGGBB, by WasteType
+
+constexpr BinColors kDefaultBinColors{
+    0x24282E,  // kResidual
+    0x47536B,  // kResidualLessFrequent
+    0x7C5A43,  // kResidualContainer
+    0xB08968,  // kResidualContainerLessFrequent
+    0x2E9E4A,  // kBio
+    0x1F6FD6,  // kPaper
+    0xF7C600,  // kReusable
+    0x12A5A0,  // kGlass
+    0x4B3FA8,  // kCollectionStation
+    0x0F5C3A,  // kChristmasTree
+    0xE5532D,  // kToxic
+    0xF08FB4,  // kDiaper
+    0x8DB02B,  // kHedgeTrimming
+    0xA63BB5,  // kFleaMarket
+    0x9AA0A6,  // kUnknown
+};
 
 struct Settings {
     // The reminder window, in minutes since midnight, local time
@@ -8,6 +34,17 @@ struct Settings {
     int reminder_end = 12 * 60;    // on the day of the collection
 
     int led_brightness = 100;  // percent
+
+    BinColors bin_colors = kDefaultBinColors;
+    uint32_t hidden_types = 0;  // one bit for each WasteType
+
+    bool hides(WasteType type) const { return hidden_types >> static_cast<int>(type) & 1; }
 };
+
+// Stored under "settings", one line for each value: its name, for a type also the number of the
+// WasteType, and the value. Colours are only there if they differ from the default. What is missing,
+// damaged or unknown is left out, so older and newer versions understand each other.
+Settings load_settings(Platform& platform);
+bool save_settings(Platform& platform, const Settings& settings);
 
 }  // namespace tonnenticker

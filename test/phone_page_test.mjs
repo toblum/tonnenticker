@@ -1,4 +1,4 @@
-// Opens the setup page for phones in a narrow headless Chromium, with the simulator as the device.
+// Tests the setup page for phones with the simulator as the device, in a narrow headless Chromium.
 //
 //   pio run -e simulator && node test/phone_page_test.mjs
 //
@@ -6,96 +6,25 @@
 // name leads to the simulator, as in the hotspot. Pictures: .pio/screenshots/page-*.png
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
-import { createRequire } from "node:module";
-import path from "node:path";
+import { finish, heading, keyboardOf, run, sleep, startSimulator } from "./support/page_driver.mjs";
 
-const root = path.join(import.meta.dirname, "..");
-const { chromium } = createRequire(path.join(process.cwd(), "_"))(
-  process.env.PLAYWRIGHT ?? "playwright-core",
-);
-const started = Date.now();
-const done = (what) => console.log(`${((Date.now() - started) / 1000).toFixed(1)} s  ${what}`);
-
-async function startSimulator() {
-  const process = spawn(path.join(root, ".pio/build/simulator/program"),
-    ["--port", "0", "--time", "2027-01-04T11:00", "--language", "de", "--response", ""],
-    { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
-  const lines = createInterface({ input: process.stdout })[Symbol.asyncIterator]();
-  const port = async () => (await lines.next()).value.match(/localhost:(\d+)/)[1];
-  const screen = `http://127.0.0.1:${await port()}`;
-  const phone = await port();
-  const touch = async (x, y) => {
-    await fetch(`${screen}/touch?x=${x}&y=${y}`, { method: "POST" });
-    await fetch(`${screen}/release`, { method: "POST" });
-  };
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  await touch(160, 70); // Per Handy einrichten
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  return { phone, touch, stop: () => process.kill() };
-}
-
-async function run(name, scenario) {
-  const device = await startSimulator();
-  const browser = await chromium.launch({
-    channel: "chromium",
-    args: [`--host-resolver-rules=MAP * 127.0.0.1:${device.phone}`],
-  });
-  try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2 });
-    page.setDefaultTimeout(8000);
-    const problems = [];
-    page.on("pageerror", (error) => problems.push(String(error)));
-    page.on("request", (request) => {
-      if (!/^http:\/\/(4\.3\.2\.1|captive\.apple\.com)\//.test(request.url())) problems.push(request.url());
-    });
-    await page.goto("http://captive.apple.com/hotspot-detect.html");
+async function setUp(name, scenario) {
+  const device = await startSimulator(["--language", "de", "--response", ""]);
+  await device.touch(160, 70); // Per Handy einrichten
+  await sleep(300);
+  await run(name, async (page, picture) => {
     assert.equal(page.url(), "http://4.3.2.1/");
-    const picture = async (view) => {
-      // Wider than the phone or without a name for screen readers?
-      problems.push(...await page.evaluate(() => {
-        const found = [];
-        if (document.documentElement.scrollWidth > innerWidth) found.push("wider than the screen");
-        for (const element of document.querySelectorAll("button, input, select")) {
-          if (!element.checkVisibility()) continue;
-          const box = element.getBoundingClientRect();
-          if (!(element.labels?.[0]?.textContent || element.getAttribute("aria-label") || element.textContent)) found.push(`without a name: ${element.id}`);
-          if (box.height < 40 && element.type !== "checkbox") found.push(`too small: ${element.id}`);
-        }
-        return found;
-      }));
-      await page.screenshot({ path: path.join(root, `.pio/screenshots/page-${name}-${view}.png`), fullPage: true });
-      assert.deepEqual(problems, []);
-    };
     await scenario(page, picture, device);
-    assert.deepEqual(problems, []);
-  } finally {
-    await browser.close();
-    device.stop();
-  }
-  done(name);
+  }, {
+    prefix: "page", device,
+    own: /^http:\/\/(4\.3\.2\.1|captive\.apple\.com)\//,
+    url: "http://captive.apple.com/hotspot-detect.html",
+  });
 }
-
-const heading = (page, text) => page.getByRole("heading", { name: text }).waitFor();
 
 // Without a mouse or a finger, as with a screen reader.
 async function keyboard(page, picture) {
-  const reach = async (label) => {
-    for (let i = 0; i < 40; ++i) {
-      const focused = await page.evaluate(() => {
-        const element = document.activeElement;
-        return element.labels?.[0]?.textContent || element.textContent;
-      });
-      if (focused.startsWith(label)) return;
-      await page.keyboard.press("Tab");
-    }
-    assert.fail(`Not to be reached with the keyboard: ${label}`);
-  };
-  const press = async (label) => {
-    await reach(label);
-    await page.keyboard.press("Enter");
-  };
+  const { reach, press } = keyboardOf(page);
   await heading(page, "Schritt 1 von 2: WLAN");
   await page.getByRole("button", { name: "Beispielnetz" }).waitFor();
   await picture("networks");
@@ -314,7 +243,7 @@ async function elsewhere(page, picture, device) {
   await device.touch(240, 200); // Am Display weiter
   await lost.waitFor();
   await device.touch(30, 20); // back to the networks
-  await new Promise((resolve) => setTimeout(resolve, 2200));
+  await sleep(2200);
   await device.touch(160, 70);
   await lost.waitFor({ state: "hidden" });
   assert.equal(await page.locator("#street").inputValue(), "");
@@ -387,7 +316,5 @@ async function twoPhones(page, picture) {
   await heading(page, "Fertig!");
 }
 
-const results = await Promise.allSettled([
-  run("de", keyboard), run("en", failures), run("elsewhere", elsewhere), run("two", twoPhones)]);
-for (const { reason } of results) if (reason) console.error(reason);
-process.exit(results.some(({ reason }) => reason) ? 1 : 0);
+await finish(setUp("de", keyboard), setUp("en", failures), setUp("elsewhere", elsewhere),
+  setUp("two", twoPhones));

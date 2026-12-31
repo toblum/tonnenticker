@@ -59,6 +59,18 @@ Mit eingerichtetem Gerät:
 - [ ] Router für eine Viertelstunde ausschalten: „WLAN getrennt“ erscheint neben den Terminen und verschwindet von selbst, wenn der Router wieder läuft.
 - [ ] Ganz zuletzt: Beim Zurücksetzen lässt sich der rote Button gut drei Sekunden halten und füllt sich dabei sichtbar. Dann steht dort „Jetzt loslassen“. Wegziehen löscht nichts, Loslassen schon: Das Gerät fragt nach der Sprache.
 
+## Einstellungen im Heimnetz
+
+Mit einem eingerichteten Gerät und einem Handy oder Rechner im selben WLAN:
+
+- [ ] Das Zahnrad oben rechts ist zu erkennen, stört aber nicht. Ein Tipp darauf oder auf eine freie Stelle öffnet die Einstellungen.
+- [ ] `http://tonnenticker.local` öffnet die Seite auf iPhone, Android, Windows und Mac. Wo nicht, geht die angezeigte IP-Adresse.
+- [ ] Die PIN lässt sich ablesen und in Ruhe eintippen, danach zeigt das Display wieder die Hauptansicht.
+- [ ] Farbe, Uhrzeiten und Helligkeit lassen sich mit den Auswahlfeldern des Handys bequem einstellen.
+- [ ] Eine neue Farbe ist auf Display und LED sofort zu sehen und dort als dieselbe zu erkennen.
+- [ ] Mit VoiceOver oder TalkBack sind Felder und Meldungen verständlich.
+- [ ] Mit einem zweiten Gerät im Netz: Eines heißt `tonnenticker-2.local`, beide sind erreichbar.
+
 ## LED
 
 - [ ] `python3 scripts/board.py led 255 0 0` leuchtet rot, `led 0 255 0` grün, `led 0 0 255` blau.
@@ -85,7 +97,7 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 
 `python3 scripts/board.py info` zeigt den Messwert unter `light`. Kleiner heißt heller.
 
-- [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Beide Werte und den Wert bei normalem Raumlicht notieren.
+- [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Bei hellem Tageslicht ist 0 normal. Bleibt der Wert auch im Dunkeln bei 0, ist der Sensor defekt, das erkennt `test/board_test.py` nicht. Beide Werte und den Wert bei normalem Raumlicht notieren.
 
 ## Web-Flasher
 

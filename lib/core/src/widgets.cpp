@@ -5,6 +5,7 @@
 #include <string>
 
 #include "bin_view.h"
+#include "icons.h"
 #include "platform.h"
 
 namespace tonnenticker {
@@ -95,6 +96,10 @@ lv_obj_t* add_icon_button(lv_obj_t* parent, int x, int y, const char* icon) {
     return button;
 }
 
+void add_settings_hint(lv_obj_t* parent) {
+    add_icon_label(parent, area(kScreenWidth - 24, 1, 20, 20), kIconSettings);
+}
+
 void add_silhouette(lv_obj_t* parent, const image_layer_t& layer, int x, int bottom,
                     uint32_t color) {
     lv_obj_t* image = lv_image_create(parent);
@@ -159,7 +164,7 @@ BinName name_of(const Bin& bin, const Texts& text) {
 }
 
 void add_badge_row(lv_obj_t* parent, const lv_area_t& box, const Bin& bin, const Texts& text) {
-    lv_obj_t* badge = create_badge(parent, bin.type);
+    lv_obj_t* badge = create_badge(parent, bin.type, bin.color);
     lv_obj_set_pos(badge, box.x1, box.y1 + (lv_area_get_height(&box) - kBadgeSize) / 2);
     lv_area_t name_box = box;
     name_box.x1 += kBadgeSize + 4;
@@ -185,7 +190,7 @@ void add_bins(lv_obj_t* parent, const std::vector<Bin>& bins, int street_top, in
     const int width = (kScreenWidth - 2 * kMargin) / static_cast<int>(bins.size());
     int x = kMargin;
     for (const Bin& bin : bins) {
-        lv_obj_t* view = create_bin(parent, bin.type, bin_size);
+        lv_obj_t* view = create_bin(parent, bin.type, bin.color, bin_size);
         lv_obj_set_pos(view, x + (width - bin_size) / 2, street_top - 1 - bin_size);
         const BinName name = name_of(bin, text);
         add_text(parent, area(x + 2, street_top, width - 4, kNamesHeight), {name.full, name.brief},

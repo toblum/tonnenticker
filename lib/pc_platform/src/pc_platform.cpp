@@ -34,7 +34,8 @@ bool PcPlatform::load(const char* key, const Receiver& receiver) {
 }
 
 bool PcPlatform::save(const char* key, std::string_view value) {
-    if (storage_broken_) return false;
+    if (storage_broken_ || (writes_left_ && (*writes_left_)-- <= 0)) return false;
+    if (failing_write_ >= 0 && failing_write_-- == 0) return false;
     stored_[key] = value;
     return true;
 }
@@ -84,7 +85,7 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
 }
 
 bool PcPlatform::serve_web(const WebHandler& handler) {
-    if (!hotspot_ || !servers_work_) return false;
+    if (hotspot_ ? !servers_work_ : !online()) return false;
     if (web_request_) web_response_ = handler(*web_request_);
     web_request_.reset();
     return true;

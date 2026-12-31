@@ -52,8 +52,8 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
       schedule_(std::move(schedule)),
       text_(&texts(language)),
       platform_(platform),
-      settings_(settings),
-      toggled_at_ms_(platform.uptime_ms() - kDoubleTapMs) {
+      settings_(settings) {
+    color_bins();
     std::string done;
     platform_.load("done", [&](std::string_view piece) { done += piece; });
     done_ = DoneCollections(done);
@@ -64,15 +64,14 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
             // The tapped object must not vanish during the event, so show() does the rest.
             auto* self = static_cast<MainScreen*>(lv_event_get_user_data(event));
             if (!self->built_) return;  // meant for the screen shown instead
-            lv_obj_t* object = lv_event_get_target_obj(event);
-            if (object == lv_event_get_current_target_obj(event)) {
-                // The second half of a double tap may hit what has just become a free spot.
-                if (self->platform_.uptime_ms() - self->toggled_at_ms_ < kDoubleTapMs) return;
-                self->wish_ = Wish::kSettings;
-            } else if (object == self->wifi_notice_) {
+            if (lv_event_get_target_obj(event) == self->wifi_notice_) {
                 self->wish_ = Wish::kChangeWifi;
-            } else {
-                self->toggled_ = toggled_day(event);
+            } else if (const std::optional<Day> day = toggled_day(event)) {
+                self->toggled_ = day;
+                self->toggled_at_ms_ = lv_tick_get();
+            } else if (!self->toggled_at_ms_ ||
+                       lv_tick_elaps(*self->toggled_at_ms_) > kDoubleTapMs) {
+                self->wish_ = Wish::kSettings;
             }
         },
         LV_EVENT_CLICKED, this);
@@ -80,7 +79,25 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
 
 void MainScreen::set_schedule(Schedule schedule) {
     schedule_ = std::move(schedule);
+    color_bins();
     built_ = planned_ = false;
+}
+
+void MainScreen::start_over() {
+    set_schedule({});
+    done_ = {};
+    toggled_.reset();  // a tap on a collection there
+}
+
+void MainScreen::configure(Language language, const Settings& settings) {
+    text_ = &texts(language);
+    settings_ = settings;
+    color_bins();
+    built_ = planned_ = false;
+}
+
+void MainScreen::color_bins() {
+    for (Bin& bin : schedule_.bins) bin.color = settings_.bin_colors[static_cast<int>(bin.type)];
 }
 
 void MainScreen::hide() {
@@ -122,10 +139,7 @@ bool MainScreen::show(std::optional<std::time_t> utc_time,
 bool MainScreen::plan_again(std::optional<std::time_t> utc_time) {
     minute_.reset();
     if (utc_time) minute_ = *utc_time / 60;
-    if (toggled_) {
-        toggle(*toggled_);
-        toggled_at_ms_ = platform_.uptime_ms();
-    }
+    if (toggled_) toggle(*toggled_);
     toggled_.reset();
 
     std::optional<Day> today;
@@ -137,7 +151,8 @@ bool MainScreen::plan_again(std::optional<std::time_t> utc_time) {
         if (today != today_) platform_.save("today", format_iso(*today));
     } else if (const std::optional<Day> last_known = load_today(platform_)) {
         // Better than nothing after a power cut without internet, but no reason to remind.
-        for (Collection& collection : upcoming(schedule_, *last_known, 1 + kCards)) {
+        for (Collection& collection :
+             upcoming(schedule_, *last_known, 1 + kCards, settings_.hidden_types)) {
             agenda.entries.push_back({std::move(collection), false, false});
         }
     }
@@ -167,9 +182,11 @@ void MainScreen::rebuild() {
     const std::vector<Agenda::Entry>& entries = agenda_.entries;
     if (agenda_.reminding) {
         build_reminder(parent_, agenda_, *today_, *text_);
+        add_settings_hint(parent_);
         return;
     }
     add_scenery();
+    add_settings_hint(parent_);
     const std::string notice = this->notice();
     if (entries.empty()) {
         if (today_) {
@@ -259,8 +276,8 @@ void MainScreen::add_headline(const Agenda::Entry& entry) {
 
     // "Today" and "tomorrow" leave more room than the longest weekday.
     const int details_width = entry.can_toggle ? 122 : 98;
-    const int details_x = kScreenWidth - 10 - details_width;
-    add_text(parent_, area(10, 0, details_x - 12, 44), {title}, {&font_headline}, kInk);
+    const int details_x = kScreenWidth - 30 - details_width;
+    add_text(parent_, area(10, 0, details_x - 14, 44), {title}, {&font_headline}, kInk);
     if (entry.can_toggle) {
         add_text(parent_, area(details_x, 0, details_width, 20), {format_day(day, *text_).c_str()},
                  {&font_condensed_17}, kInk, LV_TEXT_ALIGN_RIGHT);
@@ -324,7 +341,7 @@ void MainScreen::add_card(int index, const Agenda::Entry& entry) {
             add_badge_row(card, row, bin, *text_);
             continue;
         }
-        lv_obj_t* view = create_bin(card, bin.type, kSmallBinSize);
+        lv_obj_t* view = create_bin(card, bin.type, bin.color, kSmallBinSize);
         const BinName name = name_of(bin, *text_);
         if (count == 1) {
             lv_obj_set_pos(view, (kCardWidth - kSmallBinSize) / 2, kTitleHeight + 2);

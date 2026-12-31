@@ -37,7 +37,12 @@ public:
     // Makes room for another screen until the next call of show(). The dates remain.
     void hide();
 
+    // Shows other settings or the other language from now on.
+    void configure(Language language, const Settings& settings);
     void set_language(Language language);
+
+    // Forgets the dates and what is done, for another address.
+    void start_over();
 
     // What the user has asked for since the last call by tapping where nothing else happens, or on
     // the notice about the WiFi.
@@ -56,6 +61,7 @@ private:
     bool is_planned(std::optional<std::time_t> utc_time) const;
     bool plan_again(std::optional<std::time_t> utc_time);
     void toggle(Day day);
+    void color_bins();
     void rebuild();
     void add_scenery();
     void add_message(const char* message, const char* hint);
@@ -69,7 +75,7 @@ private:
     Schedule schedule_;
     const Texts* text_;
     Platform& platform_;
-    const Settings settings_;
+    Settings settings_;
     DoneCollections done_;
     bool built_ = false;
     bool planned_ = false;  // agenda_ fits the dates and settings, at the time of minute_
@@ -81,7 +87,7 @@ private:
     Wish wish_ = Wish::kNone;
     Agenda agenda_;
     std::optional<Day> toggled_;  // tapped since the last call of show()
-    uint32_t toggled_at_ms_;      // latest
+    std::optional<uint32_t> toggled_at_ms_;  // latest
 };
 
 }  // namespace tonnenticker

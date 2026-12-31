@@ -365,8 +365,8 @@ static void test_done_collections_can_be_taken_back_on_their_card() {
     TEST_ASSERT_TRUE_MESSAGE(open != app.platform.png(), "no check appeared");
     app.tap("Heute");
     TEST_ASSERT_TRUE(open == app.platform.png());
-    app.run_for(1000);
-    app.tap("Fr 8. Jan");  // its time has not come yet, so this is like any free spot
+    app.run_for(1500);
+    app.tap("Fr 8. Jan");  // its time has not come yet, so this is a free spot
     app.tap(kIconBack);
     TEST_ASSERT_TRUE(open == app.platform.png());
 }

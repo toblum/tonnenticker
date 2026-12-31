@@ -421,7 +421,7 @@ static void test_the_phone_gets_the_same_checks_as_the_display() {
     app.post("/address", R"({"country":"US","zip":"96813","city":"Honolulu","street":"Am Markt",)"
                          R"("zone":"Honolulu"})");
     app.run_for(1500);
-    TEST_ASSERT_EQUAL_STRING("HST10", app.stored("time_zone").c_str());
+    assert_contains(app.stored("address"), "\"timeZone\":\"HST10\"");
 }
 
 static void test_the_phone_gets_suggestions() {
@@ -521,12 +521,14 @@ static void test_the_state_tells_no_secrets() {
     app.run_for(1500);
     assert_contains_not(app.get("/state"), "Markt");
 
-    // Afterwards nobody answers any more.
+    // Afterwards only the settings answer, and they refuse this address.
     app.post("/finished");
     app.run_for(5000);
     app.platform.send_web({"GET", "/state", "4.3.2.1"});
     app.run_for(100);
-    TEST_ASSERT_FALSE(app.platform.receive_web().has_value());
+    const std::optional<WebResponse> refusal = app.platform.receive_web();
+    TEST_ASSERT_TRUE(refusal.has_value());
+    TEST_ASSERT_EQUAL(403, refusal->status);
 }
 
 static void test_leaving_at_the_display_works_at_any_time() {

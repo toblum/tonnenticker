@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import board as board_tool  # noqa: E402
 from setup_test import BACK, BACKSPACE, SetupFailed, User  # noqa: E402
 
-SETUP = ("address", "time_zone", "fetch", "response", "done", "today")
+SETUP = ("address", "fetch", "response", "done", "today")
 
 
 def forget_address(user):

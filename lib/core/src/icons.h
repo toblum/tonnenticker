@@ -13,6 +13,7 @@ constexpr char kIconShift[] = "\uF062";
 constexpr char kIconShow[] = "\uF06E";
 constexpr char kIconHide[] = "\uF070";
 constexpr char kIconPhone[] = "\uF3CD";
+constexpr char kIconSettings[] = "\uF013";
 constexpr char kIconBackspace[] = "\uF55A";
 
 }  // namespace tonnenticker

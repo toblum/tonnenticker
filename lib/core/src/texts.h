@@ -68,7 +68,6 @@ struct Texts {
     const char* wifi_offline_hint;
     const char* change_wifi;
     // Settings at the display
-    const char* settings;
     const char* factory_reset;
     const char* reset_title;
     const char* reset_hint;
@@ -154,6 +153,41 @@ struct Texts {
     const char* invalid_entry;
     const char* finished;
     const char* finished_hint;
+    // Settings, at the display and on the web page
+    const char* settings;
+    const char* in_the_browser;
+    const char* or_address;
+    const char* pin;
+    const char* web_address_title;
+    const char* reminder_title;
+    const char* reminder_start;
+    const char* reminder_end;
+    const char* led_brightness;
+    const char* bins_title;
+    const char* bins_hint;
+    const char* bin_color;
+    const char* more_bins;
+    const char* unknown_bins;
+    const char* api_key;
+    const char* api_key_hint;
+    const char* api_key_set;
+    const char* api_key_missing;
+    const char* api_key_invalid;
+    const char* remove;
+    const char* save;
+    const char* saved;
+    const char* nothing_changed;
+    const char* settings_not_stored;
+    const char* device_busy;
+    const char* pin_hint;
+    const char* log_in;
+    const char* log_out;
+    const char* no_pin;
+    const char* wrong_pin_format;  // seconds
+    const char* pin_exhausted;
+    const char* check_outdated;
+    const char* no_encryption;
+    const char* no_contact_home_hint;
 
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name
 };

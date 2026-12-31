@@ -17,11 +17,7 @@ constexpr struct {
     {"country", &Address::country},
 };
 
-std::string load_text(Platform& platform, const char* key) {
-    std::string text;
-    platform.load(key, [&](std::string_view piece) { text += piece; });
-    return text;
-}
+constexpr char kTimeZone[] = "timeZone";
 
 }  // namespace
 
@@ -29,31 +25,28 @@ std::optional<Location> load_location(Platform& platform) {
     Location location;
     JsonReader json([](const JsonReader::Path&) {},
                     [&](const JsonReader::Path& path, const std::string& value) {
+                        if (path.size() != 1) return;
+                        if (path[0] == kTimeZone) location.time_zone = value;
                         for (const auto& field : kFields) {
-                            if (path.size() == 1 && path[0] == field.key) {
-                                location.address.*field.value = value;
-                            }
+                            if (path[0] == field.key) location.address.*field.value = value;
                         }
                     });
     platform.load("address", [&](std::string_view piece) { json.read(piece); });
     if (!json.complete()) return std::nullopt;
-    location.time_zone = load_text(platform, "time_zone");
     if (location.time_zone.empty()) location.time_zone = kDefaultTimeZone;
-    location.api_key = load_text(platform, "api_key");
+    platform.load("api_key", [&](std::string_view piece) { location.api_key += piece; });
     return location;
 }
 
 bool save_location(Platform& platform, const Location& location) {
-    const std::string time_zone = load_text(platform, "time_zone");
-    const std::string api_key = load_text(platform, "api_key");
-    // The address comes last, only with it the location is valid.
-    if (platform.save("time_zone", location.time_zone) &&
-        platform.save("api_key", location.api_key) &&
-        platform.save("address", to_json(location.address))) {
-        return true;
-    }
-    platform.save("time_zone", time_zone);
-    platform.save("api_key", api_key);
+    const std::optional<Location> before = load_location(platform);
+    if (!platform.save("api_key", location.api_key)) return false;
+    // In one piece, so that a power cut cannot leave an address with the time zone of another.
+    std::string json = to_json(location.address);
+    json.pop_back();
+    json += "," + json_string(kTimeZone) + ":" + json_string(location.time_zone) + "}";
+    if (platform.save("address", json)) return true;
+    platform.save("api_key", before ? before->api_key : "");
     return false;
 }
 

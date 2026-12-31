@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "dates_request.h"
@@ -53,7 +54,8 @@ public:
     void go_back();
 
     Language language() const { return language_; }
-    void choose_language(Language language);
+    // False if it cannot be stored. Then nothing has changed, except on a new device, which goes on.
+    bool choose_language(Language language);
 
     // Strongest first, each name once. Hidden ones are missing.
     const std::vector<WifiNetwork>& networks() const { return networks_; }
@@ -76,6 +78,10 @@ public:
     // Whoever refers to a result later can tell whether it is still the same one.
     uint32_t attempt() const { return attempt_; }
 
+    // The latest attempt that has led to a new address or API key, 0 if none has. Only this tells
+    // whoever has started one that it was successful: its failure may have been dismissed elsewhere.
+    uint32_t saved_attempt() const { return saved_attempt_; }
+
     // The network of the latest attempt, otherwise the stored one.
     const std::string& ssid() const { return ssid_; }
 
@@ -91,9 +97,15 @@ public:
     InputProblem check_street(const std::string& street) const;
     InputProblem check_house_number(const std::string& house_number) const;  // may be missing
 
-    // Asks for the dates there, unless there is a problem. Stores the address if there are any.
+    // Asks for the dates there, unless there is a problem. Stores the address if there are any. Also
+    // possible after the end of the setup.
     // The time zone is one of the country in countries.h.
     InputProblem check_address(const Address& address, const std::string& time_zone);
+    // Tries out another API key with the stored address. Only one that the provider accepts replaces the
+    // stored one. Nothing happens without an address.
+    void check_api_key(const std::string& key);
+    // False if that cannot be stored. Counts as an attempt.
+    bool remove_api_key();
     void retry_address() { start_check(); }
     bool checking() const { return checking_; }
 
@@ -105,8 +117,8 @@ public:
     const std::optional<AddressFailure>& address_failure() const { return address_failure_; }
     void dismiss_address_failure();
     // Stores the address although there are no dates yet. Only after FetchError::kNoResult, when
-    // the provider knows the place.
-    void save_address_anyway();
+    // the provider knows the place, otherwise false.
+    bool save_address_anyway();
 
     // The latest one checked, otherwise the stored one. Without a country if there is neither.
     const Location& location() const { return location_; }
@@ -114,7 +126,11 @@ public:
     // Back from the end. The stored address remains until another one is accepted.
     void change_address();
 
-    // The dates of a new address, once. Only when it has been stored.
+    // Whether an address, time zone or API key has been stored, once.
+    bool take_new_location() { return std::exchange(new_location_, false); }
+    // Whether that was another address than before, once. Nothing known about the old one counts there.
+    bool take_other_address() { return std::exchange(other_address_, false); }
+    // The dates there, once. Nothing if those known so far still count.
     std::optional<Schedule> take_dates();
 
 private:
@@ -122,12 +138,13 @@ private:
     Step first_missing_step() const;
     void start_check();
     void finish_check(DatesRequest::Result result);
-    void accept_address(Schedule dates);
+    void accept_location(std::optional<Schedule> dates);
     bool is_listed(const std::string& ssid, bool secured) const;
 
     Platform& platform_;
     uint32_t revision_ = 0;
     uint32_t attempt_ = 0;
+    uint32_t saved_attempt_ = 0;
     Step step_;
     Language language_;
     std::vector<WifiNetwork> networks_;
@@ -140,6 +157,9 @@ private:
     Location location_;
     DatesRequest request_;
     bool checking_ = false;
+    bool checking_key_ = false;  // the address is known
+    bool new_location_ = false;
+    bool other_address_ = false;
     std::optional<AddressFailure> address_failure_;
     std::optional<Schedule> dates_;
 };

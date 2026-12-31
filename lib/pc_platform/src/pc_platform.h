@@ -32,6 +32,10 @@ public:
     void store_wifi(const std::string& ssid) { stored_ssid_ = ssid; }
     // From now on nothing can be stored, as with a full or worn-out flash.
     void set_storage_broken(bool broken) { storage_broken_ = broken; }
+    // The first `writes` still work, then none does until the next restart(), as if the power had gone.
+    void cut_power_after(int writes) { writes_left_ = writes; }
+    // Only this one of the next writes fails, 0 is the first.
+    void fail_write(int number) { failing_write_ = number; }
     void press(Point point) { touch_ = point; }
     void release() { touch_.reset(); }
 
@@ -52,12 +56,13 @@ public:
     bool take_reset() { return std::exchange(reset_, false); }
     // What a restart does to the platform: a running request and the hotspot are lost.
     void restart() {
+        writes_left_.reset();
         answer_.reset();
         stop_hotspot();
     }
 
-    // The phone in the hotspot. Its request waits until the app takes it, which it does only while
-    // there is a hotspot.
+    // The phone in the hotspot, or a browser in the network at home. Its request waits until the app
+    // takes it, which it does only while there is one of both.
     struct Hotspot {
         std::string ssid;
         std::string password;
@@ -106,6 +111,10 @@ public:
         web_request_.reset();
     }
     bool serve_web(const WebHandler& handler) override;
+    std::optional<HomeAddress> home_address() override {
+        if (!online()) return std::nullopt;
+        return HomeAddress{"tonnenticker.local", "192.0.2.17"};
+    }
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
     std::optional<Point> touch() override { return touch_; }
@@ -126,6 +135,8 @@ private:
     std::map<std::string, std::string> stored_;
     bool storage_broken_ = false;
     bool reset_ = false;
+    std::optional<int> writes_left_;
+    int failing_write_ = -1;
     std::vector<PcNetwork> networks_;
     std::string stored_ssid_;
     std::optional<uint64_t> scan_ends_at_ms_;
