@@ -6,7 +6,7 @@ Afterwards it reads the flash back over USB and looks for everything that was st
 output only says whether something was found. The copy of the flash is deleted at once.
 
 --power-cuts resets several times and stops the chip at different moments while it is erasing.
---whole-flash also searches the firmware slots at the end, which takes four minutes more.
+--whole-flash also searches the firmware slots at the end, which takes six minutes more.
 
 Replaces the address and the dates on the board. Ends with a working connection and without them.
 """

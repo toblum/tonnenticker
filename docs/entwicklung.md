@@ -182,7 +182,7 @@ python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei
 
 - Die Ausgabe nennt nur, was gefunden wurde, nie den Wert. Die Kopie des Speichers wird sofort gelöscht.
 - `--power-cuts` hält den Chip zu verschiedenen Zeitpunkten während des Löschens an und prüft, dass der nächste Start es zu Ende bringt.
-- `--whole-flash` durchsucht danach den ganzen Flash samt Firmware. Das dauert etwa vier Minuten länger.
+- `--whole-flash` durchsucht danach den ganzen Flash samt Firmware. Das dauert etwa sechs Minuten länger.
 - Am Ende ist das Board wieder verbunden, Adresse und Termine sind gelöscht.
 
 ### WLAN über USB
