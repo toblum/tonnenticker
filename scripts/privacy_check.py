@@ -32,8 +32,9 @@ ALLOWED_EMAIL = re.compile(
     re.I,
 )
 FILE_NOT_EMAIL = re.compile(r".+\.(png|jpe?g|svg|gif|webp)", re.I)
-# Of the device's hotspot: now 4.3.2.1, the other one only in old commits
-ALLOWED_IPS = {"0.0.0.0", "255.255.255.255", "4.3.2.1", "192.168.4.1"}
+# Of the hotspot of the device: now 4.3.2.1, the other one only in old commits. The last one is the
+# group for multicast DNS, the same in every network (RFC 6762).
+ALLOWED_IPS = {"0.0.0.0", "255.255.255.255", "4.3.2.1", "192.168.4.1", "224.0.0.251"}
 DOCUMENTATION_NETWORKS = [
     ipaddress.ip_network(net)
     for net in ("127.0.0.0/8", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "255.0.0.0/8")
