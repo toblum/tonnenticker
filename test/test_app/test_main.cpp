@@ -14,6 +14,7 @@ void run_improv_tests();
 void run_phone_tests();
 void run_web_server_tests();
 void run_settings_tests();
+void run_brightness_tests();
 void run_wifi_and_reset_tests();
 void run_pending_reset_tests();
 
@@ -31,6 +32,7 @@ int main(int argc, char** argv) {
                    {"main_screen", run_main_screen_tests},
                    {"reminder", run_reminder_tests},
                    {"fetch", run_fetch_tests},
+                   {"brightness", run_brightness_tests},
                    {"wifi_and_reset", run_wifi_and_reset_tests},
                    {"pending_reset", run_pending_reset_tests}};
     UNITY_BEGIN();

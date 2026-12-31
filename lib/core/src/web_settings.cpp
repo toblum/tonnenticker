@@ -22,15 +22,18 @@ constexpr WebText kPageTexts[] = {
     {"api_key_hint", &Texts::api_key_hint},
     {"api_key_missing", &Texts::api_key_missing},
     {"api_key_set", &Texts::api_key_set},
+    {"auto_brightness", &Texts::auto_brightness},
     {"bin_color", &Texts::bin_color},
     {"bins", &Texts::bins_title},
     {"bins_hint", &Texts::bins_hint},
+    {"brightness", &Texts::brightness},
     {"check", &Texts::check_address},
     {"check_outdated", &Texts::check_outdated},
     {"checking", &Texts::checking_address},
     {"choose_time_zone", &Texts::choose_time_zone},
     {"city", &Texts::city},
     {"country", &Texts::search_country},
+    {"display", &Texts::display_title},
     {"house_number", &Texts::house_number_empty},
     {"invalid_api_key", &Texts::invalid_api_key},
     {"invalid_api_key_hint", &Texts::invalid_api_key_hint},
@@ -39,6 +42,10 @@ constexpr WebText kPageTexts[] = {
     {"log_in", &Texts::log_in},
     {"log_out", &Texts::log_out},
     {"more_bins", &Texts::more_bins},
+    {"night_end", &Texts::night_end},
+    {"night_hint", &Texts::night_hint},
+    {"night_mode", &Texts::night_mode},
+    {"night_start", &Texts::night_start},
     {"no_contact", &Texts::no_contact},
     {"no_contact_hint", &Texts::no_contact_home_hint},
     {"no_encryption", &Texts::no_encryption},
@@ -51,6 +58,7 @@ constexpr WebText kPageTexts[] = {
     {"reminder_end", &Texts::reminder_end},
     {"reminder_start", &Texts::reminder_start},
     {"remove", &Texts::remove},
+    {"rotated", &Texts::rotated},
     {"save", &Texts::save},
     {"save_anyway", &Texts::save_anyway},
     {"saved", &Texts::saved},
@@ -85,14 +93,22 @@ std::string from_minutes(int minutes) {
 
 // False if there is no such setting or not with this value.
 bool set(Settings& settings, std::string_view name, std::string_view value) {
-    const auto store = [](int& setting, int number, int most) {
-        if (number < 0 || number > most) return false;
+    const auto store = [](int& setting, int number, int most, int least = 0) {
+        if (number < least || number > most) return false;
         setting = number;
         return true;
     };
     if (name == "reminder_start") return store(settings.reminder_start, to_minutes(value), 24 * 60);
     if (name == "reminder_end") return store(settings.reminder_end, to_minutes(value), 24 * 60);
     if (name == "led_brightness") return store(settings.led_brightness, to_number(value), 100);
+    if (name == "auto_brightness") return store(settings.auto_brightness, to_number(value), 1);
+    if (name == "brightness") {
+        return store(settings.brightness, to_number(value), 100, kLeastBrightness);
+    }
+    if (name == "rotated") return store(settings.rotated, to_number(value), 1);
+    if (name == "night_mode") return store(settings.night_mode, to_number(value), 1);
+    if (name == "night_start") return store(settings.night_start, to_minutes(value), 24 * 60);
+    if (name == "night_end") return store(settings.night_end, to_minutes(value), 24 * 60);
     for (const std::string_view start : kNames) {
         if (name.substr(0, start.size()) != start) continue;
         const int type = to_number(name.substr(start.size()));
@@ -244,6 +260,12 @@ std::string WebSettings::settings(const Status& status) const {
         .add_text("reminder_start", from_minutes(settings_.reminder_start))
         .add_text("reminder_end", from_minutes(settings_.reminder_end))
         .add("led_brightness", std::to_string(settings_.led_brightness))
+        .add("auto_brightness", settings_.auto_brightness != 0)
+        .add("brightness", std::to_string(settings_.brightness))
+        .add("rotated", settings_.rotated != 0)
+        .add("night_mode", settings_.night_mode != 0)
+        .add_text("night_start", from_minutes(settings_.night_start))
+        .add_text("night_end", from_minutes(settings_.night_end))
         .add("bins", bins + "]")
         .add("api_key", !location.api_key.empty())
         .add("api_key_rejected", status.key_rejected)

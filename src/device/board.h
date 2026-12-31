@@ -17,6 +17,7 @@ constexpr int kLedGreenPin = 16;
 constexpr int kLedBluePin = 17;
 constexpr bool kLedActiveLow = true;
 
+constexpr int kBacklightPin = 27;
 constexpr int kLightSensorPin = 34;
 
 class Display : public lgfx::LGFX_Device {
@@ -49,7 +50,7 @@ public:
         }
         {
             auto config = backlight_.config();
-            config.pin_bl = 27;
+            config.pin_bl = kBacklightPin;
             backlight_.config(config);
             panel_.setLight(&backlight_);
         }
@@ -74,7 +75,7 @@ public:
         setPanel(&panel_);
     }
 
-    // Not confirmed: 3 is upside down.
+    // Not confirmed: 3 is upside down. LovyanGFX turns the touch along with the picture.
     static constexpr int kLandscape = 1;
 
     // Asks the display controller for its ID, 00 93 41.

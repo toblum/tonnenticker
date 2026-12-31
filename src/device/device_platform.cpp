@@ -50,8 +50,9 @@ void DevicePlatform::begin() {
     storage_.begin("tonnenticker");
 
     display_.init();
+    display_.setBrightness(0);  // the app turns it on, at night not brighter than necessary
     display_.setRotation(Display::kLandscape);
-    display_.setBrightness(255);
+    display_.clear();
 
     wifi_.begin();
     NetworkClock::begin();
@@ -164,7 +165,14 @@ bool DevicePlatform::start_http(const HttpRequest& request) {
 
 Touch DevicePlatform::touch() {
 #ifdef TONNENTICKER_DEV
-    if (simulated_touch_) return *simulated_touch_;
+    if (simulated_touch_) {
+        // Through the same conversion as the touch chip, which counts in portrait
+        lgfx::touch_point_t raw;
+        raw.x = kScreenHeight - 1 - simulated_touch_->point.y;
+        raw.y = simulated_touch_->point.x;
+        display_.convertRawXY(&raw);
+        return {simulated_touch_->finger, {raw.x, raw.y}};
+    }
 #endif
     int32_t x = 0;
     int32_t y = 0;
@@ -193,6 +201,23 @@ void DevicePlatform::draw(const Area& area, const uint16_t* pixels) {
                        reinterpret_cast<const lgfx::rgb565_t*>(pixels));
 }
 
+void DevicePlatform::set_rotated(bool rotated) {
+    display_.setRotation(rotated ? (Display::kLandscape + 2) % 4 : Display::kLandscape);
+}
+
+void DevicePlatform::set_backlight(int level) { display_.setBrightness(level); }
+
+int DevicePlatform::light() {
+#ifdef TONNENTICKER_DEV
+    if (simulated_light_) return *simulated_light_;
+#endif
+    // Single readings are noisy.
+    constexpr int kReadings = 8;
+    int sum = 0;
+    for (int i = 0; i < kReadings; ++i) sum += analogRead(kLightSensorPin);
+    return sum / kReadings;
+}
+
 void DevicePlatform::set_led(Color color) {
     ledcWrite(kLedRedPin, color.red);
     ledcWrite(kLedGreenPin, color.green);
@@ -212,8 +237,6 @@ void DevicePlatform::write_usb(std::string_view data) {
     Serial.write(reinterpret_cast<const uint8_t*>(data.data()), data.size());
 }
 
-int DevicePlatform::light() { return analogRead(kLightSensorPin); }
-
 #ifdef TONNENTICKER_DEV
 void DevicePlatform::serve_also_at(const std::string& address, int web_port, int dns_port) {
     other_web_server_.reset();
@@ -227,8 +250,13 @@ Color DevicePlatform::led() {
     return {read(kLedRedPin), read(kLedGreenPin), read(kLedBluePin)};
 }
 
+int DevicePlatform::backlight() { return ledcRead(kBacklightPin) * 255 / 512; }
+
 void DevicePlatform::read_row(int y, uint16_t* pixels) {
+    const int rotation = display_.getRotation();
+    display_.setRotation(Display::kLandscape);
     display_.readRect(0, y, kScreenWidth, 1, reinterpret_cast<lgfx::rgb565_t*>(pixels));
+    display_.setRotation(rotation);
 }
 #endif
 

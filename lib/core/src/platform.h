@@ -183,8 +183,18 @@ public:
     // The pixels are only valid during the call.
     virtual void draw(const Area& area, const uint16_t* pixels) = 0;
 
+    // Turns the picture by 180 degrees, and with it where touches are. Affects what is drawn from now on.
+    virtual void set_rotated(bool rotated) = 0;
+
     // Light output of each colour, 0 is off. Called only when something changes.
     virtual void set_led(Color color) = 0;
+
+    // The light behind the display, from 0, which is off, to 255. Called only when it changes.
+    virtual void set_backlight(int level) = 0;
+
+    // What the light sensor sees, from 0 to 4095. A smaller number means more light: in the dark it is
+    // several thousand, in daylight exactly 0.
+    virtual int light() = 0;
 
     // The serial line over USB: what has arrived since the last call, and what to send. Both can
     // carry anything, not only text. Others write their logs there, too.

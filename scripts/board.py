@@ -212,6 +212,10 @@ class Board:
         """As if the touch chip did not answer any more, until the next touch() or release()."""
         self.request("lose-touch-chip")
 
+    def simulate_light(self, light=None):
+        """As if the sensor saw this: 0 is daylight, several thousand is dark. None ends that."""
+        self.request("simulate-light" if light is None else f"simulate-light {light}")
+
     def tap(self, x, y):
         self.touch(x, y)
         time.sleep(0.15)  # the app looks for touches about every 33 ms
@@ -308,6 +312,7 @@ def main():
     led = commands.add_parser("led")
     for color in ("red", "green", "blue"):
         led.add_argument(color, type=int)
+    commands.add_parser("light").add_argument("value", type=int, nargs="?")
     commands.add_parser("outage").add_argument("state", choices=("on", "off"))
     commands.add_parser("time").add_argument("seconds", type=int)
     save = commands.add_parser("save")
@@ -354,6 +359,8 @@ def main():
         elif options.command == "fetch":
             for name, value in board.fetch(options.url, options.json).items():
                 print(f"{name}: {value}")
+        elif options.command == "light":
+            board.simulate_light(options.value)
         elif options.command == "outage":
             board.simulate_outage(options.state == "on")
         elif options.command == "time":

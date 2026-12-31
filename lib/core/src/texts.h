@@ -163,6 +163,14 @@ struct Texts {
     const char* reminder_start;
     const char* reminder_end;
     const char* led_brightness;
+    const char* display_title;
+    const char* auto_brightness;
+    const char* brightness;
+    const char* rotated;
+    const char* night_mode;
+    const char* night_hint;
+    const char* night_start;
+    const char* night_end;
     const char* bins_title;
     const char* bins_hint;
     const char* bin_color;

@@ -47,12 +47,12 @@ public:
     }
     Touch touch() override;
     void draw(const Area& area, const uint16_t* pixels) override;
+    void set_rotated(bool rotated) override;
     void set_led(Color color) override;
+    void set_backlight(int level) override;
+    int light() override;
     std::string read_usb() override;
     void write_usb(std::string_view data) override;
-
-    // Raw reading of the light sensor, 0 to 4095. Lower means brighter.
-    int light();
 
     WifiConnection& wifi() { return wifi_; }
 
@@ -62,8 +62,13 @@ public:
     Color led();
     bool https_running() const { return http_.running(); }
     uint32_t https_stack_reserve() const { return http_.stack_reserve(); }
-    // Reads a screen row back from the display memory.
+    // What the pin of the backlight puts out right now, 0 to 255.
+    int backlight();
+    // Reads a row back from the display memory, as it is on the glass: a picture that is turned is
+    // upside down.
     void read_row(int y, uint16_t* pixels);
+    // Replaces the light sensor until called with nothing.
+    void simulate_light(std::optional<int> light) { simulated_light_ = light; }
     // The line belongs to the app. This is what it has read since the last call.
     std::string usb_copy() { return std::exchange(usb_copy_, {}); }
     // Reports where real touches are over USB. Off at the start, because with the keyboard on the
@@ -80,7 +85,7 @@ public:
     void set_stand_in(const std::string& server) { stand_in_ = server; }
     // To the app it looks as if so much time had passed.
     void skip_time(uint32_t ms) { skipped_ms_ += ms; }
-    // Replaces the real touch until called with nothing.
+    // Replaces the real touch until called with nothing. The point is on the glass, like read_row().
     void simulate_touch(std::optional<Touch> touch) { simulated_touch_ = touch; }
 #endif
 
@@ -107,6 +112,7 @@ private:
     std::unique_ptr<WebServer> other_web_server_;
     std::unique_ptr<HotspotDns> other_dns_;
     std::optional<Touch> simulated_touch_;
+    std::optional<int> simulated_light_;
     bool report_touches_ = false;
 #endif
 };

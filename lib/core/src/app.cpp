@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "backlight.h"
 #include "bin_view.h"
 #include "binable.h"
 #include "dates_updater.h"
@@ -38,6 +39,10 @@ constexpr uint32_t kOfflineNoticeMs = 10 * 60 * 1000;
 // the password of the router takes longer.
 constexpr uint32_t kSettingsIdleMs = 2 * 60 * 1000;
 constexpr uint32_t kSetupIdleMs = 5 * 60 * 1000;
+// At night the display stays on for so long after a touch.
+constexpr uint32_t kAwakeMs = 30 * 1000;
+// Who wakes the display may tap twice, or the finger bounces. All of that means only to wake it.
+constexpr uint32_t kWakingEndsMs = 500;
 
 void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
@@ -70,8 +75,17 @@ struct App::State {
     std::optional<SetupScreen> setup_screen;  // while there are no dates or the WiFi is changed
     std::optional<SettingsScreen> settings_screen;
     std::optional<MainScreen> main_screen;  // hidden while there is another one
-    // A finger that is there at the start has just reset the device and means none of the buttons.
+    Backlight backlight;
+    std::optional<bool> rotated;  // what the display knows
+    bool night = false;
+    bool dark = false;  // the display, because nobody has used it for a while
+    uint32_t used_at_ms = last_uptime_ms;  // latest, at the display or in a browser
+    // A finger that is there at the start has just reset the device and means none of the buttons. The
+    // one that wakes the display cannot see any.
     bool ignore_touch = true;
+    uint32_t ignore_ms = 0;  // for so long after the finger has left
+    std::optional<uint32_t> left_at_ms;
+    lv_indev_t* finger = nullptr;
     std::optional<Point> touched_at;  // what LVGL knows
     uint32_t busy_at_ms = 0;  // something else than a touch kept the setup open, latest
     uint32_t online_at_ms = last_uptime_ms;  // latest
@@ -85,7 +99,8 @@ struct App::State {
     explicit State(Platform& platform)
         : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
-          phone(platform, setup), login(platform), web(platform, setup, login, settings) {
+          phone(platform, setup), login(platform), web(platform, setup, login, settings),
+          backlight(platform) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -99,12 +114,13 @@ struct App::State {
 
         lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_COVER, 0);
 
-        lv_indev_t* touch = lv_indev_create();
-        lv_indev_set_type(touch, LV_INDEV_TYPE_POINTER);
-        lv_indev_set_user_data(touch, this);
-        lv_indev_set_read_cb(touch, read_touch);
+        finger = lv_indev_create();
+        lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_user_data(finger, this);
+        lv_indev_set_read_cb(finger, read_touch);
         // Quick typing needs more than the default of 30 times a second.
-        lv_timer_set_period(lv_indev_get_read_timer(touch), 15);
+        lv_timer_set_period(lv_indev_get_read_timer(finger), 15);
+        rotate();
 
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
             take_dates(std::move(*schedule));
@@ -136,7 +152,10 @@ struct App::State {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
                                         updater->key_rejected()});
         });
-        if (!web.take_change() || !main_screen) return;
+        if (!web.take_change()) return;
+        rotate();
+        use();
+        if (!main_screen) return;
         // So that the change can be seen at once, unless somebody is about to erase everything.
         if (settings_screen && settings_screen->shows_list()) settings_screen.reset();
         main_screen->configure(setup.language(), settings);
@@ -240,8 +259,55 @@ struct App::State {
         }
     }
 
+    void rotate() {
+        const bool wanted = settings.rotated;
+        if (rotated == wanted) return;
+        rotated = wanted;
+        platform.set_rotated(wanted);
+        lv_indev_wait_release(finger);  // it is somewhere else now
+        lv_obj_invalidate(lv_screen_active());
+    }
+
+    // Keeps the display on, but does not wake it: somebody may be asleep next to it.
+    void use() {
+        if (!dark) used_at_ms = last_uptime_ms;
+    }
+
+    void update_light(std::optional<std::time_t> utc_time) {
+        if (setup.connecting() || setup.checking() || phone.being_filled_in()) use();
+        // Reading a PIN or looking for a password takes longer than a glance. The settings close by
+        // themselves. The last page of the setup may stay for days, until there are dates.
+        const bool setting_up = settings_screen ||
+                                (setup_screen && setup.step() != Setup::Step::kFinished);
+        night = is_night(settings, utc_time);
+        const uint32_t idle_ms = last_uptime_ms - used_at_ms;
+        dark = night && idle_ms > (setting_up ? kSetupIdleMs : kAwakeMs);
+        if (idle_ms > kSetupIdleMs) {
+            used_at_ms = last_uptime_ms - kSetupIdleMs - 1;  // long ago, also when the uptime wraps
+        }
+        backlight.update(settings, dark);
+    }
+
+    // Whether the app may see what the finger does.
+    bool heeds(const Touch& touch) {
+        if (touch.finger == Touch::Finger::kThere) {
+            if (dark) {
+                ignore_touch = true;
+                ignore_ms = kWakingEndsMs;
+            }
+            used_at_ms = last_uptime_ms;
+        }
+        if (touch.finger != Touch::Finger::kNone) {
+            left_at_ms.reset();
+        } else {
+            if (!left_at_ms) left_at_ms = last_uptime_ms;
+            if (last_uptime_ms - *left_at_ms >= ignore_ms) ignore_touch = false;
+        }
+        return !ignore_touch;
+    }
+
     void update_led() {
-        const Color next = led_colors.empty()
+        const Color next = led_colors.empty() || night
                                ? Color{0, 0, 0}
                                : led_pulse(led_colors, last_uptime_ms - led_started_ms,
                                            settings.led_brightness);
@@ -269,8 +335,7 @@ struct App::State {
         // For anything but the confirmation of a reset the finger is still where it was: a single
         // failed look must not break a tap.
         if (known) state->touched_at.reset();
-        if (touch.finger == Touch::Finger::kNone) state->ignore_touch = false;
-        if (touch.finger == Touch::Finger::kThere && !state->ignore_touch) {
+        if (state->heeds(touch) && touch.finger == Touch::Finger::kThere) {
             state->touched_at = touch.point;
         }
         const std::optional<Point>& point = state->touched_at;
@@ -327,6 +392,7 @@ void App::update() {
         state_->take_dates(std::move(*schedule));
     }
     state_->show_screen(utc_time);
+    state_->update_light(utc_time);
     state_->update_led();
     lv_timer_handler();
 }

@@ -63,6 +63,27 @@ summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
 <p id="reminder-done" class="done" role="status"></p>
 <div class="row"><button class="main" data-t="save"></button></div>
 </form>
+<form id="display">
+<h2 data-t="display"></h2>
+<label class="check"><input type="checkbox" id="auto_brightness"><span data-t="auto_brightness"></span></label>
+<div id="fixed">
+<label for="brightness" data-t="brightness"></label>
+<input id="brightness" type="range" min="10" max="100" step="5">
+<output id="brightness-percent" for="brightness"></output>
+</div>
+<label class="check"><input type="checkbox" id="rotated"><span data-t="rotated"></span></label>
+<label class="check"><input type="checkbox" id="night_mode" aria-describedby="night-hint"><span data-t="night_mode"></span></label>
+<small id="night-hint" data-t="night_hint"></small>
+<div id="night">
+<label for="night_start" data-t="night_start"></label>
+<input id="night_start" type="time" required>
+<label for="night_end" data-t="night_end"></label>
+<input id="night_end" type="time" required>
+</div>
+<p id="display-problem" class="problem" role="alert"></p>
+<p id="display-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="save"></button></div>
+</form>
 <form id="bins">
 <h2 data-t="bins"></h2>
 <p data-t="bins_hint"></p>
@@ -145,7 +166,19 @@ function fill() {
   fillAddress(settings.address);
   for (const id of ["reminder_start", "reminder_end", "led_brightness"]) $(id).value = settings[id];
   showPercent();
+  for (const id of switches) $(id).checked = settings[id];
+  for (const id of ["brightness", ...nightTimes]) $(id).value = settings[id];
+  showDisplay();
   fillBins();
+}
+
+// What does not matter right now is not to be seen.
+const switches = ["auto_brightness", "rotated", "night_mode"], nightTimes = ["night_start", "night_end"];
+function showDisplay() {
+  $("fixed").hidden = $("auto_brightness").checked;
+  $("night").hidden = !$("night_mode").checked;
+  for (const id of nightTimes) $(id).disabled = !$("night_mode").checked; // or an empty one stops the form
+  $("brightness-percent").textContent = `${$("brightness").value} %`;
 }
 
 // Colour and tick of each type, by the names the device has for them.
@@ -266,6 +299,13 @@ $("reminder").onsubmit = (event) => {
   submit("reminder", () => change(data));
 };
 $("led_brightness").oninput = showPercent;
+$("display").oninput = showDisplay;
+$("display").onsubmit = (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(switches.map((id) => [id, $(id).checked ? "1" : "0"]));
+  for (const id of ["brightness", ...(data.night_mode === "1" ? nightTimes : [])]) data[id] = $(id).value;
+  submit("display", () => change(data));
+};
 $("bins").onsubmit = (event) => {
   event.preventDefault();
   submit("bins", () => change(binEntries()));

@@ -34,7 +34,7 @@ uint32_t checksum(const std::string& text) {
 
 template <typename... Values>
 std::string format(const char* pattern, Values... values) {
-    char text[400];
+    char text[450];
     std::snprintf(text, sizeof text, pattern, values...);
     return text;
 }
@@ -204,6 +204,12 @@ std::string DevConsole::execute(const std::string& command) {
         platform_.set_led({level(a), level(b), level(c)});
         return "ok";
     }
+    if (name == "simulate-light") {  // without a number the sensor counts again
+        platform_.simulate_light(arguments.empty()
+                                     ? std::nullopt
+                                     : std::optional<int>(std::atoi(arguments.c_str())));
+        return "ok";
+    }
     if (name == "wifi-outage") {
         return platform_.wifi().simulate_outage(arguments == "1") ? "ok" : "error try again";
     }
@@ -244,11 +250,11 @@ std::string DevConsole::info() {
     const Color led = platform_.led();
     const WebServer* phones =
         platform_.other_web_server() ? platform_.other_web_server() : platform_.web_server();
-    return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d time=%lld "
+    return format("uptime_ms=%lu display=%s touch_id=%s light=%d backlight=%d led=%d,%d,%d online=%d time=%lld "
                   "free=%u block=%u low_free=%u low_block=%u app_stack=%u pause_ms=%lu "
                   "wifi_status=%d wifi_losses=%d wifi_reason=%d hotspot=%d phones=%d answering=%d",
                   millis(), display.is_ili9341() ? "ILI9341" : "unknown",
-                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
+                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(), platform_.backlight(),
                   led.red, led.green, led.blue, platform_.online(),
                   static_cast<long long>(std::time(nullptr)), free_memory(), largest_free_block(),
                   MemoryProbe::lowest_free(), MemoryProbe::lowest_block(),
