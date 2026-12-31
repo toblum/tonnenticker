@@ -59,7 +59,7 @@ Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen
 - Der Nachtmodus ist **standardmäßig aus**. Display und LED arbeiten also auch nachts normal.
 - Wer ihn einschaltet, bekommt von 22 bis 6 Uhr ein dunkles Display und eine dunkle LED, auch in der **Rausstell-Phase**. Die Zeiten sind einstellbar und gelten nach der Uhr an der Wand, auch bei der Zeitumstellung. Sind beide gleich oder ist die Uhrzeit unbekannt, bleibt es hell.
 - Antippen weckt das Display und löst sonst nichts aus, egal wie lange der Finger bleibt oder ob er zweimal tippt. Es wird 30 Sekunden nach der letzten Berührung wieder dunkel. Die LED bleibt dabei aus.
-- Einstellungen und Einrichtung bleiben auch nachts an, solange jemand damit arbeitet, ob am Display oder am Handy: bis fünf Minuten nach der letzten Eingabe. Änderungen in der Weboberfläche halten ein helles Display an, wecken ein dunkles aber nicht, denn daneben schläft vielleicht jemand.
+- Einstellungen und Einrichtung bleiben auch nachts an, solange jemand damit arbeitet, ob am Display oder am Handy: bis fünf Minuten nach der letzten Eingabe. Änderungen in der Weboberfläche halten ein helles Display an, wecken ein dunkles aber nicht, denn daneben schläft vielleicht jemand. Nur ein Update der Firmware macht es hell, weil dabei der Stecker drin bleiben muss.
 
 ### Drehung
 
