@@ -467,12 +467,14 @@ static void test_tells_apart_why_there_are_no_dates() {
     };
     PcPlatform platform;
     platform.set_online(true);
-    DatesRequest request(platform);
+    HttpClient client(platform);
+    DatesRequest request(platform, client);
     const auto fetch = [&](const PcPlatform::Answer& answer) {
         platform.set_server([&](const HttpRequest&) { return answer; });
         TEST_ASSERT_TRUE(request.start(kTownHall));
         TEST_ASSERT_FALSE(request.poll().has_value());
         platform.advance(1000);
+        client.update();
         return *request.poll();
     };
     for (const auto& expected : cases) {

@@ -35,7 +35,7 @@ Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und 
 
 ```sh
 pio test -e test                  # App-Kern
-.pio/build/test/program address   # danach auch einzelne Gruppen, siehe test/test_app/test_main.cpp
+python3 test/pc_tests.py          # danach dasselbe in Teilen und am Stück, zählt die Tests
 pio run -e simulator && python3 test/simulator_test.py
 python3 test/privacy_check_test.py
 python3 test/board_tool_test.py   # ohne Board
@@ -52,7 +52,16 @@ app.platform.save_png(".pio/screenshots/choose-wifi.png");
 
 Eine binable-Antwort und die Sprache nimmt `AppDriver` als weitere Angaben entgegen. `tap()` findet auch Tasten der Bildschirmtastatur, `type()` sucht jedes Zeichen selbst auf ihren Seiten. `app.platform.set_networks()` gibt die WLANs in Reichweite vor. `layout_problem()` meldet abgeschnittene und überlappende Texte. Die Bilder der Tests liegen in `.pio/screenshots`.
 
-`test/fixtures` enthält echte Antworten öffentlicher Adressen. Automatische Tests rufen weder binable noch OpenPLZ auf.
+`test/fixtures` enthält echte Antworten öffentlicher Adressen. `pc_tests.py` führt jeden Test zweimal aus: in vier Prozessen nebeneinander und noch einmal alle in einem. Ein Absturz oder ein ausgelassener Test gilt als Fehler. Speicherfehler findet derselbe Lauf mit einem eigenen Build:
+
+```sh
+export PLATFORMIO_BUILD_DIR=/tmp/tonnenticker-asan PLATFORMIO_BUILD_FLAGS=-fsanitize=address,undefined
+pio test -e test --without-testing && python3 test/pc_tests.py $PLATFORMIO_BUILD_DIR/test/program
+```
+
+LVGL gibt es nur einmal pro Programm, deshalb darf ein Test nie zwei `AppDriver` gleichzeitig haben.
+
+Automatische Tests rufen weder binable noch OpenPLZ auf.
 
 ## Firmware
 
@@ -168,6 +177,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/location.h` | gespeicherte Adresse, Zeitzone und API-Key |
 | `lib/core/src/dates_updater.h` | wann abgerufen wird und was gespeichert bleibt |
 | `lib/core/src/dates_request.h` | ein einzelner Abruf mit Ergebnis oder Fehlergrund |
+| `lib/core/src/http_client.h` | besitzt die eine laufende Anfrage, auch wenn ihr Auftraggeber verschwindet |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
 | `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
 | `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache und WLAN, Bausteine in `setup_pages.h` |
@@ -196,7 +206,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
-- Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden.
+- Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
 - Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft er ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.

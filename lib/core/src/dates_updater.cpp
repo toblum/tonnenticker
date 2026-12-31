@@ -34,8 +34,8 @@ bool has_date_from(const Schedule& schedule, Day day) {
 
 }  // namespace
 
-DatesUpdater::DatesUpdater(Platform& platform)
-    : platform_(platform), location_(load_location(platform)), request_(platform) {
+DatesUpdater::DatesUpdater(Platform& platform, HttpClient& client)
+    : platform_(platform), location_(load_location(platform)), request_(platform, client) {
     load_record();
 }
 

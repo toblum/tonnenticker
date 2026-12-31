@@ -198,7 +198,6 @@ void AddressScreen::entered(const std::string& entry) {
 }
 
 void AddressScreen::choose(size_t index) {
-    const StreetLookup& lookup = setup_.street_lookup();
     switch (page_) {
         case Page::kCountries:
             if (index < countries_.size()) choose_country(*countries_[index]);
@@ -215,8 +214,8 @@ void AddressScreen::choose(size_t index) {
             }
             break;
         case Page::kPlaces:
-            if (index < lookup.places().size()) {
-                choose_city(lookup.places()[index]);
+            if (index + 1 < offered_.size()) {
+                choose_city(offered_[index]);
             } else {  // none of these
                 address_.city.clear();
                 page_ = Page::kCity;
@@ -224,14 +223,17 @@ void AddressScreen::choose(size_t index) {
             break;
         case Page::kStreet:
         case Page::kStreets:
-            if (index < lookup.streets().size()) choose_street(lookup.streets()[index]);
+            if (index < offered_.size()) choose_street(std::string(offered_[index]));
             break;
         default: break;
     }
 }
 
 void AddressScreen::choose_country(const Country& country) {
-    if (country_ != &country) address_ = {};  // nothing of it can be right
+    if (country_ != &country) {  // nothing of it can be right
+        address_ = {};
+        setup_.street_lookup().clear();
+    }
     country_ = &country;
     address_.country = country.code;
     correcting_ = false;
@@ -252,7 +254,12 @@ void AddressScreen::after_zip() {
 
 void AddressScreen::choose_city(const std::string& city) {
     address_.city = city;
-    proceed(Page::kStreet);
+    const InputProblem problem = setup_.check_city(city);  // suggestions have no limit
+    if (problem == InputProblem::kNone) {
+        proceed(Page::kStreet);
+    } else {
+        show_problem_at_field(problem);
+    }
 }
 
 void AddressScreen::choose_street(const std::string& street) {
@@ -262,7 +269,22 @@ void AddressScreen::choose_street(const std::string& street) {
 
 void AddressScreen::check() {
     page_ = Page::kOverview;
-    setup_.check_address(address_, time_zone_);
+    const InputProblem problem = setup_.check_address(address_, time_zone_);
+    if (problem == InputProblem::kNone) return;
+    correcting_ = true;
+    show_problem_at_field(problem);
+}
+
+void AddressScreen::show_problem_at_field(InputProblem problem) {
+    problem_ = problem;
+    switch (problem) {
+        case InputProblem::kCityMissing:
+        case InputProblem::kCityTooLong: page_ = Page::kCity; break;
+        case InputProblem::kStreetMissing:
+        case InputProblem::kStreetTooLong: page_ = Page::kStreet; break;
+        case InputProblem::kHouseNumberTooLong: page_ = Page::kHouseNumber; break;
+        default: page_ = Page::kZip;
+    }
 }
 
 void AddressScreen::changed() {
@@ -295,8 +317,9 @@ void AddressScreen::show_suggestions() {
     }
     if (!StreetLookup::covers(address_.country)) return;
     const StreetLookup& lookup = setup_.street_lookup();
-    if (!lookup.streets().empty()) {
-        input_->show_suggestions(lookup.streets());
+    offered_ = lookup.streets();
+    if (!offered_.empty()) {
+        input_->show_suggestions(offered_);
         return;
     }
     switch (lookup.streets_state()) {
@@ -321,7 +344,7 @@ void AddressScreen::build(Page page) {
         case Page::kTimeZones: {
             std::vector<std::string> rows;
             for (const TimeZone& zone : country_->time_zones) rows.push_back(zone.cities);
-            build_list(text().choose_time_zone, std::move(rows));
+            build_list(text().choose_time_zone, rows);
             break;
         }
         case Page::kZip: {
@@ -346,9 +369,9 @@ void AddressScreen::build(Page page) {
                               kTypeCity, text().type_yourself);
             break;
         case Page::kPlaces: {
-            std::vector<std::string> rows = lookup.places();
-            rows.push_back(text().other_place);  // see choose()
-            build_list(text().choose_place, std::move(rows));
+            offered_ = lookup.places();
+            offered_.push_back(text().other_place);  // see choose()
+            build_list(text().choose_place, offered_);
             break;
         }
         case Page::kCity: {
@@ -368,7 +391,7 @@ void AddressScreen::build(Page page) {
             changed();
             show_suggestions();
             break;
-        case Page::kStreets: build_list(text().choose_street, lookup.streets()); break;
+        case Page::kStreets: build_list(text().choose_street, offered_); break;
         case Page::kHouseNumber:
             build_input({format(text().house_number_format, address_.street), address_.house_number,
                          correcting_ ? text().next : text().check_address, false,
@@ -380,6 +403,10 @@ void AddressScreen::build(Page page) {
             add_rolling_bin(root_);
             break;
         case Page::kFailure: build_failure(); break;
+    }
+    if (input_ && problem_ != InputProblem::kNone) {
+        input_->show_problem(describe(problem_, text()));
+        problem_ = InputProblem::kNone;
     }
 }
 
@@ -401,10 +428,10 @@ void AddressScreen::build_countries() {
               {names(countries_, setup_.language()), kFirstItem, 2, kLikelyCountries});
 }
 
-void AddressScreen::build_list(const char* title, std::vector<std::string> rows) {
+void AddressScreen::build_list(const char* title, const std::vector<std::string>& rows) {
     add_header(root_, title);
     add_header_button(root_, 0, kIconBack, kBack);
-    add_tiles(add_list(root_), {std::move(rows), kFirstItem});
+    add_tiles(add_list(root_), {rows, kFirstItem});
 }
 
 void AddressScreen::build_overview() {

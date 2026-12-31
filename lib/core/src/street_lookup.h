@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "http_client.h"
 #include "json_reader.h"
 #include "platform.h"
 
@@ -21,7 +22,7 @@ public:
         kFailed,  // not reachable, too slow or no sensible answer
     };
 
-    explicit StreetLookup(Platform& platform) : platform_(platform) {}
+    StreetLookup(Platform& platform, HttpClient& client) : platform_(platform), call_(client) {}
     StreetLookup(const StreetLookup&) = delete;
     StreetLookup& operator=(const StreetLookup&) = delete;
 
@@ -51,6 +52,9 @@ public:
     // Nobody waits any longer. A running request still has to end before others can start.
     void stop();
 
+    // Forgets all results as well.
+    void clear();
+
 private:
     struct Search {
         State state = State::kIdle;
@@ -65,7 +69,9 @@ private:
     void reset(Search& search);
     void ask(Search& search, std::string url, uint32_t delay_ms);
     void ask_for_streets();
+    void abandon(const Search& search);
     void poll();
+    void keep(const std::string& name);
     void finish(Search& search, bool valid);
     void match_streets();
 
@@ -81,9 +87,11 @@ private:
     std::vector<std::string> matches_;
     // One request at a time
     Search* running_ = nullptr;
-    bool wanted_ = false;  // whether anybody still waits for its answer
+    HttpCall call_;
     std::optional<JsonReader> json_;
     std::vector<std::string> found_;
+    size_t found_bytes_ = 0;
+    bool too_much_ = false;  // more than was asked for
 };
 
 }  // namespace tonnenticker

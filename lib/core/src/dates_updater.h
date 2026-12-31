@@ -17,14 +17,11 @@ namespace tonnenticker {
 class DatesUpdater {
 public:
     // Does nothing without a stored location. Create a new one after the location has changed.
-    explicit DatesUpdater(Platform& platform);
+    DatesUpdater(Platform& platform, HttpClient& client);
 
     // Call continuously. Returns new dates, and fetches them again soon if they could not be stored.
     // `current` are the dates known so far, or null.
     std::optional<Schedule> update(std::optional<std::time_t> now, const Schedule* current);
-
-    // Whether a request is running. Then update() must go on, others cannot start one.
-    bool busy() const { return request_.running(); }
 
     // Stores dates that somebody else has just fetched for this location. Returns them without
     // those in the past.

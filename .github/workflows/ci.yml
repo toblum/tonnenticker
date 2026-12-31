@@ -48,6 +48,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: pio test -e test
+      - run: python3 test/pc_tests.py
       - run: pio run -e simulator
       - run: python3 test/simulator_test.py
       - run: python3 test/board_tool_test.py

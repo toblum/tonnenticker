@@ -53,15 +53,17 @@ std::optional<uint32_t> seconds_to_wait(const HttpResult& result,
 bool DatesRequest::start(const Location& location) {
     if (running()) return false;
     provider_.emplace();
-    if (platform_.start_http(provider_->request(location))) return true;
+    if (call_.start(provider_->request(location),
+                    [this](std::string_view piece) { provider_->read(piece); })) {
+        return true;
+    }
     provider_.reset();
     return false;
 }
 
 std::optional<DatesRequest::Result> DatesRequest::poll() {
     if (!running()) return std::nullopt;
-    const std::optional<HttpResult> http =
-        platform_.poll_http([this](std::string_view piece) { provider_->read(piece); });
+    const std::optional<HttpResult> http = call_.poll();
     if (!http) return std::nullopt;
 
     Result result{};

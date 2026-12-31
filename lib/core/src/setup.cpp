@@ -36,12 +36,12 @@ std::optional<Language> load_language(Platform& platform) {
     return std::nullopt;
 }
 
-Setup::Setup(Platform& platform)
+Setup::Setup(Platform& platform, HttpClient& client)
     : platform_(platform),
       ssid_(platform.wifi_ssid()),
-      street_lookup_(platform),
+      street_lookup_(platform, client),
       location_(load_location(platform).value_or(Location{})),
-      request_(platform) {
+      request_(platform, client) {
     const std::optional<Language> language = load_language(platform);
     language_ = language.value_or(Language::kGerman);
     enter(language ? first_missing_step() : Step::kLanguage);

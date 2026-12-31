@@ -12,6 +12,7 @@ namespace tonnenticker {
 namespace {
 
 constexpr size_t kPageSize = 50;  // the most the server allows
+constexpr size_t kLargestPage = 6000;  // bytes in the names, three times the usual
 constexpr uint32_t kPatienceMs = 8000;
 constexpr int kTimeoutMs = 5000;
 constexpr uint32_t kTypingPauseMs = 300;
@@ -95,8 +96,14 @@ bool StreetLookup::covers(const std::string& country) {
 }
 
 void StreetLookup::reset(Search& search) {
-    if (running_ == &search) wanted_ = false;
+    abandon(search);
     search = {};
+}
+
+void StreetLookup::abandon(const Search& search) {
+    if (running_ != &search) return;
+    call_.abandon();
+    running_ = nullptr;
 }
 
 void StreetLookup::set_postal_code(const std::string& country, const std::string& zip) {
@@ -108,15 +115,20 @@ void StreetLookup::set_postal_code(const std::string& country, const std::string
 }
 
 void StreetLookup::stop() {
-    wanted_ = false;
     for (Search* search : {&places_, &streets_}) {
         if (search->state == State::kSearching) reset(*search);
     }
     ++revision_;
 }
 
+void StreetLookup::clear() {
+    set_postal_code("", "");
+    match_streets();
+    ++revision_;
+}
+
 void StreetLookup::ask(Search& search, std::string url, uint32_t delay_ms) {
-    if (running_ == &search) wanted_ = false;
+    abandon(search);
     search.state = State::kSearching;
     search.url = std::move(url);
     search.asked_at_ms = platform_.uptime_ms();
@@ -149,7 +161,7 @@ void StreetLookup::find_streets(const std::string& country, const std::string& z
 void StreetLookup::ask_for_streets() {
     // Without any letter the answer is complete in small places, so suggestions come at once.
     if (!beginning_.empty() && beginning_.size() < kShortestBeginning) {
-        if (running_ == &streets_) wanted_ = false;
+        abandon(streets_);
         if (streets_.state != State::kDone) streets_.state = State::kIdle;
         return;
     }
@@ -174,33 +186,44 @@ void StreetLookup::update() {
         if (search->state != State::kSearching) continue;
         const uint32_t waited_ms = platform_.uptime_ms() - search->asked_at_ms;
         if (waited_ms > kPatienceMs) {
-            if (running_ == search) wanted_ = false;
+            abandon(*search);
             finish(*search, false);
         } else if (!running_ && waited_ms >= search->delay_ms) {
             HttpRequest request{search->url, ""};
             request.timeout_ms = kTimeoutMs;
-            if (!platform_.start_http(request)) return;  // busy, try again
+            if (!call_.start(request, [this](std::string_view piece) { json_->read(piece); })) {
+                return;  // busy, try again
+            }
             running_ = search;
-            wanted_ = true;
             found_.clear();
+            found_bytes_ = 0;
+            too_much_ = false;
             // An array of objects, whose other values are objects of their own
             json_.emplace([](const JsonReader::Path&) {},
                           [this](const JsonReader::Path& path, const std::string& value) {
-                              if (path.size() == 2 && path[1] == "name") found_.push_back(value);
+                              if (path.size() == 2 && path[1] == "name") keep(value);
                           });
         }
     }
 }
 
+void StreetLookup::keep(const std::string& name) {
+    found_bytes_ += name.size();
+    if (found_.size() == kPageSize || found_bytes_ > kLargestPage) {
+        too_much_ = true;
+        found_.clear();
+    }
+    if (!too_much_) found_.push_back(name);
+}
+
 void StreetLookup::poll() {
-    const std::optional<HttpResult> result =
-        platform_.poll_http([this](std::string_view piece) { json_->read(piece); });
+    const std::optional<HttpResult> result = call_.poll();
     if (!result) return;
     Search& search = *running_;
-    const bool valid = result->status == 200 && json_->complete();
+    const bool valid = result->status == 200 && json_->complete() && !too_much_;
     running_ = nullptr;
     json_.reset();
-    if (wanted_) finish(search, valid);
+    finish(search, valid);
     found_ = {};
 }
 
@@ -210,6 +233,7 @@ void StreetLookup::finish(Search& search, bool valid) {
     search.names.clear();
     if (valid) {
         for (const std::string& name : found_) {
+            if (!is_utf8(name)) continue;
             const std::string clean = &search == &places_ ? without_district(name)
                                       : country_ == "DE"  ? without_abbreviation(name)
                                                           : name;

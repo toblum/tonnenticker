@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "binable.h"
+#include "http_client.h"
 #include "location.h"
 #include "platform.h"
 #include "provider.h"
@@ -22,9 +23,9 @@ public:
         std::optional<uint32_t> wait_s;    // the server wants no further request before that
     };
 
-    explicit DatesRequest(Platform& platform) : platform_(platform) {}
+    DatesRequest(Platform& platform, HttpClient& client) : platform_(platform), call_(client) {}
 
-    // False if the platform is busy with another request.
+    // False while another request is running.
     bool start(const Location& location);
     bool running() const { return provider_.has_value(); }
 
@@ -34,6 +35,7 @@ public:
 private:
     Platform& platform_;
     std::optional<Binable> provider_;  // while running
+    HttpCall call_;
 };
 
 }  // namespace tonnenticker

@@ -40,11 +40,20 @@ public:
     explicit AppDriver(std::optional<std::time_t> time, const std::string& response = "",
                        const std::string& language = "de", const Settings& settings = {})
         : settings_(settings) {
+        TEST_ASSERT_FALSE_MESSAGE(app_, "LVGL is global, so only one app can exist at a time");
         platform.set_utc_time(time);
         if (!language.empty()) platform.store("language", language);
         if (!response.empty()) platform.store("response", response);
         restart();
     }
+
+    ~AppDriver() { app_.reset(); }
+    AppDriver(const AppDriver&) = delete;
+    AppDriver& operator=(const AppDriver&) = delete;
+
+    // Call before each test. A failed test jumps out without any destructor, which must not
+    // disturb the next one.
+    static void clean_up() { app_.reset(); }
 
     // Only what the platform has stored survives. The clock keeps running.
     void restart() {
@@ -181,7 +190,7 @@ public:
 
 private:
     const Settings settings_;
-    std::unique_ptr<App> app_;
+    static inline std::unique_ptr<App> app_;
 
     void type_character(const std::string& character) {
         if (!locate(character) && locate("abc")) tap("abc");

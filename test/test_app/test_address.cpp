@@ -150,11 +150,78 @@ static void test_districts_of_a_town_count_as_one_place() {
     app.type_zip("Österreich", "8010");
     const std::vector<std::string>& texts = *shown_tiles();
     TEST_ASSERT_EQUAL(1, std::count(texts.begin(), texts.end(), "Graz"));
+}
 
-    AddressSetup swiss;
-    swiss.places = ok(directory({"Lausanne 25", "Lausanne 26"}));
-    swiss.type_zip("Schweiz", "1000");
-    ASSERT_SHOWS(swiss, "Straße in 1000 Lausanne");
+static void test_numbers_of_a_swiss_town_count_as_one_place() {
+    AddressSetup app;
+    app.places = ok(directory({"Lausanne 25", "Lausanne 26"}));
+    app.type_zip("Schweiz", "1000");
+    ASSERT_SHOWS(app, "Straße in 1000 Lausanne");
+}
+
+static void test_a_directory_that_never_ends_is_refused() {
+    AddressSetup app;
+    app.all_streets = app.some_streets = ok(directory(std::vector<std::string>(1500, "Am X")));
+    app.type_zip("Deutschland", "28195");
+    app.run_for(1500);
+    ASSERT_SHOWS(app, "Gerade keine Vorschläge, bitte ganz eintippen");
+}
+
+static void test_damaged_characters_in_the_directory_do_no_harm() {
+    AddressSetup app;
+    // The first byte of an umlaut, followed by something else or by nothing
+    app.all_streets = ok(directory({"\xC3" "Allee", "Weg \xC3", "Alter Weg"}));
+    app.type_zip("Deutschland", "28195");
+    app.run_for(1500);
+    TEST_ASSERT_TRUE(locate("Alter Weg"));
+    TEST_ASSERT_FALSE(locate("Weg \xC3"));
+    app.type("al");
+    ASSERT_SHOWS(app, "Alter Weg");
+}
+
+static void test_a_late_answer_does_not_change_what_a_row_means() {
+    AddressSetup app;
+    app.type_zip("Deutschland", "28195");
+    app.run_for(1500);
+    app.type("a");
+    app.some_streets = ok(directory({"Am Anfang", "Am Brill", "Am Dom", "Am Wandrahm"}));
+    app.platform.set_answer_time(3000);
+    app.type("m");
+    app.run_for(600);  // the search is on its way, the list still shows earlier streets
+    app.tap("+4");
+    TEST_ASSERT_EQUAL_STRING("Am Wandrahm", shown_tiles()->at(5).c_str());
+    app.run_for(4000);
+    app.tap_in_list("Am Wandrahm");
+    ASSERT_SHOWS(app, "Hausnummer, Am Wandrahm");
+}
+
+static void test_places_do_not_survive_a_change_of_the_country() {
+    AddressSetup app;
+    app.places = ok(file("test/fixtures/openplz_de_places_21465.json"));
+    app.type_zip("Deutschland", "21465");
+    ASSERT_SHOWS(app, "Ort wählen");
+    app.tap(kIconBack);
+    app.tap(kIconBack);
+    app.tap_in_list("Belgien");
+    app.type("1000");
+    ASSERT_SHOWS(app, "Ort");
+    app.tap(kIconBack);
+    ASSERT_SHOWS(app, "Postleitzahl");
+}
+
+static void test_a_suggestion_that_is_too_long_is_not_ignored() {
+    AddressSetup app;
+    const std::string name = "Sankt Beispiel an der Langen Musterau im Oberen Hinterland";
+    app.places = ok(directory({name}));
+    app.type_zip("Deutschland", "28195");
+    ASSERT_SHOWS(app, "Höchstens 50 Zeichen");
+    app.tap("Weiter");  // the field has cut it
+    app.type("Test");
+    app.tap("Weiter");
+    app.check();
+    ASSERT_SHOWS(app, "Wertstoff");
+    TEST_ASSERT_TRUE(app.stored("address").find("\"Sankt Beispiel an der Langen") !=
+                     std::string::npos);
 }
 
 static void test_suggests_streets_while_typing() {
@@ -247,14 +314,15 @@ static void test_a_slow_lookup_holds_nobody_up() {
     app.tap("Prüfen");
     app.run_for(61000);
     ASSERT_SHOWS(app, "Wertstoff");
+}
 
-    // Without any tap it gives up by itself.
-    AddressSetup patient;
-    patient.platform.set_answer_time(30000);
-    patient.tap("Deutschland");
-    patient.type("28195");
-    patient.run_for(9000);
-    ASSERT_SHOWS(patient, "Suche nicht erreichbar. Ort:");
+static void test_a_slow_lookup_gives_up_by_itself() {
+    AddressSetup app;
+    app.platform.set_answer_time(30000);
+    app.tap("Deutschland");
+    app.type("28195");
+    app.run_for(9000);
+    ASSERT_SHOWS(app, "Suche nicht erreichbar. Ort:");
 }
 
 static void test_an_unknown_postal_code_can_still_be_used() {
@@ -388,6 +456,9 @@ static void test_the_time_zone_follows_the_country() {
         {"USA", "Honolulu", "10007", -600, -600},
         {"Kanada", "Vancouver, Victoria, Whitehorse", "V5Y 1V4", -420, -420},
         {"Kanada", "St. John’s", "V5Y 1V4", -210, -150},
+        {"Kanada", "Blanc-Sablon", "G0G 1C0", -240, -240},
+        {"Kanada", "Rankin Inlet, Resolute", "X0C 0G0", -360, -300},
+        {"Kanada", "Cambridge Bay", "X0B 0C0", -420, -360},
         {"Australien", "Sydney, Melbourne, Hobart", "2000", 660, 600},
         {"Australien", "Brisbane", "2000", 600, 600},
         {"Australien", "Darwin", "2000", 570, 570},
@@ -608,6 +679,25 @@ static void test_a_stored_address_can_be_changed_during_a_fetch() {
     TEST_ASSERT_TRUE(app.stored("address").find("\"12\"") != std::string::npos);
 }
 
+// The setup vanishes while its street lookup is still running.
+static void test_a_forgotten_lookup_does_not_block_later_requests() {
+    AddressSetup app;
+    save_location(app.platform, {{"Alt", "1", "28195", "Bremen", "DE"}, kDefaultTimeZone, ""});
+    app.platform.set_answer_time(5000);
+    app.restart();
+    app.tap("Adresse ändern");
+    app.run_for(6000);
+    app.tap("Alt");
+    app.run_for(500);
+    app.tap(kIconBack);
+    app.tap(kIconBack);
+    ASSERT_SHOWS(app, "Wertstoff");
+    TEST_ASSERT_EQUAL(1, app.count_requests("/Streets?"));
+    TEST_ASSERT_EQUAL(1, app.count_requests("binable"));
+    app.pass_hours(25);
+    TEST_ASSERT_EQUAL(2, app.count_requests("binable"));
+}
+
 static void test_the_wifi_is_named_when_it_is_lost() {
     AddressSetup app;
     save_location(app.platform, {{"Am Markt", "21", "28195", "Bremen", "DE"}, "", ""});
@@ -720,6 +810,14 @@ void run_address_tests() {
     RUN_TEST(test_a_unique_place_needs_no_tap);
     RUN_TEST(test_a_postal_code_with_several_places_asks_which);
     RUN_TEST(test_districts_of_a_town_count_as_one_place);
+    RUN_TEST(test_numbers_of_a_swiss_town_count_as_one_place);
+    RUN_TEST(test_a_directory_that_never_ends_is_refused);
+    RUN_TEST(test_damaged_characters_in_the_directory_do_no_harm);
+    RUN_TEST(test_a_late_answer_does_not_change_what_a_row_means);
+    RUN_TEST(test_places_do_not_survive_a_change_of_the_country);
+    RUN_TEST(test_a_suggestion_that_is_too_long_is_not_ignored);
+    RUN_TEST(test_a_slow_lookup_gives_up_by_itself);
+    RUN_TEST(test_a_forgotten_lookup_does_not_block_later_requests);
     RUN_TEST(test_suggests_streets_while_typing);
     RUN_TEST(test_a_small_place_has_suggestions_from_the_first_letter);
     RUN_TEST(test_one_request_covers_quick_typing);

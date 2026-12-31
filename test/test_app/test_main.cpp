@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-void setUp() {}
+void setUp() { tonnenticker::AppDriver::clean_up(); }
 void tearDown() {}
 
 void run_main_screen_tests();

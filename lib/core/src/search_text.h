@@ -15,6 +15,9 @@ std::string fold(std::string_view text);
 std::vector<size_t> find_matches(const std::vector<std::string>& names,
                                  const std::string& beginning);
 
+// Whether every character is whole.
+bool is_utf8(std::string_view text);
+
 // The number of characters in UTF-8, not of bytes.
 size_t count_characters(std::string_view text);
 

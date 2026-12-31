@@ -69,6 +69,7 @@ private:
     void go_back();
     void entered(const std::string& text);
     void choose(size_t index);
+    void show_problem_at_field(InputProblem problem);
     void choose_country(const Country& country);
     void choose_city(const std::string& city);
     void choose_street(const std::string& street);
@@ -83,7 +84,7 @@ private:
 
     void build(Page page);
     void build_countries();
-    void build_list(const char* title, std::vector<std::string> rows);
+    void build_list(const char* title, const std::vector<std::string>& rows);
     void build_input(TextInput::Options options);
     void build_overview();
     void build_failure();
@@ -100,6 +101,8 @@ private:
     Page page_;
     bool correcting_ = false;  // came from the overview and returns there
     std::vector<size_t> found_countries_;
+    std::vector<std::string> offered_;  // places or streets as shown, the lookup may be further
+    InputProblem problem_ = InputProblem::kNone;  // to be shown with the next page
     int tapped_ = 0;  // since the last call of show()
     std::optional<Page> shown_;
     uint32_t shown_lookup_ = 0;

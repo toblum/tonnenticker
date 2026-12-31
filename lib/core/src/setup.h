@@ -37,7 +37,7 @@ class Setup {
 public:
     enum class Step { kLanguage, kWifi, kAddress, kFinished };
 
-    explicit Setup(Platform& platform);
+    Setup(Platform& platform, HttpClient& client);
     Setup(const Setup&) = delete;
     Setup& operator=(const Setup&) = delete;
 
