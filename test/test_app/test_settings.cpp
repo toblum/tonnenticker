@@ -1,7 +1,9 @@
 #include "../support/app_driver.h"
 #include "../support/responses.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <functional>
 
 #include "location.h"
 
@@ -216,16 +218,45 @@ static void test_a_reminder_stays_undisturbed_without_the_router() {
     ASSERT_SHOWS(app, "Erledigt");
 }
 
-static void test_the_led_goes_on_reminding_behind_the_settings() {
-    Finished app(bremen(), "de", utc(2027, 1, 5, 15, 0));
-    app.tap(Point{20, 80});
-    ASSERT_SHOWS(app, "Einstellungen");
-    int brightest = 0;
-    for (int i = 0; i < 40; ++i) {
-        app.run_for(100);
-        brightest = std::max<int>(brightest, app.platform.led().blue);
+static Color brightest(AppDriver& app) {
+    Color most{0, 0, 0};
+    for (int i = 0; i < 140; ++i) {
+        app.run_for(50);
+        const Color now = app.platform.led();
+        most = {std::max(most.red, now.red), std::max(most.green, now.green),
+                std::max(most.blue, now.blue)};
     }
-    TEST_ASSERT_GREATER_THAN(100, brightest);
+    return most;
+}
+
+static void test_the_led_follows_the_reminder_behind_settings_and_wifi() {
+    const auto open_settings = [](Finished& app) { app.tap(kFreeSpot); };
+    const auto open_wifi = [](Finished& app) { app.open_wifi(); };
+    const auto open_phone = [](Finished& app) {
+        app.open_wifi();
+        app.tap("Per Handy einrichten");
+    };
+    const std::pair<const char*, std::function<void(Finished&)>> kScreens[] = {
+        {"Einstellungen", open_settings}, {"WLAN wählen", open_wifi}, {nullptr, open_phone}};
+    for (const auto& [title, open] : kScreens) {
+        Finished app(bremen(), "de", utc(2027, 1, 5, 13, 59, 30));  // it begins at 15:00 in Bremen
+        open(app);
+        const auto assert_open = [&, name = title] {
+            TEST_ASSERT_TRUE(name ? app.shows(name) : app.platform.hotspot().has_value());
+            ASSERT_SHOWS_NOT(app, "Heute rausstellen");
+        };
+        TEST_ASSERT_EQUAL(0, brightest(app).blue);
+        app.run_for(25 * 1000);
+        TEST_ASSERT_GREATER_THAN(100, brightest(app).blue);
+        assert_open();
+
+        app.set_time(utc(2027, 1, 6, 10, 59, 40));  // and ends at 12:00 the day after
+        TEST_ASSERT_GREATER_THAN(100, brightest(app).blue);
+        app.run_for(15 * 1000);
+        const Color after = brightest(app);
+        TEST_ASSERT_EQUAL(0, after.red + after.green + after.blue);
+        assert_open();
+    }
 }
 
 static void test_the_reset_erases_everything_and_starts_from_the_beginning() {
@@ -451,7 +482,7 @@ void run_settings_tests() {
     RUN_TEST(test_the_notice_goes_when_the_router_is_back);
     RUN_TEST(test_the_notice_fits_with_every_other_one);
     RUN_TEST(test_a_reminder_stays_undisturbed_without_the_router);
-    RUN_TEST(test_the_led_goes_on_reminding_behind_the_settings);
+    RUN_TEST(test_the_led_follows_the_reminder_behind_settings_and_wifi);
     RUN_TEST(test_the_reset_erases_everything_and_starts_from_the_beginning);
     RUN_TEST(test_no_number_of_taps_resets_anything);
     RUN_TEST(test_sliding_off_the_button_or_cancelling_keeps_everything);

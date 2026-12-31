@@ -167,7 +167,13 @@ struct App::State {
                 if (setup_screen->settings_wanted()) open_settings();
             }
         }
-        if (setup_screen || settings_screen) return;
+        if (setup_screen || settings_screen) {
+            // The LED reminds all the same.
+            if (main_screen && main_screen->follow(utc_time)) {
+                choose_led_colors(main_screen->reminder());
+            }
+            return;
+        }
         main_screen->set_language(setup.language());
         if (main_screen->show(utc_time, updater->outdated_since(utc_time), offline)) {
             choose_led_colors(main_screen->reminder());
