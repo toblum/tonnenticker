@@ -107,7 +107,9 @@ class BoardTest(unittest.TestCase):
         info = self.board.info()
         self.assertEqual("ILI9341", info["display"])
         self.assertEqual("b7", info["touch_id"], "expected a CST820")
-        self.assertTrue(0 < int(info["light"]) < 4095, info["light"])
+        # In bright light the sensor reads exactly 0, so this cannot tell it from a short circuit. At the
+        # other end, 4095 means that nothing pulls the pin down: no sensor, or total darkness.
+        self.assertLess(int(info["light"]), 4095, "The light sensor is missing or it is pitch dark.")
 
     def test_a_new_device_shows_the_same_as_the_simulator(self):
         simulator = Simulator()

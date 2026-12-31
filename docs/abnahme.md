@@ -88,7 +88,7 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 
 `python3 scripts/board.py info` zeigt den Messwert unter `light`. Kleiner heißt heller.
 
-- [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Beide Werte und den Wert bei normalem Raumlicht notieren.
+- [ ] Mit abgedecktem Sensor steigt der Wert deutlich, mit einer Lampe davor sinkt er. Bei hellem Tageslicht ist 0 normal. Bleibt der Wert auch im Dunkeln bei 0, ist der Sensor defekt, das erkennt `test/board_test.py` nicht. Beide Werte und den Wert bei normalem Raumlicht notieren.
 
 ## Web-Flasher
 
