@@ -9,6 +9,7 @@ Parts, all of them without a choice:
   crash        firmware that crashes: before setup(), in it and later (three minutes)
   hang         firmware that hangs or cannot be updated any more (nine minutes: the board waits for two
                minutes each time)
+  reset        reset to factory settings during the trial and in the second slot (four minutes)
   memory       free memory while a file arrives together with a request for the dates (three minutes)
 
 Every image is a copy of .pio/build/dev/firmware.bin with another version, and some with a fault, see
@@ -36,12 +37,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import board as board_tool  # noqa: E402
 from network_test import MEMORY_RESERVE, RESPONSE, StandIn  # noqa: E402
 from phone_test import ADDRESS as FORM, SlowPhone  # noqa: E402
+from reset_test import RESET, SETTINGS, Tester, assert_erased, reset  # noqa: E402
 from settings_test import KEPT, NAME, Browser, log_in, trust  # noqa: E402
 from setup_test import SetupFailed, User  # noqa: E402
 
 FIRMWARE = ROOT / ".pio/build/dev/firmware.bin"
 STATE = ("uptime_ms", "slot", "online", "wifi_losses", "wifi_reason", "pause_ms", "free", "answering")
-PARTS = ("good", "refused", "cuts", "crash", "hang", "memory")
+PARTS = ("good", "refused", "cuts", "crash", "hang", "reset", "memory")
 FAULT = b"tonnenticker-test-fault:"
 VERSION_AT, PROJECT_AT = 48, 80
 SLOTS = ("app0", "app1")
@@ -173,12 +175,12 @@ class Device:
             return json.loads(response.read())
 
     def install(self, version, fault=0):
-        """Up to the restart."""
+        """Up to the answer. Seven seconds later comes the restart."""
         since = time.monotonic()
         answer = self.upload(firmware(version, fault))
         expect(answer.get("version") == version, f"Refused: {answer}")
         self.browser.token = ""
-        return time.monotonic() - since
+        done(f"{version} installed after {time.monotonic() - since:.1f} s")
 
     def reset(self):
         """Like a power cut, but the flash chip keeps its power."""
@@ -296,8 +298,8 @@ def test_cuts(device):
         expect((device.slot(), device.browser.json("/hello")["version"]) == (before, version), "Changed.")
         done(f"reset after {size} bytes: as before")
     # From the answer on it is the new one that starts. A reset during its trial leads back.
-    for number, (moment, seconds) in enumerate((("before the restart", 0.3), ("in the boot loader", 2.4),
-                                               ("at the first start", 3.2), ("during the trial", 12))):
+    for number, (moment, seconds) in enumerate((("before the restart", 0.3), ("in the boot loader", 7.4),
+                                               ("at the first start", 8.2), ("during the trial", 17))):
         new = f"7.2.{number}-test"
         device.install(new)
         time.sleep(seconds)
@@ -334,6 +336,32 @@ def test_crash(device):
 
 def test_hang(device):
     fail(device, ((3, "sleeps in setup()"), (4, "busy for ever"), (6, "no web server")))
+
+
+def test_reset(device, areas=(RESET, SETTINGS)):
+    tester = Tester(device.board.port, device.ssid, device.password)
+    before, version = device.slot(), device.browser.json("/hello")["version"]
+    other = SLOTS[before == SLOTS[0]]
+    tester.fill()
+    device.connect()
+    device.install("7.4.0-test")
+    device.wait_for_version("7.4.0-test", trial=True)
+    # The restart that erases everything also ends the trial, so the previous firmware has to do it.
+    tester.hold_reset_button()
+    expect(device.slot() == other, "The trial is over already.")
+    tester.let_go()
+    assert_erased(tester, areas)
+    expect(device.slot() == before, "The wrong slot is running.")
+    done(f"reset during the trial: {version} has erased everything")
+
+    tester.fill()
+    device.connect()
+    device.install("7.4.1-test")
+    device.wait_for_version("7.4.1-test", seconds=80)
+    tester.assert_dates()
+    expect(device.slot() == other, "The wrong slot is running.")
+    reset(tester, areas)
+    expect(device.slot() == other, "The wrong slot is running.")
 
 
 def test_memory(device):

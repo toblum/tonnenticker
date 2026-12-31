@@ -207,7 +207,7 @@ Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerv
 ```sh
 pio run -e dev
 python3 test/update_test.py SSID_DATEI PASSWORT_DATEI            # alles, etwa 20 Minuten
-python3 test/update_test.py SSID_DATEI PASSWORT_DATEI refused    # nur ein Teil: good refused cuts crash hang memory
+python3 test/update_test.py SSID_DATEI PASSWORT_DATEI refused    # nur ein Teil: good refused cuts crash hang reset memory
 ```
 
 - Alle Dateien sind Kopien der gebauten Entwicklerversion mit einer anderen Versionsnummer. Ein einzelnes Byte darin schaltet einen Fehler ein, zum Beispiel einen Absturz vor `setup()`, siehe `src/device/test_fault.h`. In der veröffentlichten Firmware fehlt das.
