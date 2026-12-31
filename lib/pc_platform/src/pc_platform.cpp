@@ -39,6 +39,14 @@ bool PcPlatform::save(const char* key, std::string_view value) {
     return true;
 }
 
+bool PcPlatform::factory_reset() {
+    if (storage_broken_) return false;
+    stored_.clear();
+    stored_ssid_.clear();
+    reset_ = true;
+    return true;
+}
+
 const PcNetwork* PcPlatform::find_network(const std::string& ssid) const {
     for (const PcNetwork& network : networks_) {
         if (network.ssid == ssid) return &network;

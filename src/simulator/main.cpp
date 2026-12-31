@@ -116,7 +116,7 @@ std::unique_ptr<WebServer> open_server(int port) {
 class Simulator {
 public:
     explicit Simulator(const Options& options)
-        : platform_(prepare_platform(options)), app_(platform_) {
+        : platform_(prepare_platform(options)), app_(std::make_unique<App>(platform_)) {
         if (options.time_unknown) return;
         // The app has set its time zone by now, so this is local time as the app sees it.
         std::tm local_time = options.local_time.value_or(std::tm{});
@@ -170,7 +170,11 @@ private:
     void advance(uint32_t ms) {
         platform_.advance(ms);
         apply_touches();
-        app_.update();
+        app_->update();
+        if (!platform_.take_reset()) return;
+        app_.reset();  // only one can exist
+        platform_.restart();
+        app_ = std::make_unique<App>(platform_);
     }
 
     void apply_touches() {
@@ -223,7 +227,7 @@ private:
             request.origin = std::string("http://") + kHotspotAddress;
         }
         platform_.send_web(std::move(request));
-        app_.update();
+        app_->update();
         return platform_.receive_web().value_or(WebResponse{503});
     }
 
@@ -231,7 +235,7 @@ private:
         "Content-Type: text/plain\r\nCache-Control: no-store\r\n";
 
     PcPlatform platform_;
-    App app_;
+    std::unique_ptr<App> app_;
     std::string phone_address_;
     std::deque<std::optional<Point>> touches_;  // still to come, nothing means a release
     uint32_t touch_changed_at_ms_ = 0;          // since then pressed or released

@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include "factory_reset.h"
+
 namespace tonnenticker {
 
 namespace {
@@ -19,6 +21,7 @@ constexpr uint32_t kLongestWorkMs = 20000;
 }  // namespace
 
 void DevicePlatform::begin() {
+    carry_out_factory_reset();
     const esp_task_wdt_config_t watchdog{kLongestWorkMs, /*idle_core_mask=*/1 << 0,
                                          /*trigger_panic=*/true};
     esp_task_wdt_reconfigure(&watchdog);
@@ -37,7 +40,13 @@ void DevicePlatform::begin() {
     NetworkClock::begin();
 }
 
-uint32_t DevicePlatform::uptime_ms() { return millis(); }
+uint32_t DevicePlatform::uptime_ms() {
+#ifdef TONNENTICKER_DEV
+    return millis() + skipped_ms_;
+#else
+    return millis();
+#endif
+}
 
 bool DevicePlatform::load(const char* key, const Receiver& receiver) {
     if (!storage_.isKey(key)) return false;
@@ -50,6 +59,11 @@ bool DevicePlatform::load(const char* key, const Receiver& receiver) {
 bool DevicePlatform::save(const char* key, std::string_view value) {
     if (value.empty()) return !storage_.isKey(key) || storage_.remove(key);  // cannot be stored
     return storage_.putBytes(key, value.data(), value.size()) == value.size();
+}
+
+bool DevicePlatform::factory_reset() {
+    if (!request_factory_reset()) return false;
+    esp_restart();
 }
 
 bool DevicePlatform::start_hotspot(const std::string& ssid, const std::string& password) {

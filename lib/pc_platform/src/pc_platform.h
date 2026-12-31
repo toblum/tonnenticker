@@ -48,6 +48,8 @@ public:
     void set_online(bool online) { online_ = online; }
     // Comes next, then others.
     void set_random(uint32_t number) { random_ = number; }
+    // Whether the app has erased everything since the last call. Then it has to be restarted.
+    bool take_reset() { return std::exchange(reset_, false); }
     // What a restart does to the platform: a running request and the hotspot are lost.
     void restart() {
         answer_.reset();
@@ -86,6 +88,7 @@ public:
     std::optional<std::time_t> utc_time() override;
     bool load(const char* key, const Receiver& receiver) override;
     bool save(const char* key, std::string_view value) override;
+    bool factory_reset() override;
     void set_led(Color color) override { led_ = color; }
     uint32_t random() override { return std::exchange(random_, random_ * 1664525 + 1013904223); }
     bool online() override { return online_.value_or(find_network(stored_ssid_) != nullptr); }
@@ -122,6 +125,7 @@ private:
     std::optional<std::time_t> time_;
     std::map<std::string, std::string> stored_;
     bool storage_broken_ = false;
+    bool reset_ = false;
     std::vector<PcNetwork> networks_;
     std::string stored_ssid_;
     std::optional<uint64_t> scan_ends_at_ms_;

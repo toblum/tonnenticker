@@ -77,15 +77,24 @@ public:
     void run_for(uint32_t ms) {
         for (uint32_t passed = 0; passed < ms; passed += 5) {
             platform.advance(5);
-            app_->update();
+            update();
         }
+    }
+
+    // The same in larger steps, for some minutes.
+    void pass_seconds(int seconds) {
+        for (int i = 0; i < seconds * 4; ++i) {
+            platform.advance(250);
+            update();
+        }
+        run_for(200);
     }
 
     // For long periods: the app only runs every ten seconds.
     void pass_hours(double hours) {
         for (int i = 0; i < hours * 360; ++i) {
             platform.advance(10000);
-            app_->update();
+            update();
         }
         run_for(200);
     }
@@ -122,6 +131,7 @@ public:
             if (!is_drawn(label)) return "not on the screen: " + text;
             const lv_area_t area = coords(label);
             const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+            if (has_missing_character(text, font)) return "not in the font: " + text;
             lv_point_t needed;
             lv_text_get_size(&needed, text.c_str(), font, 0, 0, lv_area_get_width(&area),
                              LV_TEXT_FLAG_NONE);
@@ -171,6 +181,15 @@ public:
         run_for(1000);
     }
 
+    void hold(const std::string& text, uint32_t ms) {
+        const std::optional<lv_point_t> point = locate(text);
+        TEST_ASSERT_TRUE_MESSAGE(point, ("Nothing to hold: " + text).c_str());
+        platform.press({point->x, point->y});
+        run_for(ms);
+        platform.release();
+        run_for(300);
+    }
+
     // Finds each character on the pages of the keyboard.
     void type(const std::string& text) {
         for (size_t i = 0; i < text.size();) {
@@ -191,6 +210,11 @@ public:
 private:
     const Settings settings_;
     static inline std::unique_ptr<App> app_;
+
+    void update() {
+        app_->update();
+        if (platform.take_reset()) restart();
+    }
 
     void type_character(const std::string& character) {
         if (!locate(character) && locate("abc")) tap("abc");
@@ -233,6 +257,20 @@ private:
             if (lv_obj_t* found = find(lv_obj_get_child(object, i), text)) return found;
         }
         return nullptr;
+    }
+
+    static bool has_missing_character(const std::string& text, const lv_font_t* font) {
+        for (size_t i = 0; i < text.size();) {
+            const auto lead = static_cast<uint8_t>(text[i++]);
+            uint32_t letter = lead < 0x80 ? lead : lead < 0xE0 ? lead & 0x1F : lead & 0x0F;
+            while (i < text.size() && (text[i] & 0xC0) == 0x80) letter = letter << 6 | (text[i++] & 0x3F);
+            lv_font_glyph_dsc_t glyph;
+            if (letter >= ' ' && (!lv_font_get_glyph_dsc(font, &glyph, letter, 0) ||
+                                  glyph.is_placeholder)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Outside of a list, or cut by its edge

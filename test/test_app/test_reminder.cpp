@@ -246,6 +246,7 @@ static void test_a_double_tap_marks_as_done_only_once() {
     AppDriver app(utc(2027, 1, 5, 18, 0), bremen());
     app.tap(Point{160, 199});
     app.tap(Point{160, 199});
+    app.tap(Point{160, 20});  // or whatever is there now
     ASSERT_SHOWS(app, "Erledigt");
 }
 
@@ -364,7 +365,9 @@ static void test_done_collections_can_be_taken_back_on_their_card() {
     TEST_ASSERT_TRUE_MESSAGE(open != app.platform.png(), "no check appeared");
     app.tap("Heute");
     TEST_ASSERT_TRUE(open == app.platform.png());
-    app.tap("Fr 8. Jan");  // its time has not come yet
+    app.run_for(1000);
+    app.tap("Fr 8. Jan");  // its time has not come yet, so this is like any free spot
+    app.tap(kIconBack);
     TEST_ASSERT_TRUE(open == app.platform.png());
 }
 

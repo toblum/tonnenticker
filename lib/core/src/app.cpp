@@ -2,6 +2,7 @@
 
 #include <lvgl.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -18,6 +19,7 @@
 #include "main_screen.h"
 #include "packed_image.h"
 #include "phone_setup.h"
+#include "settings_screen.h"
 #include "setup.h"
 #include "setup_screen.h"
 
@@ -27,6 +29,13 @@ namespace {
 
 // Drawing takes a little longer with fewer, but the setup needs the memory.
 constexpr int kDrawBufferLines = 12;
+
+// A router needs some minutes to start, which is no reason to worry anybody.
+constexpr uint32_t kOfflineNoticeMs = 10 * 60 * 1000;
+// Without any touch the dates come back by themselves, or a reminder might be missed. Looking for
+// the password of the router takes longer.
+constexpr uint32_t kSettingsIdleMs = 60 * 1000;
+constexpr uint32_t kSetupIdleMs = 5 * 60 * 1000;
 
 void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
@@ -53,9 +62,16 @@ struct App::State {
     Setup setup;  // also later: the WiFi can be changed over USB at any time
     Improv improv;
     PhoneSetup phone;
-    std::optional<SetupScreen> setup_screen;  // while there are no dates
+    // Only one of these three is on the display.
+    std::optional<SetupScreen> setup_screen;  // while there are no dates or the WiFi is changed
+    std::optional<SettingsScreen> settings_screen;
+    std::optional<MainScreen> main_screen;  // hidden while there is another one
+    // A finger that is there at the start has just reset the device and means none of the buttons.
+    bool ignore_touch = true;
+    uint32_t busy_at_ms = 0;  // something else than a touch kept the setup open, latest
+    uint32_t online_at_ms = last_uptime_ms;  // latest
+    bool offline = false;  // for so long that the user should know
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
-    std::optional<MainScreen> main_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
     std::optional<Color> led;
@@ -88,12 +104,13 @@ struct App::State {
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
             show_dates(std::move(*schedule));
         } else {
-            setup_screen.emplace(lv_screen_active(), setup, phone, platform);
+            open_setup();
         }
     }
 
     ~State() {
         setup_screen.reset();
+        settings_screen.reset();
         lv_deinit();
     }
 
@@ -103,9 +120,87 @@ struct App::State {
             return;
         }
         setup_screen.reset();
+        settings_screen.reset();
         main_screen.emplace(lv_screen_active(), std::move(schedule),
                             load_language(platform).value_or(Language::kGerman), platform,
                             settings);
+    }
+
+    void open_setup() {
+        settings_screen.reset();
+        if (main_screen) main_screen->hide();
+        setup_screen.emplace(lv_screen_active(), setup, phone, platform);
+        busy_at_ms = last_uptime_ms;
+    }
+
+    void open_settings() {
+        setup_screen.reset();
+        if (main_screen) main_screen->hide();
+        settings_screen.emplace(lv_screen_active(), setup, platform);
+        busy_at_ms = last_uptime_ms;
+    }
+
+    void show_screen(std::optional<std::time_t> utc_time) {
+        watch_wifi();
+        close_when_idle();
+        if (settings_screen) {
+            settings_screen->show();
+            if (settings_screen->wifi_wanted()) {
+                open_setup();
+            } else if (settings_screen->closed()) {
+                settings_screen.reset();
+                if (!main_screen) open_setup();
+            }
+        }
+        if (setup_screen) {
+            // Without a stored network the way back leads to the language.
+            const bool left = setup.step() == Setup::Step::kFinished ||
+                              setup.step() == Setup::Step::kLanguage;
+            if (main_screen && left) {
+                setup_screen.reset();
+            } else {
+                setup_screen->show();
+                if (setup_screen->settings_wanted()) open_settings();
+            }
+        }
+        if (setup_screen || settings_screen) return;
+        main_screen->set_language(setup.language());
+        if (main_screen->show(utc_time, updater->outdated_since(utc_time), offline)) {
+            choose_led_colors(main_screen->reminder());
+        }
+        switch (main_screen->take_wish()) {
+            case MainScreen::Wish::kNone: break;
+            case MainScreen::Wish::kSettings: open_settings(); break;
+            case MainScreen::Wish::kChangeWifi:
+                setup.change_wifi();
+                open_setup();
+                break;
+        }
+    }
+
+    void watch_wifi() {
+        if (platform.online() || platform.wifi_ssid().empty()) {
+            online_at_ms = last_uptime_ms;
+            offline = false;
+        } else if (last_uptime_ms - online_at_ms > kOfflineNoticeMs) {
+            offline = true;  // remains, although the uptime wraps some day
+        }
+    }
+
+    void close_when_idle() {
+        if (!settings_screen && !(setup_screen && main_screen)) return;
+        if (setup.connecting() || setup.checking() || phone.in_use()) busy_at_ms = last_uptime_ms;
+        const uint32_t idle_ms = std::min(lv_display_get_inactive_time(nullptr),
+                                          last_uptime_ms - busy_at_ms);
+        if (settings_screen) {
+            if (idle_ms > kSettingsIdleMs) {
+                settings_screen.reset();
+                if (!main_screen) open_setup();
+            }
+        } else if (idle_ms > kSetupIdleMs && setup.step() == Setup::Step::kWifi) {
+            phone.stop();
+            setup.go_back();  // to the stored network
+        }
     }
 
     void choose_led_colors(const Collection* reminder) {
@@ -141,7 +236,9 @@ struct App::State {
 
     static void read_touch(lv_indev_t* indev, lv_indev_data_t* data) {
         auto* state = static_cast<State*>(lv_indev_get_user_data(indev));
-        const std::optional<Point> point = state->platform.touch();
+        std::optional<Point> point = state->platform.touch();
+        if (!point) state->ignore_touch = false;
+        if (state->ignore_touch) point.reset();
         data->state = point ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         if (point) {
             data->point.x = point->x;
@@ -183,13 +280,7 @@ void App::update() {
             state_->show_dates(std::move(*schedule));
         }
     }
-    if (main_screen) {
-        if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
-            state_->choose_led_colors(main_screen->reminder());
-        }
-    } else {
-        state_->setup_screen->show();
-    }
+    state_->show_screen(utc_time);
     state_->update_led();
     lv_timer_handler();
 }

@@ -26,6 +26,7 @@ public:
     std::optional<std::time_t> utc_time() override { return NetworkClock::utc_time(); }
     bool load(const char* key, const Receiver& receiver) override;
     bool save(const char* key, std::string_view value) override;
+    bool factory_reset() override;
     uint32_t random() override { return esp_random(); }
     bool online() override { return wifi_.online(); }
     void start_wifi_scan() override { wifi_.start_scan(); }
@@ -74,6 +75,8 @@ public:
     bool hotspot_serves() const { return web_server_ && dns_; }
     // From now on another server gets all requests, for example "https://127.0.0.1:8443".
     void set_stand_in(const std::string& server) { stand_in_ = server; }
+    // To the app it looks as if so much time had passed.
+    void skip_time(uint32_t ms) { skipped_ms_ += ms; }
     // Replaces the real touch until called with nothing.
     void simulate_touch(std::optional<Point> point) { simulated_touch_ = point; }
 #endif
@@ -88,6 +91,7 @@ private:
     std::unique_ptr<HotspotDns> dns_;
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
+    uint32_t skipped_ms_ = 0;
     std::string stand_in_;
     std::unique_ptr<WebServer> other_web_server_;
     std::unique_ptr<HotspotDns> other_dns_;

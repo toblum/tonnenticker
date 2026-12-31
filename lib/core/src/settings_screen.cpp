@@ -1,0 +1,107 @@
+#include "settings_screen.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "icons.h"
+#include "setup_pages.h"
+
+namespace tonnenticker {
+
+namespace {
+
+// No number of taps can do this by accident, wherever they hit.
+constexpr uint32_t kHoldMs = 3000;
+
+constexpr uint32_t kDangerous = 0xB3261E;
+constexpr uint32_t kProgress = 0x7A1610;
+
+}  // namespace
+
+SettingsScreen::SettingsScreen(lv_obj_t* parent, Setup& setup, Platform& platform)
+    : setup_(setup), platform_(platform), root_(create_pages(parent, &tapped_)) {}
+
+SettingsScreen::~SettingsScreen() { lv_obj_delete(root_); }
+
+void SettingsScreen::show() {
+    execute(std::exchange(tapped_, kNoAction));
+    if (shown_ != page_) build();
+    if (page_ == Page::kReset) follow_reset_button();
+}
+
+void SettingsScreen::execute(int action) {
+    switch (action) {
+        case kClose: closed_ = true; break;
+        case kChangeWifi:
+            setup_.change_wifi();
+            wifi_wanted_ = true;
+            break;
+        case kAskReset: page_ = Page::kReset; break;
+        case kBackToList: page_ = Page::kList; break;
+        default: break;
+    }
+}
+
+void SettingsScreen::follow_reset_button() {
+    if (!lv_obj_has_state(reset_button_, LV_STATE_PRESSED)) {
+        held_since_ms_.reset();
+        lv_obj_set_width(reset_progress_, 0);
+        return;
+    }
+    const uint32_t now_ms = platform_.uptime_ms();
+    if (!held_since_ms_) held_since_ms_ = now_ms;
+    const uint32_t held_ms = std::min(now_ms - *held_since_ms_, kHoldMs);
+    lv_obj_set_width(reset_progress_, static_cast<int>(kHalfWidth * held_ms / kHoldMs));
+    if (held_ms < kHoldMs) return;
+    held_since_ms_.reset();
+    if (!platform_.factory_reset()) page_ = Page::kResetFailed;
+}
+
+void SettingsScreen::build() {
+    shown_ = page_;
+    lv_obj_clean(root_);
+    const Texts& text = texts(setup_.language());
+    switch (page_) {
+        case Page::kList: build_list(); break;
+        case Page::kReset: build_reset(); break;
+        case Page::kResetFailed:
+            add_message(root_, text.reset_failed, "", text.reset_failed_hint);
+            add_choice(root_, kBackToList, text.back, kAskReset, text.try_again);
+            break;
+    }
+}
+
+void SettingsScreen::build_list() {
+    const Texts& text = texts(setup_.language());
+    add_header(root_, text.settings);
+    add_header_button(root_, 0, kIconBack, kClose);
+    lv_obj_t* list = add_list(root_);
+    int top = kMargin;
+    const auto add_row = [&](int action, const char* name, const std::string& value) {
+        constexpr int kValueLeft = 150;
+        lv_obj_t* row = add_list_row(list, top, action, name, 12, value.empty() ? 296 : kValueLeft);
+        top += kRowHeight;
+        if (value.empty()) return;
+        add_text(row, area(kValueLeft, 0, 296 - kValueLeft, kRowHeight - kMargin),
+                 {printable(value).c_str()}, {&font_condensed_17, &font_condensed_14}, kSoftInk,
+                 LV_TEXT_ALIGN_RIGHT);
+    };
+    add_row(kChangeWifi, text.change_wifi, platform_.wifi_ssid());
+    add_row(kAskReset, text.factory_reset, "");
+}
+
+void SettingsScreen::build_reset() {
+    const Texts& text = texts(setup_.language());
+    add_message(root_, text.reset_title, "", text.reset_hint);
+    add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kBackToList,
+                      text.cancel);
+    const lv_area_t box = area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight);
+    reset_button_ = add_button(root_, box, kDangerous);
+    lv_obj_set_style_bg_color(reset_button_, lv_color_hex(kDangerous), LV_STATE_PRESSED);
+    lv_obj_set_press_lock(reset_button_, false);  // sliding off means no
+    reset_progress_ = add_box(reset_button_, area(0, 0, 1, kButtonHeight), kProgress, 8);
+    add_text(reset_button_, area(4, 0, kHalfWidth - 8, kButtonHeight), {text.hold_to_reset},
+             {&font_condensed_17, &font_condensed_14}, kOnStreet, LV_TEXT_ALIGN_CENTER);
+}
+
+}  // namespace tonnenticker

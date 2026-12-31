@@ -26,6 +26,9 @@ public:
     // Cheap when nothing visible changes, so it can be called continuously.
     void show();
 
+    // Whether the user wants the settings instead, which is possible once the setup is finished.
+    bool settings_wanted() const { return settings_wanted_; }
+
 private:
     enum class Page {
         kLanguage,
@@ -54,6 +57,7 @@ private:
         kChooseNetwork,
         kChangeWifi,
         kChangeAddress,
+        kSettings,
         kUsePhone,
         kLeavePhone,
         kShowCode,
@@ -88,6 +92,7 @@ private:
     std::string password_;
     bool ssid_typed_ = false;
     std::optional<uint32_t> code_wanted_at_;  // revision of the setup, until something happens
+    bool settings_wanted_ = false;
     int tapped_ = 0;  // since the last call of show()
     std::optional<Page> shown_;
     uint32_t shown_revision_ = 0;

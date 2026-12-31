@@ -186,6 +186,13 @@ std::string DevConsole::execute(const std::string& command) {
     if (name == "wifi-outage") {
         return platform_.wifi().simulate_outage(arguments == "1") ? "ok" : "error try again";
     }
+    if (name == "skip-time") {  // <id> <seconds>, once for each ID
+        static std::string latest_id;
+        const auto [id, seconds] = split(arguments);
+        if (id != latest_id) platform_.skip_time(std::strtoul(seconds.c_str(), nullptr, 10) * 1000);
+        latest_id = id;
+        return "ok";
+    }
     if (name == "touch-test") {
         platform_.report_touches(arguments == "1");
         return "ok";

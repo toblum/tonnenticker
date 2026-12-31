@@ -1,6 +1,7 @@
 #include "setup_screen.h"
 
 #include <cstdio>
+#include <utility>
 
 #include "bin_view.h"
 #include "icons.h"
@@ -159,6 +160,7 @@ void SetupScreen::execute(int action) {
             phone_.stop();
             setup_.change_address();
             break;
+        case kSettings: settings_wanted_ = true; break;
         case kUsePhone:
             code_wanted_at_.reset();
             phone_.start();
@@ -296,10 +298,14 @@ void SetupScreen::build_finished() {
         add_message(root_, text.almost_done, one_line(setup_.location().address),
                     shown_time_known_ ? text.waiting_for_dates : text.waiting_for_time);
     }
-    add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kChangeWifi,
-                      text.change_wifi);
-    add_action_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
-                      kChangeAddress, text.change_address);
+    constexpr int kWidth = (kScreenWidth - 4 * kMargin) / 3;
+    int x = kMargin;
+    for (const auto& [action, name] : {std::pair<int, const char*>{kChangeWifi, text.change_wifi},
+                                       {kChangeAddress, text.change_address},
+                                       {kSettings, text.settings}}) {
+        add_action_button(root_, area(x, kButtonTop, kWidth, kButtonHeight), action, name);
+        x += kWidth + kMargin;
+    }
 }
 
 void SetupScreen::build_phone_code() {
