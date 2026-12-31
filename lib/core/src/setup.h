@@ -78,6 +78,9 @@ public:
     // Whoever refers to a result later can tell whether it is still the same one.
     uint32_t attempt() const { return attempt_; }
 
+    // The latest one that was a check, whatever has tried to connect since then.
+    uint32_t check_attempt() const { return check_attempt_; }
+
     // The latest attempt that has led to a new address or API key, 0 if none has. Only this tells
     // whoever has started one that it was successful: its failure may have been dismissed elsewhere.
     uint32_t saved_attempt() const { return saved_attempt_; }
@@ -144,6 +147,7 @@ private:
     Platform& platform_;
     uint32_t revision_ = 0;
     uint32_t attempt_ = 0;
+    uint32_t check_attempt_ = 0;
     uint32_t saved_attempt_ = 0;
     Step step_;
     Language language_;

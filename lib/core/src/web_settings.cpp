@@ -186,7 +186,7 @@ WebResponse WebSettings::post(const std::string& target, const WebEntries& entri
     if (key) return json(state(check_api_key(trim(entries["key"]))));
     if (remove_key) return json(state(setup_.remove_api_key() ? "" : text().settings_not_stored));
     // Meanwhile another page may have checked something else. This one must not believe it was its own.
-    const bool saved = entries["attempt"] == std::to_string(setup_.attempt()) &&
+    const bool saved = entries["attempt"] == std::to_string(setup_.check_attempt()) &&
                        setup_.save_address_anyway();
     return json(state(saved ? "" : text().check_outdated));
 }
@@ -252,7 +252,7 @@ std::string WebSettings::settings(const Status& status) const {
 
 std::string WebSettings::state(const std::string& problem) const {
     JsonObject json;
-    json.add_text("attempt", std::to_string(setup_.attempt()));
+    json.add_text("attempt", std::to_string(setup_.check_attempt()));
     json.add_text("saved", std::to_string(setup_.saved_attempt()));
     json.add("checking", setup_.checking());
     if (!problem.empty()) json.add_text("problem", problem);

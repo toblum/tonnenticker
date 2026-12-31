@@ -208,6 +208,37 @@ static void test_the_browser_does_not_disturb_a_change_of_the_wifi() {
     }
 }
 
+static void test_a_check_keeps_its_number_while_the_display_connects() {
+    for (const bool key : {false, true}) {
+        for (const bool good : {true, false}) {
+            Home app;
+            app.log_in();
+            app.platform.set_answer_time(20000);
+            if (!good) app.dates = {{key ? 401 : 400}};
+            const std::string started = key ? app.post("/api-key", "{\"key\":\"example-key\"}")
+                                            : app.post("/address", kNewAddress);
+            assert_contains(started, "\"attempt\":\"1\"");
+            app.tap(kFreeSpot);
+            app.tap("WLAN ändern");
+            app.run_for(2000);
+            app.tap("Beispielnetz");
+            app.type("example-pass");
+            app.tap("Verbinden");
+            app.run_for(3000);
+            ASSERT_SHOWS(app, "Mittwoch");  // connected
+            std::string state = app.get("/state");
+            assert_contains(state, "\"attempt\":\"1\"");
+            assert_contains(state, "\"checking\":true");
+            app.run_for(15000);
+            state = app.get("/state");
+            assert_contains(state, "\"checking\":false");
+            assert_contains(state, "\"attempt\":\"1\"");
+            assert_contains(state, good ? "\"saved\":\"1\"" : "\"saved\":\"0\"");
+            TEST_ASSERT_EQUAL(!good, contains(state, "\"failure\""));
+        }
+    }
+}
+
 static void test_a_factory_reset_ends_logins_and_erases_the_settings() {
     Home app;
     app.log_in();
@@ -904,6 +935,7 @@ void run_settings_tests() {
     RUN_TEST(test_the_settings_close_by_themselves);
     RUN_TEST(test_the_browser_does_not_disturb_the_question_whether_to_erase_everything);
     RUN_TEST(test_the_browser_does_not_disturb_a_change_of_the_wifi);
+    RUN_TEST(test_a_check_keeps_its_number_while_the_display_connects);
     RUN_TEST(test_a_factory_reset_ends_logins_and_erases_the_settings);
     RUN_TEST(test_without_a_connection_there_is_no_address);
     RUN_TEST(test_the_list_stays_where_it_is_when_the_connection_comes_back);
