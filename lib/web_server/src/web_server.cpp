@@ -26,6 +26,11 @@ constexpr uint32_t kIdleMs = 30000;
 constexpr uint32_t kIdleWhileOthersWaitMs = 1000;
 constexpr uint32_t kLongestTurnMs = 10000;  // for those who always send the next request ahead
 constexpr size_t kPieceSize = 512;
+// For a file
+constexpr uint32_t kSilenceMs = 10000;       // the client has probably gone
+constexpr uint32_t kWholeFileMs = 5 * 60000;  // several times what the slowest WiFi takes
+constexpr uint32_t kUnwantedFileMs = 10000;
+constexpr size_t kPiecesAtOnce = 8;  // about as much as the network stack of the board holds
 #ifdef ARDUINO
 constexpr int kSendFlags = MSG_DONTWAIT;
 #else
@@ -89,7 +94,7 @@ WebServer::WebServer(int listener, uint32_t address, uint32_t netmask, int port)
     : listener_(listener), address_(address), netmask_(netmask), port_(port) {}
 
 WebServer::~WebServer() {
-    for (const Connection& connection : connections_) close(connection.socket);
+    for (Connection& connection : connections_) hang_up(connection);
     close(listener_);
 }
 
@@ -99,10 +104,15 @@ void WebServer::poll(uint32_t now_ms, const WebHandler& handler) {
         if (serve(connections_[i], now_ms, handler)) {
             ++i;
         } else {
-            close(connections_[i].socket);
+            hang_up(connections_[i]);
             connections_.erase(connections_.begin() + i);
         }
     }
+}
+
+void WebServer::hang_up(Connection& connection) {
+    if (connection.receiver) connection.receiver->cancel();
+    close(connection.socket);
 }
 
 int WebServer::answering() const {
@@ -120,7 +130,7 @@ void WebServer::accept_new(uint32_t now_ms) {
         // somebody is waiting.
         if (!somebody_waits()) return;
         const auto idle = [&](const Connection& connection) -> uint32_t {
-            const bool busy = connection.answering || connection.closing ||
+            const bool busy = connection.answering || connection.closing || connection.file_left ||
                               !connection.received.empty() || is_ready(connection.socket, false);
             return busy ? 0 : now_ms - connection.active_at_ms;
         };
@@ -128,7 +138,7 @@ void WebServer::accept_new(uint32_t now_ms) {
             connections_.begin(), connections_.end(),
             [&](const Connection& a, const Connection& b) { return idle(a) < idle(b); });
         if (idle(*oldest) < kIdleWhileOthersWaitMs) return;
-        close(oldest->socket);
+        hang_up(*oldest);
         connections_.erase(oldest);
     }
     sockaddr_in peer{};
@@ -152,7 +162,7 @@ bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler&
         return (size > 0 || (size < 0 && would_block())) &&
                now_ms - connection.active_at_ms < kAnswerMs;
     }
-    if (!connection.answering) {
+    if (!connection.answering && !connection.receiver && !connection.file_left) {
         if (!receive(connection, now_ms)) return false;
         const RequestParser& parser = connection.parser;
         if (!parser.complete() && !parser.error()) {
@@ -160,6 +170,11 @@ bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler&
             return now_ms - connection.active_at_ms < patience_ms;
         }
         answer(connection, now_ms, handler);
+    }
+    if (connection.receiver || connection.file_left) {
+        if (!receive_file(connection, now_ms)) return false;
+        if (connection.receiver || connection.file_left) return true;
+        start_sending(connection, now_ms);
     }
     if (!send(connection, now_ms)) return false;
     return !connection.answering || now_ms - connection.active_at_ms < kAnswerMs;
@@ -182,21 +197,72 @@ bool WebServer::receive(Connection& connection, uint32_t now_ms) {
 
 void WebServer::answer(Connection& connection, uint32_t now_ms, const WebHandler& handler) {
     const RequestParser& parser = connection.parser;
-    connection.active_at_ms = now_ms;
-    connection.answering = true;
-    connection.sent = 0;
     connection.last = parser.error() || !parser.keep_alive();
-    if (somebody_waits()) {
-        // The client will come back, after those who wait. What it has sent already comes first.
-        const bool more = !connection.received.empty() || is_ready(connection.socket, false);
-        if (!more || now_ms - connection.accepted_at_ms > kLongestTurnMs) connection.last = true;
-    }
     if (parser.error()) {
         connection.response = {parser.error()};
     } else {
         WebRequest request = parser.request();
         request.peer = connection.peer;
         connection.response = handler(request);
+        if (request.file_size) {
+            connection.file_left = *request.file_size;
+            connection.receiver = std::exchange(connection.response.receiver, nullptr);
+            connection.file_since_ms = connection.active_at_ms = now_ms;
+            connection.last = true;
+            if (connection.receiver || connection.file_left) return;
+        }
+    }
+    start_sending(connection, now_ms);
+}
+
+// The answer comes only after the file, even if nobody wants it: a browser that is still sending would
+// report a broken connection instead of the answer.
+bool WebServer::receive_file(Connection& connection, uint32_t now_ms) {
+    if (now_ms - connection.active_at_ms > kSilenceMs) return false;
+    const uint32_t patience_ms = connection.receiver ? kWholeFileMs : kUnwantedFileMs;
+    if (now_ms - connection.file_since_ms > patience_ms) {
+        // The unwanted rest of something huge. Maybe the browser notices the answer all the same.
+        if (connection.receiver) return false;
+        connection.file_left = 0;
+    }
+    for (size_t i = 0; i < kPiecesAtOnce && connection.file_left > 0; ++i) {
+        if (connection.receiver && !connection.receiver->ready()) {
+            connection.active_at_ms = now_ms;
+            return true;
+        }
+        char piece[kPieceSize];
+        std::string_view data = connection.received;  // came together with the head
+        if (data.empty()) {
+            const ssize_t size = recv(connection.socket, piece, sizeof piece, MSG_DONTWAIT);
+            if (size == 0) return false;
+            if (size < 0) return would_block();
+            data = {piece, static_cast<size_t>(size)};
+        }
+        data = data.substr(0, connection.file_left);
+        connection.file_left -= data.size();
+        connection.active_at_ms = now_ms;
+        const bool wanted = !connection.receiver || connection.receiver->write(data);
+        connection.received.clear();
+        if (!wanted) {
+            connection.response = std::exchange(connection.receiver, nullptr)->finish();
+            connection.file_since_ms = now_ms;
+        }
+    }
+    if (connection.file_left == 0 && connection.receiver) {
+        connection.response = std::exchange(connection.receiver, nullptr)->finish();
+    }
+    return true;
+}
+
+void WebServer::start_sending(Connection& connection, uint32_t now_ms) {
+    const RequestParser& parser = connection.parser;
+    connection.active_at_ms = now_ms;
+    connection.answering = true;
+    connection.sent = 0;
+    if (somebody_waits()) {
+        // The client will come back, after those who wait. What it has sent already comes first.
+        const bool more = !connection.received.empty() || is_ready(connection.socket, false);
+        if (!more || now_ms - connection.accepted_at_ms > kLongestTurnMs) connection.last = true;
     }
     WebResponse& response = connection.response;
     const size_t size = response.file.empty() ? response.body.size() : response.file.size();

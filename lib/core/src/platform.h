@@ -71,6 +71,8 @@ struct WebRequest {
     std::string body = {};
     std::string authorization = {};
     uint32_t peer = 0;  // the IPv4 address of the client
+    // Of a file ("application/octet-stream"), which is still to come: too large for the memory.
+    std::optional<size_t> file_size = {};
 };
 
 // Where browsers in the network at home find the device.
@@ -81,11 +83,30 @@ struct HomeAddress {
     bool operator==(const HomeAddress& other) const { return name == other.name && ip == other.ip; }
 };
 
+struct WebResponse;
+
+// Takes a file from a browser piece by piece.
+class WebReceiver {
+public:
+    virtual ~WebReceiver() = default;
+    // Whether it can take something right now. The client waits as long as it cannot.
+    virtual bool ready() = 0;
+    // False if it wants no more. The rest is thrown away then.
+    virtual bool write(std::string_view piece) = 0;
+    // The whole file has arrived, or as much as it wanted. This is the answer to the request.
+    virtual WebResponse finish() = 0;
+    // Instead of finish(): the client has gone or takes too long.
+    virtual void cancel() = 0;
+};
+
 struct WebResponse {
     int status = 200;
     std::string_view headers = {};  // constant, each line with "\r\n" at the end
     std::string body = {};
     std::string_view file = {};  // constant, sent instead of the body
+    // Only for a request with `file_size`, and then instead of all the rest: gets the file. Has to
+    // live as long as the web server.
+    WebReceiver* receiver = nullptr;
 };
 
 using WebHandler = std::function<WebResponse(const WebRequest&)>;

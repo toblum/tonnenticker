@@ -16,7 +16,8 @@ public:
     static constexpr size_t kLongestHead = 16 * 1024;
     static constexpr size_t kLongestBody = 1024;
 
-    // Returns how much it has used. Stops at the end of the request or at an error.
+    // Returns how much it has used. Stops at the end of the request or at an error. A file is not part
+    // of it, see WebRequest::file_size: it follows on the connection.
     size_t read(std::string_view data);
 
     bool started() const { return head_size_ > 0; }
