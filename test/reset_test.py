@@ -163,6 +163,7 @@ def change_wifi(tester):
 
     tester.open_settings()
     tester.tap("WLAN ändern")
+    tester.wait_for("WLAN wählen")  # the settings show the name of the network, too
     wait_for_secret(tester, ssid)
     tester.tap(ssid, "the network")
     tester.enter_password("test-xxxxx")
@@ -302,9 +303,9 @@ def reset(tester, areas):
 
     for _ in range(2):  # in the row of the list and wherever that leads
         tester.open_settings()
-        point = tester.board.locate("Auf Werkseinstellungen zurücksetzen")
+        _, row = tester.board.locate("Auf Werkseinstellungen zurücksetzen")
         for _ in range(4):
-            tester.board.tap(*point)
+            tester.board.tap(240, row)  # where the red button comes up
         tester.wait_for("Alles entfernen")
         point = tester.board.locate(HOLD)
         for _ in range(4):

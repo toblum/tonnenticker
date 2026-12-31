@@ -126,6 +126,25 @@ static void test_without_a_connection_there_is_no_address() {
     ASSERT_SHOWS(app, "http://tonnenticker.local");
 }
 
+static void test_the_list_stays_where_it_is_when_the_connection_comes_back() {
+    Home app;
+    app.platform.set_online(false);
+    app.tap(kFreeSpot);
+    ASSERT_SHOWS(app, "WLAN getrennt");
+    const int row = locate("WLAN ändern")->y;
+    app.press("WLAN ändern");
+    app.run_for(50);
+    app.platform.set_online(true);
+    app.run_for(100);
+    app.platform.release();
+    app.run_for(2000);
+    ASSERT_SHOWS(app, "WLAN wählen");
+    app.tap(kIconBack);
+    app.tap(kFreeSpot);
+    ASSERT_SHOWS(app, "http://tonnenticker.local");
+    TEST_ASSERT_EQUAL(row, locate("WLAN ändern")->y);
+}
+
 static void test_each_visit_brings_another_pin() {
     Home app;
     std::set<std::string> pins;
@@ -772,6 +791,7 @@ void run_settings_tests() {
     RUN_TEST(test_the_browser_does_not_disturb_a_change_of_the_wifi);
     RUN_TEST(test_a_factory_reset_ends_logins_and_erases_the_settings);
     RUN_TEST(test_without_a_connection_there_is_no_address);
+    RUN_TEST(test_the_list_stays_where_it_is_when_the_connection_comes_back);
     RUN_TEST(test_each_visit_brings_another_pin);
     RUN_TEST(test_nothing_can_be_read_or_changed_without_the_pin);
     RUN_TEST(test_the_pin_opens_the_page_once);

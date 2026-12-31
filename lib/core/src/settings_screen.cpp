@@ -35,7 +35,11 @@ void SettingsScreen::show() {
     execute(std::exchange(tapped_, kNoAction));
     if (page_ == Page::kList && login_.pin().empty()) closed_ = true;
     if (closed_) return;
-    if (shown_ != page_ || (page_ == Page::kList && !(platform_.home_address() == shown_address_))) {
+    // Not under a finger, whose tap would be lost. LVGL notices later than the platform that it has left.
+    const bool touched = lv_indev_get_state(lv_indev_get_next(nullptr)) == LV_INDEV_STATE_PRESSED;
+    const bool outdated = page_ == Page::kList && !touched &&
+                          !(platform_.home_address() == shown_address_);
+    if (shown_ != page_ || outdated) {
         build();
     }
     if (page_ != Page::kReset) return;
@@ -137,6 +141,8 @@ void SettingsScreen::build_list() {
     } else {
         add_info_row(text.wifi_offline, "");
     }
+    // Always at the same place, also when the address appears while somebody is about to tap.
+    top = kMargin + 3 * kInfoHeight;
     const auto add_row = [&](int action, const char* name, const std::string& value) {
         constexpr int kValueLeft = 150;
         lv_obj_t* row = add_list_row(list, top, action, name, 12, value.empty() ? 296 : kValueLeft);
