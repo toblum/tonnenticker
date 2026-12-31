@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "hotspot_dns.h"
+#include "local_name.h"
 #include "web_server.h"
 
 using namespace tonnenticker;
@@ -450,6 +451,176 @@ static void test_damaged_questions_are_ignored() {
     TEST_ASSERT_EQUAL(0, ask_name_server(kHeader + std::string(300, '\x3F')).size());
 }
 
+// Plays the rest of the network for the name service: everything it says to all arrives here.
+struct Network {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    int port = 0;
+    std::unique_ptr<LocalName> device;
+    uint32_t now_ms = 0;
+
+    explicit Network(int number = 1) {
+        sockaddr_in address = local(0);
+        socklen_t length = sizeof address;
+        bind(fd, reinterpret_cast<sockaddr*>(&address), length);
+        getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length);
+        fcntl(fd, F_SETFL, O_NONBLOCK);
+        port = ntohs(address.sin_port);
+        device = LocalName::open("127.0.0.1", "255.0.0.0", number, 0, "127.0.0.1", port);
+        TEST_ASSERT_NOT_NULL(device.get());
+    }
+    ~Network() { close(fd); }
+
+    void run_for(uint32_t ms) {
+        for (const uint32_t end = now_ms + ms; now_ms < end; now_ms += 50) device->poll(now_ms);
+    }
+    // Everything heard meanwhile
+    std::vector<std::string> hear() {
+        std::vector<std::string> packets;
+        char data[1500];
+        for (int waited = 0; waited < 50; ++waited) {
+            const ssize_t size = recv(fd, data, sizeof data, 0);
+            if (size >= 0) packets.emplace_back(data, size);
+            else usleep(100);
+        }
+        return packets;
+    }
+    void say(const std::string& packet) {
+        const sockaddr_in address = local(device->port());
+        sendto(fd, packet.data(), packet.size(), 0, reinterpret_cast<const sockaddr*>(&address),
+               sizeof address);
+        for (int i = 0; i < 20; ++i) {  // it takes a moment to arrive
+            usleep(100);
+            device->poll(now_ms);
+        }
+    }
+    std::string ask(const std::string& packet) {
+        hear();
+        say(packet);
+        const std::vector<std::string> answers = hear();
+        return answers.empty() ? "" : answers[0];
+    }
+};
+
+const std::string kLocalName = bytes("\x0ctonnenticker\5local\0");
+const std::string kSecondName = bytes("\x0etonnenticker-2\5local\0");
+const std::string kAskAddress = bytes("\0\1\0\1");
+
+std::string question(const std::string& name, const std::string& type = kAskAddress) {
+    return bytes("\x12\x34\0\0\0\1\0\0\0\0\0\0") + name + type;
+}
+std::string claim(const std::string& name, const std::string& address, const std::string& seconds = bytes("\0\0\0\x78")) {
+    return bytes("\0\0\x84\0\0\0\0\1\0\0\0\0") + name + bytes("\0\1\x80\1") + seconds + bytes("\0\4") + address;
+}
+
+static void test_the_name_leads_to_the_device() {
+    Network network;
+    TEST_ASSERT_EQUAL_STRING("", network.device->name().c_str());
+    network.run_for(700);
+    TEST_ASSERT_EQUAL_STRING("", network.device->name().c_str());
+    TEST_ASSERT_EQUAL(3, network.hear().size());  // asks whether it is free
+    network.run_for(200);
+    TEST_ASSERT_EQUAL_STRING("tonnenticker.local", network.device->name().c_str());
+    TEST_ASSERT_EQUAL(1, network.hear().size());
+
+    const std::string answer = network.ask(question(bytes("\x0cTonnenTicker\5LOCAL\0")));
+    TEST_ASSERT_TRUE(answer.substr(0, 12) == bytes("\x12\x34\x84\0\0\1\0\1\0\0\0\1"));
+    TEST_ASSERT_TRUE(contains(answer, kLocalName + bytes("\0\1\0\1\0\0\0\x0a\0\4\x7f\0\0\1")));
+    // Nobody shall wait for an IPv6 address.
+    const std::string other = network.ask(question(kLocalName, bytes("\0\x1c\0\1")));
+    TEST_ASSERT_FALSE(contains(other, bytes("\x7f\0\0\1")));
+    TEST_ASSERT_TRUE(contains(other, bytes("\0\x2f\0\1")));
+    // Everybody else has to answer for themselves.
+    TEST_ASSERT_EQUAL(0, network.ask(question(kSecondName)).size());
+    TEST_ASSERT_EQUAL(0, network.ask(question(bytes("\x0ctonnenticker\3com\0"))).size());
+    TEST_ASSERT_EQUAL(0, network.ask(question(kLocalName, bytes("\0\x10\0\1"))).size());
+}
+
+static void test_a_name_that_is_taken_gets_a_number() {
+    Network network;
+    network.run_for(100);
+    network.say(claim(kLocalName, bytes("\x7f\0\0\2")));
+    network.run_for(1000);
+    TEST_ASSERT_EQUAL_STRING("tonnenticker-2.local", network.device->name().c_str());
+    TEST_ASSERT_EQUAL(2, network.device->number());
+    TEST_ASSERT_TRUE(contains(network.ask(question(kSecondName)), bytes("\x7f\0\0\1")));
+    TEST_ASSERT_EQUAL(0, network.ask(question(kLocalName)).size());
+
+    // The device asks for this name first the next time.
+    Network later(2);
+    later.run_for(1000);
+    TEST_ASSERT_EQUAL_STRING("tonnenticker-2.local", later.device->name().c_str());
+
+    // Somebody else suddenly has it, too: it asks again and makes way.
+    network.say(claim(kSecondName, bytes("\x7f\0\0\2")));
+    TEST_ASSERT_EQUAL_STRING("", network.device->name().c_str());
+    network.run_for(100);
+    network.say(claim(kSecondName, bytes("\x7f\0\0\2")));
+    network.run_for(1000);
+    TEST_ASSERT_EQUAL_STRING("tonnenticker-3.local", network.device->name().c_str());
+}
+
+static void test_the_own_address_and_goodbyes_are_no_conflict() {
+    Network network;
+    network.run_for(1000);
+    network.say(claim(kLocalName, bytes("\x7f\0\0\1")));
+    network.say(claim(kLocalName, bytes("\x7f\0\0\2"), bytes("\0\0\0\0")));
+    TEST_ASSERT_EQUAL_STRING("tonnenticker.local", network.device->name().c_str());
+}
+
+static void test_two_devices_that_start_at_once_get_different_names() {
+    // The other one is looking for the name, too. The higher address wins.
+    const auto probe = [](const std::string& address) {
+        return bytes("\0\0\0\0\0\1\0\0\0\1\0\0") + kLocalName + bytes("\0\xff\0\1") + kLocalName +
+               bytes("\0\1\0\1\0\0\0\x78\0\4") + address;
+    };
+    Network network;
+    network.run_for(100);
+    network.say(probe(bytes("\x7f\0\0\0")));
+    network.run_for(900);
+    TEST_ASSERT_EQUAL_STRING("tonnenticker.local", network.device->name().c_str());
+
+    Network loser;
+    loser.run_for(100);
+    loser.say(probe(bytes("\x7f\0\0\2")));
+    loser.run_for(900);
+    TEST_ASSERT_EQUAL_STRING("", loser.device->name().c_str());
+    loser.say(claim(kLocalName, bytes("\x7f\0\0\2")));
+    loser.run_for(1000);
+    TEST_ASSERT_EQUAL_STRING("tonnenticker-2.local", loser.device->name().c_str());
+}
+
+static void test_nonsense_does_not_disturb_the_name_service() {
+    Network network;
+    network.run_for(1000);
+    std::mt19937 random(11);
+    const std::string good[] = {question(kLocalName), claim(kLocalName, bytes("\x7f\0\0\1")),
+                                question(bytes("\xc0\x0c")), question(bytes("\xc0\xff"))};
+    for (int i = 0; i < 4000; ++i) {
+        std::string packet = good[i % 4];
+        packet.resize(random() % (packet.size() + 1));
+        for (int change = random() % 4; change > 0 && !packet.empty(); --change) {
+            packet[random() % packet.size()] = static_cast<char>(random());
+        }
+        sockaddr_in address = local(network.device->port());
+        sendto(network.fd, packet.data(), packet.size(), 0,
+               reinterpret_cast<const sockaddr*>(&address), sizeof address);
+        network.device->poll(network.now_ms);
+    }
+    network.run_for(120000);
+    network.hear();
+    TEST_ASSERT_TRUE(contains(network.device->name(), "tonnenticker"));
+}
+
+static void test_requests_carry_token_and_client() {
+    Server server;
+    Client client(server);
+    client.ask("GET / HTTP/1.1\r\nHost: test\r\nAuthorization: Bearer abc\r\n\r\n");
+    TEST_ASSERT_EQUAL_STRING("Bearer abc", server.requests.at(0).authorization.c_str());
+    TEST_ASSERT_EQUAL(htonl(INADDR_LOOPBACK), server.requests.at(0).peer);
+    client.ask(kGet);
+    TEST_ASSERT_EQUAL_STRING("", server.requests.at(1).authorization.c_str());
+}
+
 void run_web_server_tests() {
     RUN_TEST(test_answers_a_request);
     RUN_TEST(test_a_request_may_arrive_byte_by_byte);
@@ -466,4 +637,10 @@ void run_web_server_tests() {
     RUN_TEST(test_every_name_leads_to_the_device);
     RUN_TEST(test_other_questions_get_an_empty_answer);
     RUN_TEST(test_damaged_questions_are_ignored);
+    RUN_TEST(test_the_name_leads_to_the_device);
+    RUN_TEST(test_a_name_that_is_taken_gets_a_number);
+    RUN_TEST(test_the_own_address_and_goodbyes_are_no_conflict);
+    RUN_TEST(test_two_devices_that_start_at_once_get_different_names);
+    RUN_TEST(test_nonsense_does_not_disturb_the_name_service);
+    RUN_TEST(test_requests_carry_token_and_client);
 }

@@ -78,7 +78,7 @@ Agenda plan(const Schedule& schedule, const DoneCollections& done, const Setting
     Agenda agenda;
     std::optional<size_t> open;     // the first one to remind of
     std::optional<size_t> started;  // the last one whose window has started
-    for (Collection& collection : upcoming(schedule, now.day, count)) {
+    for (Collection& collection : upcoming(schedule, now.day, count, settings.hidden_types)) {
         const size_t index = agenda.entries.size();
         const bool today = collection.day == now.day;
         const bool has_started =

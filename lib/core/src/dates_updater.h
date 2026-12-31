@@ -30,6 +30,9 @@ public:
     // When the dates were last updated, if that is at least three days ago.
     std::optional<std::time_t> outdated_since(std::optional<std::time_t> now) const;
 
+    // Whether the provider has refused the API key in the latest request.
+    bool key_rejected() const { return key_rejected_; }
+
 private:
     // Stored under "fetch"
     struct Record {
@@ -50,6 +53,7 @@ private:
     std::optional<Location> location_;
     std::optional<Record> record_;  // missing until the first request
     DatesRequest request_;
+    bool key_rejected_ = false;
 };
 
 }  // namespace tonnenticker

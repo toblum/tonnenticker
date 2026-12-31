@@ -5,6 +5,7 @@
 #include <ctime>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "agenda.h"
 #include "platform.h"
@@ -32,6 +33,15 @@ public:
     const Schedule& schedule() const { return schedule_; }
     void set_schedule(Schedule schedule);
 
+    // Shows other settings or the other language from now on.
+    void configure(Language language, const Settings& settings);
+
+    // Whether somebody has tapped on a free spot, once. That leads to the settings.
+    bool take_settings_tap() { return std::exchange(settings_tapped_, false); }
+
+    // Frees what is on the screen, so that something else can be there. The next show() brings it back.
+    void hide();
+
     // The collection to be put out now, or null.
     const Collection* reminder() const {
         return agenda_.reminding ? &agenda_.entries[0].collection : nullptr;
@@ -39,6 +49,7 @@ public:
 
 private:
     void toggle(Day day);
+    void color_bins();
     void rebuild();
     void add_scenery();
     void add_message(const char* message, const char* hint);
@@ -49,16 +60,18 @@ private:
 
     lv_obj_t* parent_;
     Schedule schedule_;
-    const Texts& text_;
+    const Texts* text_;
     Platform& platform_;
-    const Settings settings_;
+    Settings settings_;
     DoneCollections done_;
     bool built_ = false;
     std::optional<std::time_t> minute_;
     std::optional<Day> today_;
     std::optional<Day> outdated_since_;
     Agenda agenda_;
+    bool settings_tapped_ = false;
     std::optional<Day> toggled_;  // tapped since the last call of show()
+    std::optional<uint32_t> toggled_at_ms_;
 };
 
 }  // namespace tonnenticker

@@ -231,8 +231,29 @@ InputProblem Setup::check_address(const Address& address, const std::string& tim
                          format_zip(*find_country(address.country), address.zip),
                          trim(address.city), address.country};
     location_.time_zone = time_zone;
+    // Not one that was refused a moment ago
+    if (const std::optional<Location> stored = load_location(platform_)) {
+        location_.api_key = stored->api_key;
+    }
+    checking_key_ = false;
     start_check();
     return InputProblem::kNone;
+}
+
+bool Setup::check_api_key(const std::string& key) {
+    const std::optional<Location> stored = load_location(platform_);
+    if (!stored || checking_) return false;
+    location_ = *stored;
+    location_.api_key = key;
+    if (key.empty()) {
+        if (!save_location(platform_, location_)) return false;
+        address_failure_.reset();
+        new_location_ = true;
+        return true;
+    }
+    checking_key_ = true;
+    start_check();
+    return true;
 }
 
 void Setup::start_check() {
@@ -245,29 +266,35 @@ void Setup::start_check() {
 
 void Setup::finish_check(DatesRequest::Result result) {
     checking_ = false;
-    if (!result.schedule) {
+    // Without dates the key is right all the same.
+    if (!result.schedule && !(checking_key_ && result.error == FetchError::kNoResult)) {
         address_failure_ = AddressFailure{result.error, result.wait_s};
         ++revision_;
         return;
     }
-    accept_address(std::move(*result.schedule));
+    accept_location(std::move(result.schedule));
 }
 
 void Setup::save_address_anyway() {
     if (!address_failure_ || address_failure_->error != FetchError::kNoResult) return;
     address_failure_.reset();
-    accept_address({});
+    accept_location(std::nullopt);
 }
 
-void Setup::accept_address(Schedule dates) {
+void Setup::accept_location(std::optional<Schedule> dates) {
+    const std::optional<Location> before = load_location(platform_);
     if (!save_location(platform_, location_)) {
         address_failure_ = AddressFailure{};
         ++revision_;
         return;
     }
-    // They belong to the previous address.
-    for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
+    if (!before || to_json(before->address) != to_json(location_.address)) {
+        // They belong to the previous address.
+        for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
+        if (!dates) dates.emplace();
+    }
     dates_ = std::move(dates);
+    new_location_ = true;
     enter(Step::kFinished);
 }
 
@@ -276,7 +303,12 @@ void Setup::dismiss_address_failure() {
     ++revision_;
 }
 
-void Setup::change_address() { enter(Step::kAddress); }
+void Setup::change_address() {
+    if (checking_) return;  // from elsewhere, and soon done
+    address_failure_.reset();
+    location_ = load_location(platform_).value_or(location_);
+    enter(Step::kAddress);
+}
 
 std::optional<Schedule> Setup::take_dates() { return std::exchange(dates_, std::nullopt); }
 

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "dates_request.h"
@@ -91,9 +92,13 @@ public:
     InputProblem check_street(const std::string& street) const;
     InputProblem check_house_number(const std::string& house_number) const;  // may be missing
 
-    // Asks for the dates there, unless there is a problem. Stores the address if there are any.
+    // Asks for the dates there, unless there is a problem. Stores the address if there are any. Also
+    // possible after the end of the setup.
     // The time zone is one of the country in countries.h.
     InputProblem check_address(const Address& address, const std::string& time_zone);
+    // Tries out another API key with the stored address. Only one that the provider accepts replaces the
+    // stored one, or none if it is empty. False without an address or if storing "none" fails.
+    bool check_api_key(const std::string& key);
     void retry_address() { start_check(); }
     bool checking() const { return checking_; }
 
@@ -114,7 +119,9 @@ public:
     // Back from the end. The stored address remains until another one is accepted.
     void change_address();
 
-    // The dates of a new address, once. Only when it has been stored.
+    // Whether an address, time zone or API key has been stored, once.
+    bool take_new_location() { return std::exchange(new_location_, false); }
+    // The dates there, once. Nothing if those known so far still count.
     std::optional<Schedule> take_dates();
 
 private:
@@ -122,7 +129,7 @@ private:
     Step first_missing_step() const;
     void start_check();
     void finish_check(DatesRequest::Result result);
-    void accept_address(Schedule dates);
+    void accept_location(std::optional<Schedule> dates);
     bool is_listed(const std::string& ssid, bool secured) const;
 
     Platform& platform_;
@@ -140,6 +147,8 @@ private:
     Location location_;
     DatesRequest request_;
     bool checking_ = false;
+    bool checking_key_ = false;  // the address is known
+    bool new_location_ = false;
     std::optional<AddressFailure> address_failure_;
     std::optional<Schedule> dates_;
 };

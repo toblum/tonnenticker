@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "bin_view.h"
 #include "binable.h"
 #include "dates_updater.h"
 #include "http_client.h"
@@ -19,7 +18,10 @@
 #include "packed_image.h"
 #include "phone_setup.h"
 #include "setup.h"
+#include "settings_screen.h"
 #include "setup_screen.h"
+#include "web_login.h"
+#include "web_settings.h"
 
 namespace tonnenticker {
 
@@ -46,25 +48,30 @@ std::optional<Schedule> load_schedule(Platform& platform) {
 
 struct App::State {
     Platform& platform;
-    const Settings settings;
+    Settings settings;
     HttpClient http;  // outlives everything that makes requests
     std::optional<DatesUpdater> updater;
     uint32_t last_uptime_ms;
     Setup setup;  // also later: the WiFi can be changed over USB at any time
     Improv improv;
     PhoneSetup phone;
+    WebLogin login;
+    WebSettings web;
+    // Exactly one of these is on the screen.
     std::optional<SetupScreen> setup_screen;  // while there are no dates
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
-    std::optional<MainScreen> main_screen;
+    std::optional<MainScreen> main_screen;  // from then on, hidden while there are the settings
+    std::optional<SettingsScreen> settings_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
     std::optional<Color> led;
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
-    explicit State(Platform& platform, const Settings& settings)
-        : platform(platform), settings(settings), http(platform),
+    explicit State(Platform& platform)
+        : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
-          phone(platform, setup) {
+          phone(platform, setup), login(platform),
+          web(platform, setup, login, settings) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -94,6 +101,7 @@ struct App::State {
 
     ~State() {
         setup_screen.reset();
+        settings_screen.reset();
         lv_deinit();
     }
 
@@ -103,9 +111,20 @@ struct App::State {
             return;
         }
         setup_screen.reset();
-        main_screen.emplace(lv_screen_active(), std::move(schedule),
-                            load_language(platform).value_or(Language::kGerman), platform,
+        main_screen.emplace(lv_screen_active(), std::move(schedule), setup.language(), platform,
                             settings);
+    }
+
+    // The page for the network at home. The hotspot has its own, see PhoneSetup.
+    void serve_home() {
+        if (phone.on()) return;
+        platform.serve_web([this](const WebRequest& request) {
+            return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
+                                        updater->key_rejected()});
+        });
+        if (!web.take_change() || !main_screen) return;
+        settings_screen.reset();  // so that the change can be seen at once
+        main_screen->configure(setup.language(), settings);
     }
 
     void choose_led_colors(const Collection* reminder) {
@@ -113,8 +132,9 @@ struct App::State {
         led_colors.clear();
         if (!reminder) return;
         for (const Bin& bin : reminder->bins) {
-            const lv_color_t color = default_color(bin.type);
-            led_colors.push_back(led_color({color.red, color.green, color.blue}));
+            led_colors.push_back(led_color({static_cast<uint8_t>(bin.color >> 16),
+                                            static_cast<uint8_t>(bin.color >> 8),
+                                            static_cast<uint8_t>(bin.color)}));
         }
     }
 
@@ -150,8 +170,7 @@ struct App::State {
     }
 };
 
-App::App(Platform& platform, const Settings& settings)
-    : state_(std::make_unique<State>(platform, settings)) {}
+App::App(Platform& platform) : state_(std::make_unique<State>(platform)) {}
 
 App::~App() = default;
 
@@ -164,11 +183,16 @@ void App::update() {
     state_->setup.update();
     state_->improv.update();
     state_->phone.update();
+    state_->login.update();
+    state_->serve_home();
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     std::optional<MainScreen>& main_screen = state_->main_screen;
-    if (std::optional<Schedule> dates = state_->setup.take_dates()) {
+    if (state_->setup.take_new_location()) {
         apply_time_zone(state_->platform);
         state_->updater.emplace(state_->platform, state_->http);
+        if (main_screen) main_screen->configure(state_->setup.language(), state_->settings);
+    }
+    if (std::optional<Schedule> dates = state_->setup.take_dates()) {
         state_->checked_dates = std::move(dates);
     }
     // The first dates must not replace the setup while somebody uses it.
@@ -183,7 +207,18 @@ void App::update() {
             state_->show_dates(std::move(*schedule));
         }
     }
-    if (main_screen) {
+    if (main_screen && main_screen->take_settings_tap()) {
+        main_screen->hide();
+        state_->settings_screen.emplace(lv_screen_active(), state_->setup, state_->login,
+                                        state_->platform);
+    }
+    if (state_->settings_screen) {
+        state_->settings_screen->show();
+        if (state_->settings_screen->closed()) state_->settings_screen.reset();
+    }
+    if (state_->settings_screen) {
+        // Whatever changes meanwhile, the main screen shows afterwards.
+    } else if (main_screen) {
         if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
             state_->choose_led_colors(main_screen->reminder());
         }

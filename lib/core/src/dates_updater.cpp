@@ -77,6 +77,7 @@ void DatesUpdater::start(std::time_t now) {
 std::optional<Schedule> DatesUpdater::accept(DatesRequest::Result result, std::time_t now,
                                              const Schedule* current) {
     const Day today = local_time(now).day;
+    key_rejected_ = !result.schedule && result.error == FetchError::kInvalidApiKey;
     // At the turn of the year there may be no new dates yet, which is no failure.
     if (!result.schedule && result.error == FetchError::kNoResult) result.schedule = Schedule{};
     const bool usable = result.schedule && (has_date_from(*result.schedule, today) || !current ||

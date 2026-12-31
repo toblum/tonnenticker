@@ -76,7 +76,7 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
 }
 
 bool PcPlatform::serve_web(const WebHandler& handler) {
-    if (!hotspot_ || !servers_work_) return false;
+    if (hotspot_ ? !servers_work_ : !online()) return false;
     if (web_request_) web_response_ = handler(*web_request_);
     web_request_.reset();
     return true;

@@ -17,6 +17,7 @@
 #include "icons.h"
 #include "locate.h"
 #include "pc_platform.h"
+#include "settings.h"
 #include "tiles.h"
 
 namespace tonnenticker {
@@ -38,12 +39,12 @@ public:
 
     // Without a response the device has not been set up yet, without a language it is new.
     explicit AppDriver(std::optional<std::time_t> time, const std::string& response = "",
-                       const std::string& language = "de", const Settings& settings = {})
-        : settings_(settings) {
+                       const std::string& language = "de", const Settings& settings = {}) {
         TEST_ASSERT_FALSE_MESSAGE(app_, "LVGL is global, so only one app can exist at a time");
         platform.set_utc_time(time);
         if (!language.empty()) platform.store("language", language);
         if (!response.empty()) platform.store("response", response);
+        save_settings(platform, settings);
         restart();
     }
 
@@ -59,7 +60,7 @@ public:
     void restart() {
         app_.reset();
         platform.restart();
-        app_ = std::make_unique<App>(platform, settings_);
+        app_ = std::make_unique<App>(platform);
         run_for(200);
     }
 
@@ -108,7 +109,10 @@ public:
             return std::tie(first.y1, first.x1) < std::tie(second.y1, second.x1);
         });
         std::vector<std::string> texts;
-        for (lv_obj_t* label : labels) texts.push_back(lv_label_get_text(label));
+        for (lv_obj_t* label : labels) {
+            const std::string text = lv_label_get_text(label);
+            if (text != kIconSettings) texts.push_back(text);  // everywhere on the main screen
+        }
         return texts;
     }
 
@@ -189,7 +193,6 @@ public:
     }
 
 private:
-    const Settings settings_;
     static inline std::unique_ptr<App> app_;
 
     void type_character(const std::string& character) {

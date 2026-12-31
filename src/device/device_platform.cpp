@@ -58,8 +58,7 @@ bool DevicePlatform::start_hotspot(const std::string& ssid, const std::string& p
 }
 
 void DevicePlatform::stop_hotspot() {
-    web_server_.reset();
-    dns_.reset();
+    close_servers();
 #ifdef TONNENTICKER_DEV
     other_web_server_.reset();
     other_dns_.reset();
@@ -68,18 +67,56 @@ void DevicePlatform::stop_hotspot() {
     hotspot_ = false;
 }
 
+void DevicePlatform::close_servers() {
+    web_server_.reset();
+    dns_.reset();
+    local_name_.reset();
+    web_address_.clear();
+}
+
+// Here and not at the start, because the address may take a moment to be available. Never both for the
+// hotspot and for the network at home: the connections of two web servers would need too much memory.
+void DevicePlatform::open_servers() {
+    const std::string address = hotspot_ ? kHotspotAddress : wifi_.address();
+    if (address != web_address_) close_servers();
+    if (address.empty()) return;
+    web_address_ = address;
+    const std::string netmask = hotspot_ ? "255.255.255.0" : wifi_.netmask();
+    if (!web_server_) web_server_ = WebServer::open(address.c_str(), kWebPort, netmask.c_str());
+    if (hotspot_) {
+        if (!dns_) dns_ = HotspotDns::open(address.c_str(), kDnsPort);
+        return;
+    }
+    if (local_name_) return;
+    if (local_number_ == 0) {
+        local_number_ = 1;
+        load("local_number", [this](std::string_view digit) { local_number_ = digit[0] - '0'; });
+    }
+    local_name_ = LocalName::open(address, netmask, local_number_);
+}
+
 bool DevicePlatform::serve_web(const WebHandler& handler) {
-    if (!hotspot_) return false;
-    // Here and not at the start, because the address may take a moment to be available.
-    if (!web_server_) web_server_ = WebServer::open(kHotspotAddress, kWebPort);
-    if (!dns_) dns_ = HotspotDns::open(kHotspotAddress, kDnsPort);
+    open_servers();
     if (web_server_) web_server_->poll(millis(), handler);
     if (dns_) dns_->poll();
+    if (local_name_) {
+        local_name_->poll(millis());
+        // Kept, so that two devices do not swap their names after a power cut.
+        if (!local_name_->name().empty() && local_name_->number() != local_number_) {
+            local_number_ = local_name_->number();
+            save("local_number", std::to_string(local_number_));
+        }
+    }
 #ifdef TONNENTICKER_DEV
     if (other_web_server_) other_web_server_->poll(millis(), handler);
     if (other_dns_) other_dns_->poll();
 #endif
-    return web_server_ && dns_;
+    return web_server_ && (dns_ || !hotspot_);
+}
+
+std::optional<HomeAddress> DevicePlatform::home_address() {
+    if (hotspot_ || web_address_.empty()) return std::nullopt;
+    return HomeAddress{local_name_ ? local_name_->name() : "", web_address_};
 }
 
 bool DevicePlatform::start_http(const HttpRequest& request) {

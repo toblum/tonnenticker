@@ -114,6 +114,12 @@ bool WifiConnection::online() const {
     return attempt_ != Attempt::kRunning && WiFi.status() == WL_CONNECTED;
 }
 
+std::string WifiConnection::address() const {
+    return online() ? WiFi.localIP().toString().c_str() : "";
+}
+
+std::string WifiConnection::netmask() const { return WiFi.subnetMask().toString().c_str(); }
+
 bool WifiConnection::start_hotspot(const std::string& ssid, const std::string& password) {
     IPAddress address;
     address.fromString(kHotspotAddress);

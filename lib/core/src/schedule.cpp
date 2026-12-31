@@ -8,11 +8,15 @@ namespace tonnenticker {
 
 namespace {
 
-std::vector<Bin> bins_on(const Schedule& schedule, Day day) {
+bool is_hidden(const Bin& bin, uint32_t hidden_types) {
+    return hidden_types >> static_cast<int>(bin.type) & 1;
+}
+
+std::vector<Bin> bins_on(const Schedule& schedule, Day day, uint32_t hidden_types) {
     // A response may repeat a date very often: collect each bin once before copying names.
     std::vector<uint8_t> used;
     for (const Schedule::Pickup& pickup : schedule.pickups) {
-        if (pickup.day != day) continue;
+        if (pickup.day != day || is_hidden(schedule.bins[pickup.bin], hidden_types)) continue;
         if (std::find(used.begin(), used.end(), pickup.bin) == used.end()) used.push_back(pickup.bin);
     }
     std::vector<Bin> bins;
@@ -30,15 +34,17 @@ std::vector<Bin> bins_on(const Schedule& schedule, Day day) {
 
 }  // namespace
 
-std::vector<Collection> upcoming(const Schedule& schedule, Day first_day, size_t count) {
+std::vector<Collection> upcoming(const Schedule& schedule, Day first_day, size_t count,
+                                 uint32_t hidden_types) {
     std::vector<Collection> collections;
     while (collections.size() < count) {
         std::optional<Day> next;
         for (const Schedule::Pickup& pickup : schedule.pickups) {
-            if (pickup.day >= first_day && (!next || pickup.day < *next)) next = pickup.day;
+            if (pickup.day < first_day || (next && pickup.day >= *next)) continue;
+            if (!is_hidden(schedule.bins[pickup.bin], hidden_types)) next = pickup.day;
         }
         if (!next) break;
-        collections.push_back({*next, bins_on(schedule, *next)});
+        collections.push_back({*next, bins_on(schedule, *next, hidden_types)});
         first_day = *next + 1;
     }
     return collections;

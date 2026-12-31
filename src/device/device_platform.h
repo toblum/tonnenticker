@@ -11,6 +11,7 @@
 #include "board.h"
 #include "hotspot_dns.h"
 #include "https_request.h"
+#include "local_name.h"
 #include "network_clock.h"
 #include "platform.h"
 #include "web_server.h"
@@ -38,6 +39,7 @@ public:
     bool start_hotspot(const std::string& ssid, const std::string& password) override;
     void stop_hotspot() override;
     bool serve_web(const WebHandler& handler) override;
+    std::optional<HomeAddress> home_address() override;
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {
         return http_.poll(receiver);
@@ -72,6 +74,7 @@ public:
     const WebServer* other_web_server() const { return other_web_server_.get(); }
     // Whether both have been opened in the hotspot itself.
     bool hotspot_serves() const { return web_server_ && dns_; }
+    const WebServer* web_server() const { return web_server_.get(); }
     // From now on another server gets all requests, for example "https://127.0.0.1:8443".
     void set_stand_in(const std::string& server) { stand_in_ = server; }
     // Replaces the real touch until called with nothing.
@@ -79,13 +82,19 @@ public:
 #endif
 
 private:
+    void open_servers();
+    void close_servers();
+
     Display display_;
     Preferences storage_;
     WifiConnection wifi_;
     HttpsRequest http_;
     bool hotspot_ = false;
+    std::string web_address_;  // where the servers below are, empty if there are none
     std::unique_ptr<WebServer> web_server_;
-    std::unique_ptr<HotspotDns> dns_;
+    std::unique_ptr<HotspotDns> dns_;       // in the hotspot
+    std::unique_ptr<LocalName> local_name_;  // at home
+    int local_number_ = 0;                  // stored
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
     std::string stand_in_;

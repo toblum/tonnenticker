@@ -15,10 +15,11 @@ namespace tonnenticker {
 // clients only cost one of its few connections, and that not for long.
 class WebServer {
 public:
-    // Listens at this IPv4 address only, for devices in the same /24 network. The latter matters
+    // Listens at this IPv4 address only, for devices in the same network. The latter matters
     // on the board: it accepts packets for any of its addresses from any of its networks. Port 0
     // picks a free one. Null if the address is not available.
-    static std::unique_ptr<WebServer> open(const char* address, int port);
+    static std::unique_ptr<WebServer> open(const char* address, int port,
+                                           const char* netmask = "255.255.255.0");
     ~WebServer();
     WebServer(const WebServer&) = delete;
     WebServer& operator=(const WebServer&) = delete;
@@ -34,6 +35,7 @@ public:
 private:
     struct Connection {
         int socket;
+        uint32_t peer;
         uint32_t accepted_at_ms;
         uint32_t active_at_ms;  // beginning of the current request or answer, or end of the latest
         std::string received = {};  // not used yet: the beginning of the next request
@@ -47,7 +49,7 @@ private:
         bool closing = false;  // all is sent, the client has to hang up
     };
 
-    WebServer(int listener, uint32_t network, int port);
+    WebServer(int listener, uint32_t address, uint32_t netmask, int port);
     void accept_new(uint32_t now_ms);
     // False when the connection is over.
     bool serve(Connection& connection, uint32_t now_ms, const WebHandler& handler);
@@ -57,7 +59,8 @@ private:
     bool send(Connection& connection, uint32_t now_ms);
 
     const int listener_;
-    const uint32_t network_;
+    const uint32_t address_;  // both in network byte order
+    const uint32_t netmask_;
     const int port_;
     std::vector<Connection> connections_;
 };

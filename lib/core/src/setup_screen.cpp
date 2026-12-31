@@ -4,6 +4,7 @@
 
 #include "bin_view.h"
 #include "icons.h"
+#include "settings.h"
 #include "setup_info.h"
 #include "setup_pages.h"
 #include "wifi_qr.h"
@@ -224,7 +225,8 @@ void SetupScreen::build_language() {
     int x = 10;
     for (const WasteType type : {WasteType::kResidual, WasteType::kBio, WasteType::kPaper,
                                  WasteType::kReusable}) {
-        lv_obj_set_pos(create_bin(root_, type, kLargeBinSize), x, kStreetTop - 1 - kLargeBinSize);
+        lv_obj_set_pos(create_bin(root_, type, kDefaultBinColors[static_cast<int>(type)], kLargeBinSize),
+                       x, kStreetTop - 1 - kLargeBinSize);
         x += 76;
     }
     add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kGerman, "Deutsch");

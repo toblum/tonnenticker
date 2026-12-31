@@ -108,6 +108,9 @@ void RequestParser::read_header() {
     } else if (name == "origin") {
         if (line_too_long_) return fail(431);
         request_.origin = value;
+    } else if (name == "authorization") {
+        if (line_too_long_) return fail(431);
+        request_.authorization = value;
     } else if (name == "content-type") {
         if (line_too_long_) return fail(431);
         request_.content_type = lower(value);

@@ -40,6 +40,9 @@ constexpr int kCardHeight = kScreenHeight - 3 - kCardTop;
 constexpr size_t kCards = 3;
 constexpr size_t kMaxCardRows = 4;
 
+// The second tap of a double tap may hit a free spot of the new picture.
+constexpr uint32_t kDoubleTapMs = 1000;
+
 constexpr int card_x(int index) { return kMargin + index * (kCardWidth + kMargin); }
 
 }  // namespace
@@ -48,9 +51,10 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
                        const Settings& settings)
     : parent_(parent),
       schedule_(std::move(schedule)),
-      text_(texts(language)),
+      text_(&texts(language)),
       platform_(platform),
       settings_(settings) {
+    color_bins();
     std::string done;
     platform_.load("done", [&](std::string_view piece) { done += piece; });
     done_ = DoneCollections(done);
@@ -59,8 +63,14 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
         parent_,
         [](lv_event_t* event) {
             // The tapped object must not vanish during the event, so show() does the rest.
+            auto* self = static_cast<MainScreen*>(lv_event_get_user_data(event));
+            if (!self->built_) return;  // the tap belongs to what is shown instead
             if (const std::optional<Day> day = toggled_day(event)) {
-                static_cast<MainScreen*>(lv_event_get_user_data(event))->toggled_ = day;
+                self->toggled_ = day;
+                self->toggled_at_ms_ = lv_tick_get();
+            } else if (!self->toggled_at_ms_ ||
+                       lv_tick_elaps(*self->toggled_at_ms_) > kDoubleTapMs) {
+                self->settings_tapped_ = true;
             }
         },
         LV_EVENT_CLICKED, this);
@@ -68,6 +78,23 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
 
 void MainScreen::set_schedule(Schedule schedule) {
     schedule_ = std::move(schedule);
+    color_bins();
+    built_ = false;
+}
+
+void MainScreen::configure(Language language, const Settings& settings) {
+    text_ = &texts(language);
+    settings_ = settings;
+    color_bins();
+    built_ = false;
+}
+
+void MainScreen::color_bins() {
+    for (Bin& bin : schedule_.bins) bin.color = settings_.bin_colors[static_cast<int>(bin.type)];
+}
+
+void MainScreen::hide() {
+    lv_obj_clean(parent_);
     built_ = false;
 }
 
@@ -91,7 +118,8 @@ bool MainScreen::show(std::optional<std::time_t> utc_time,
         if (today != today_) platform_.save("today", format_iso(*today));
     } else if (const std::optional<Day> last_known = load_today(platform_)) {
         // Better than nothing after a power cut without internet, but no reason to remind.
-        for (Collection& collection : upcoming(schedule_, *last_known, 1 + kCards)) {
+        for (Collection& collection :
+             upcoming(schedule_, *last_known, 1 + kCards, settings_.hidden_types)) {
             agenda.entries.push_back({std::move(collection), false, false});
         }
     }
@@ -124,21 +152,23 @@ void MainScreen::rebuild() {
     lv_obj_clean(parent_);
     const std::vector<Agenda::Entry>& entries = agenda_.entries;
     if (agenda_.reminding) {
-        build_reminder(parent_, agenda_, *today_, text_);
+        build_reminder(parent_, agenda_, *today_, *text_);
+        add_settings_hint(parent_);
         return;
     }
     add_scenery();
+    add_settings_hint(parent_);
     const std::string notice = this->notice();
     if (entries.empty()) {
         if (today_) {
-            add_message(text_.no_dates, notice.empty() ? text_.no_dates_hint : notice.c_str());
+            add_message(text_->no_dates, notice.empty() ? text_->no_dates_hint : notice.c_str());
         } else {
             add_message(notice.c_str(), "");
         }
         return;
     }
     add_headline(entries[0]);
-    add_bins(parent_, entries[0].collection.bins, kStreetTop, kLargeBinSize, 47, text_);
+    add_bins(parent_, entries[0].collection.bins, kStreetTop, kLargeBinSize, 47, *text_);
     // A notice takes the place of the last card.
     const size_t cards = notice.empty() ? kCards : kCards - 1;
     for (size_t i = 1; i < entries.size() && i <= cards; ++i) add_card(i - 1, entries[i]);
@@ -150,7 +180,7 @@ void MainScreen::rebuild() {
     if (entries.size() == 1) {
         const int right = notice.empty() ? kScreenWidth : card_x(kCards - 1);
         add_text(parent_, area(20, kCardTop, right - 40, kCardHeight),
-                 {text_.no_further_dates}, {&font_condensed_17}, kSoftOnStreet,
+                 {text_->no_further_dates}, {&font_condensed_17}, kSoftOnStreet,
                  LV_TEXT_ALIGN_CENTER);
     }
 }
@@ -173,35 +203,35 @@ void MainScreen::add_message(const char* message, const char* hint) {
 
 // What the user has to know about the dates shown, usually nothing.
 std::string MainScreen::notice() const {
-    if (!today_) return text_.time_unknown;
+    if (!today_) return text_->time_unknown;
     if (!outdated_since_) return "";
     const Date date = to_date(*outdated_since_);
     char day[32];
-    std::snprintf(day, sizeof day, text_.day_format, date.day, text_.months[date.month - 1]);
+    std::snprintf(day, sizeof day, text_->day_format, date.day, text_->months[date.month - 1]);
     char notice[64];
-    std::snprintf(notice, sizeof notice, text_.updated_format, day);
+    std::snprintf(notice, sizeof notice, text_->updated_format, day);
     return notice;
 }
 
 void MainScreen::add_headline(const Agenda::Entry& entry) {
     const Day day = entry.collection.day;
     const Date date = to_date(day);
-    const char* day_name = text_.weekdays[weekday(day)];
+    const char* day_name = text_->weekdays[weekday(day)];
     const int days = today_ ? day - *today_ : -1;  // -1 if unknown
 
-    const char* title = days == 0 ? text_.today : days == 1 ? text_.tomorrow : day_name;
+    const char* title = days == 0 ? text_->today : days == 1 ? text_->tomorrow : day_name;
     char in_days[32] = "";
-    if (days > 1) std::snprintf(in_days, sizeof in_days, text_.in_days_format, days);
+    if (days > 1) std::snprintf(in_days, sizeof in_days, text_->in_days_format, days);
     char day_and_month[32];
-    std::snprintf(day_and_month, sizeof day_and_month, text_.day_format, date.day,
-                  text_.months[date.month - 1]);
+    std::snprintf(day_and_month, sizeof day_and_month, text_->day_format, date.day,
+                  text_->months[date.month - 1]);
 
     // "Today" and "tomorrow" leave more room than the longest weekday.
     const int details_width = entry.can_toggle ? 122 : 98;
-    const int details_x = kScreenWidth - 10 - details_width;
-    add_text(parent_, area(10, 0, details_x - 12, 44), {title}, {&font_headline}, kInk);
+    const int details_x = kScreenWidth - 30 - details_width;
+    add_text(parent_, area(10, 0, details_x - 14, 44), {title}, {&font_headline}, kInk);
     if (entry.can_toggle) {
-        add_text(parent_, area(details_x, 0, details_width, 20), {format_day(day, text_).c_str()},
+        add_text(parent_, area(details_x, 0, details_width, 20), {format_day(day, *text_).c_str()},
                  {&font_condensed_17}, kInk, LV_TEXT_ALIGN_RIGHT);
         add_done_button(entry);
         return;
@@ -230,7 +260,7 @@ void MainScreen::add_done_button(const Agenda::Entry& entry) {
         lv_obj_set_style_border_color(button, lv_color_hex(kSoftInk), 0);
     }
     add_text(button, area(entry.done ? 26 : 0, 0, kWidth - (entry.done ? 32 : 0), kHeight - 1),
-             {entry.done ? text_.done : text_.done_question}, {&font_condensed_17},
+             {entry.done ? text_->done : text_->done_question}, {&font_condensed_17},
              entry.done ? kOnStreet : kInk, LV_TEXT_ALIGN_CENTER);
 }
 
@@ -240,9 +270,9 @@ void MainScreen::add_card(int index, const Agenda::Entry& entry) {
         parent_, area(card_x(index), kCardTop, kCardWidth, kCardHeight),
         kCard, 8);
 
-    std::string title = format_short_day(collection.day, text_);
-    if (today_ && collection.day == *today_) title = text_.today;
-    if (today_ && collection.day == *today_ + 1) title = text_.tomorrow;
+    std::string title = format_short_day(collection.day, *text_);
+    if (today_ && collection.day == *today_) title = text_->today;
+    if (today_ && collection.day == *today_ + 1) title = text_->tomorrow;
     if (entry.can_toggle) make_toggle(card, collection.day);
     if (entry.done) add_check(card, small_check_image, kCardWidth - 20, 5, kDoneGreen);
     constexpr int kTitleHeight = 21;
@@ -260,11 +290,11 @@ void MainScreen::add_card(int index, const Agenda::Entry& entry) {
         const lv_area_t row =
             area(kPadding, kTitleHeight + static_cast<int>(i) * row_height, kInnerWidth, row_height);
         if (count > 2) {
-            add_badge_row(card, row, bin, text_);
+            add_badge_row(card, row, bin, *text_);
             continue;
         }
-        lv_obj_t* view = create_bin(card, bin.type, kSmallBinSize);
-        const BinName name = name_of(bin, text_);
+        lv_obj_t* view = create_bin(card, bin.type, bin.color, kSmallBinSize);
+        const BinName name = name_of(bin, *text_);
         if (count == 1) {
             lv_obj_set_pos(view, (kCardWidth - kSmallBinSize) / 2, kTitleHeight + 2);
             constexpr int kNameTop = kTitleHeight + 2 + kSmallBinSize;
@@ -282,7 +312,7 @@ void MainScreen::add_card(int index, const Agenda::Entry& entry) {
         add_more_row(card,
                      area(kPadding, kTitleHeight + static_cast<int>(shown) * row_height,
                           kInnerWidth, row_height),
-                     count - shown, text_);
+                     count - shown, *text_);
     }
 }
 

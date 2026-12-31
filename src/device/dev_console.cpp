@@ -214,7 +214,8 @@ std::string DevConsole::info() {
     const uint32_t pause_ms = longest_pause_ms_;
     longest_pause_ms_ = 0;
     const Color led = platform_.led();
-    const WebServer* phones = platform_.other_web_server();
+    const WebServer* phones =
+        platform_.other_web_server() ? platform_.other_web_server() : platform_.web_server();
     return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d time=%lld "
                   "free=%u block=%u low_free=%u low_block=%u app_stack=%u pause_ms=%lu "
                   "wifi_status=%d wifi_losses=%d wifi_reason=%d hotspot=%d phones=%d answering=%d",

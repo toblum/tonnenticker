@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tonnenticker</title>
+<style>
+<!-- include common.css -->
+h2 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+form { margin: 0 0 16px; padding: 16px; border-radius: 8px; background: #f7f5f0; }
+form button { background: #fff; }
+form p:last-child { margin: 0; }
+.done { margin: 12px 0 0; color: #1c6a36; font-weight: 600; }
+.done:empty, .problem:empty { display: none; }
+.bin { display: flex; align-items: center; gap: 12px; }
+.bin .check { flex: 1; }
+input[type=color] { width: 64px; padding: 4px; }
+input[type=range] { padding: 0; accent-color: #1c8240; }
+summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
+#pin { font-size: 24px; letter-spacing: 4px; }
+</style>
+<header>
+<b>Tonnenticker</b>
+<button id="de" lang="de" aria-label="Deutsch">DE</button>
+<button id="en" lang="en" aria-label="English">EN</button>
+</header>
+<main>
+<noscript>Bitte JavaScript einschalten. / Please turn on JavaScript.</noscript>
+<div role="alert"><div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div></div>
+
+<section id="login" hidden>
+<h1 data-t="settings" tabindex="-1"></h1>
+<form>
+<p id="pin-hint" data-t="pin_hint"></p>
+<label for="pin" data-t="pin"></label>
+<input id="pin" inputmode="numeric" autocomplete="off" maxlength="7" aria-describedby="pin-hint">
+<p id="login-problem" class="problem" role="alert"></p>
+<div class="row"><button class="main" data-t="log_in"></button></div>
+</form>
+<p><small data-t="no_encryption"></small></p>
+</section>
+
+<section id="settings" hidden>
+<h1 data-t="settings" tabindex="-1"></h1>
+<form id="address">
+<h2 data-t="address_title"></h2>
+<!-- include address.html -->
+<p id="address-problem" class="problem" role="alert"></p>
+<p id="address-done" class="done" role="status"></p>
+<div class="row"><button type="button" id="save-anyway" data-t="save_anyway" hidden></button><button class="main" data-t="check"></button></div>
+</form>
+<form id="reminder">
+<h2 data-t="reminder"></h2>
+<label for="reminder_start" data-t="reminder_start"></label>
+<input id="reminder_start" type="time" required>
+<label for="reminder_end" data-t="reminder_end"></label>
+<input id="reminder_end" type="time" required>
+<label for="led_brightness" data-t="led_brightness"></label>
+<input id="led_brightness" type="range" min="0" max="100" step="5">
+<output id="percent" for="led_brightness"></output>
+<p id="reminder-problem" class="problem" role="alert"></p>
+<p id="reminder-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="save"></button></div>
+</form>
+<form id="bins">
+<h2 data-t="bins"></h2>
+<p data-t="bins_hint"></p>
+<ul id="here"></ul>
+<details><summary data-t="more_bins"></summary><ul id="others"></ul></details>
+<p id="bins-problem" class="problem" role="alert"></p>
+<p id="bins-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="save"></button></div>
+</form>
+<form id="key">
+<h2 data-t="api_key"></h2>
+<p><span id="key-status"></span> <span data-t="api_key_hint"></span></p>
+<label for="api_key" data-t="api_key"></label>
+<input id="api_key" type="password" autocomplete="off" maxlength="200" required>
+<p id="key-problem" class="problem" role="alert"></p>
+<p id="key-done" class="done" role="status"></p>
+<div class="row"><button type="button" id="remove" data-t="remove"></button><button class="main" data-t="check"></button></div>
+</form>
+<button id="log-out" data-t="log_out"></button>
+</section>
+</main>
+<script>
+// include common.js
+const identity = "/hello";
+let language = navigator.language.startsWith("de") ? "de" : "en";
+let settings = null; // the latest from the device
+let checked = null; // the address that may be saved all the same: its attempt and what the form showed
+
+// Nobody but the device gets the token.
+async function ask(send) {
+  try {
+    return await send();
+  } catch (error) {
+    if (error.status === 401) logOut();
+    throw error;
+  }
+}
+const read = (path) => ask(async () => {
+  await recognise();
+  return request(path, undefined, 6000, token);
+});
+const send = (path, data) => ask(() => post(path, data));
+
+// Another device, or this one after a restart. What was typed was meant for the earlier one.
+function startOver() {
+  sessionStorage.clear();
+  location.reload();
+  throw new Error("the device has started again");
+}
+
+function open(name) {
+  if (view === name) return;
+  const first = !view;
+  view = name;
+  for (const section of document.querySelectorAll("section")) section.hidden = section.id !== name;
+  if (first) return;
+  scrollTo(0, 0);
+  document.querySelector(`#${name} h1`).focus(); // so that screen readers go on there
+}
+
+function logOut() {
+  token = "";
+  sessionStorage.clear();
+  open("login");
+}
+
+async function enter() {
+  settings = await read("/settings");
+  if (language !== settings.language) await translateTo(language = settings.language, `/texts/${language}`);
+  await loadCountries();
+  if (view !== "settings") {
+    // After a new login, whatever has been typed is still there.
+    if (!$("here").children.length) fill();
+    showKey();
+  }
+  open("settings");
+}
+
+function fill() {
+  fillAddress(settings.address);
+  for (const id of ["reminder_start", "reminder_end", "led_brightness"]) $(id).value = settings[id];
+  showPercent();
+  fillBins();
+}
+
+// Colour and tick of each type, by the names the device has for them.
+const binEntries = () => Object.fromEntries((settings.bins).flatMap((_, i) => [
+  [`color_${i}`, $(`color_${i}`).value], [`hidden_${i}`, $(`show_${i}`).checked ? "0" : "1"]]));
+
+function fillBins() {
+  const row = ({ name, color, hidden }, i) => {
+    const item = document.createElement("li");
+    item.className = "bin";
+    const picker = document.createElement("input");
+    Object.assign(picker, { type: "color", id: `color_${i}`, value: color });
+    picker.setAttribute("aria-label", `${name}: ${texts.bin_color}`);
+    const label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    Object.assign(box, { type: "checkbox", id: `show_${i}`, checked: !hidden });
+    label.append(box, name);
+    item.append(picker, label);
+    return item;
+  };
+  const rows = settings.bins.map(row);
+  $("here").replaceChildren(...rows.filter((_, i) => settings.bins[i].here));
+  $("others").replaceChildren(...rows.filter((_, i) => !settings.bins[i].here));
+}
+
+const showPercent = () => ($("percent").textContent = `${$("led_brightness").value} %`);
+
+function showKey() {
+  $("key-status").textContent = settings.api_key ? texts.api_key_set : texts.api_key_missing + ".";
+  $("remove").hidden = !settings.api_key;
+  if (settings.api_key_rejected) $("key-problem").textContent = `${texts.invalid_api_key}: ${texts.invalid_api_key_hint}`;
+}
+
+function tell(form, problem, done = "") {
+  $(`${form}-problem`).textContent = problem;
+  $(`${form}-done`).textContent = done;
+}
+
+// Sends the form with one of its buttons, which is off meanwhile. `action` returns the problem.
+async function submit(form, action) {
+  const buttons = $(form).querySelectorAll("button:not(:disabled)");
+  if (!buttons.length) return;
+  tell(form, "");
+  buttons.forEach((button) => (button.disabled = true));
+  try {
+    const problem = await action();
+    tell(form, problem || "", problem ? "" : texts.saved);
+  } catch {
+    tell(form, view === "settings" ? texts.no_contact : "");
+  } finally {
+    buttons.forEach((button) => (button.disabled = lost && button.className === "main"));
+  }
+}
+
+async function change(data) {
+  const answer = await send("/settings", data);
+  if (!answer.problem) settings = answer;
+  return answer.problem;
+}
+
+// Starts a check and waits for the result. Whatever happens to the connection, it goes on.
+async function check(form, path, data) {
+  let state = await send(path, data);
+  const { attempt } = state;
+  while (!state.problem && state.checking && state.attempt === attempt) {
+    tell(form, "", `${texts.checking} …`);
+    await sleep(1000);
+    state = await read("/state").catch((error) => {
+      if (view !== "settings") throw error;
+      return state;
+    });
+  }
+  if (state.problem) return state.problem;
+  if (state.attempt !== attempt) return texts.device_busy;
+  if (state.failure) {
+    if (form === "address" && state.failure.save_anyway) checked = { attempt, form: sentForm };
+    return `${state.failure.title}. ${state.failure.hint} ${texts.nothing_changed}`;
+  }
+  settings = await read("/settings");
+  showKey();
+}
+
+const formChanged = () => ($("save-anyway").hidden = !checked || checked.form !== form());
+
+let sentForm = "";
+$("address").onsubmit = async (event) => {
+  event.preventDefault();
+  $("streets").hidden = true;
+  checked = null;
+  formChanged();
+  const data = entries();
+  sentForm = form();
+  await submit("address", () => check("address", "/address", data));
+  formChanged();
+};
+$("save-anyway").onclick = async () => {
+  const { attempt } = checked;
+  checked = null;
+  await submit("address", () => check("address", "/save-anyway", { attempt }));
+  formChanged();
+};
+$("reminder").onsubmit = (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(["reminder_start", "reminder_end", "led_brightness"].map((id) => [id, $(id).value]));
+  submit("reminder", () => change(data));
+};
+$("led_brightness").oninput = showPercent;
+$("bins").onsubmit = (event) => {
+  event.preventDefault();
+  submit("bins", () => change(binEntries()));
+};
+$("key").onsubmit = (event) => {
+  event.preventDefault();
+  submit("key", async () => {
+    const problem = await check("key", "/api-key", { key: $("api_key").value });
+    if (!problem) $("api_key").value = "";
+    return problem;
+  });
+};
+$("remove").onclick = () => submit("key", () => check("key", "/api-key", { key: "" }));
+document.querySelector("#login form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("login-problem").textContent = "";
+  try {
+    const answer = await post("/login", { pin: $("pin").value.replace(/\D/g, ""), language });
+    $("login-problem").textContent = answer.problem || "";
+    if (!answer.token) return;
+    $("pin").value = "";
+    token = answer.token;
+    sessionStorage.setItem("login", JSON.stringify({ token, session }));
+    await enter();
+  } catch {
+    $("login-problem").textContent = texts.no_contact;
+  }
+};
+$("log-out").onclick = async () => {
+  await send("/logout", {}).catch(() => {});
+  sessionStorage.clear();
+  location.reload(); // so that nothing stays in the forms
+};
+for (const code of ["de", "en"]) {
+  $(code).onclick = async () => {
+    try {
+      if (token && await change({ language: code })) return;
+      await translateTo(language = code, `/texts/${code}`);
+      if (!token) return;
+      await loadCountries();
+      const typed = binEntries();
+      fillBins();
+      settings.bins.forEach((_, i) => {
+        $(`color_${i}`).value = typed[`color_${i}`];
+        $(`show_${i}`).checked = typed[`hidden_${i}`] === "0";
+      });
+      showKey();
+    } catch {}
+  };
+}
+
+// While there is no contact, keeps looking for the device.
+setInterval(() => lost && recognise().catch(() => {}), 3000);
+
+(async function start() {
+  try {
+    await recognise();
+    await translateTo(language, `/texts/${language}`);
+    const login = JSON.parse(sessionStorage.getItem("login"));
+    if (login?.session !== session) return logOut();
+    token = login.token;
+    await enter();
+  } catch {
+    if (!view) setTimeout(start, 1000);
+  }
+})();
+</script>
+</html>

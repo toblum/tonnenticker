@@ -54,8 +54,8 @@ public:
         stop_hotspot();
     }
 
-    // The phone in the hotspot. Its request waits until the app takes it, which it does only while
-    // there is a hotspot.
+    // The phone in the hotspot, or a browser in the network at home. Its request waits until the app
+    // takes it, which it does only while there is one of both.
     struct Hotspot {
         std::string ssid;
         std::string password;
@@ -103,6 +103,10 @@ public:
         web_request_.reset();
     }
     bool serve_web(const WebHandler& handler) override;
+    std::optional<HomeAddress> home_address() override {
+        if (!online()) return std::nullopt;
+        return HomeAddress{"tonnenticker.local", "192.0.2.17"};
+    }
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
     std::optional<Point> touch() override { return touch_; }
