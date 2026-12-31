@@ -175,6 +175,8 @@ struct Texts {
     const char* log_out;
     const char* no_pin;
     const char* wrong_pin_format;  // seconds
+    const char* pin_exhausted;
+    const char* check_outdated;
     const char* no_encryption;
     const char* no_contact_home_hint;
 

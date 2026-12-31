@@ -82,6 +82,12 @@ void MainScreen::set_schedule(Schedule schedule) {
     built_ = false;
 }
 
+void MainScreen::start_over() {
+    set_schedule({});
+    done_ = {};
+    toggled_.reset();  // a tap on a collection there
+}
+
 void MainScreen::configure(Language language, const Settings& settings) {
     text_ = &texts(language);
     settings_ = settings;

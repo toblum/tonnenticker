@@ -72,7 +72,7 @@ WebLogin::Result WebLogin::log_in(uint32_t peer, std::string_view pin) {
         const uint32_t waited_ms = now_ms - mistakes->at_ms;
         if (waited_ms < wait_ms) return {"", (wait_ms - waited_ms + 999) / 1000};
     } else if (mistakes_.size() == kMostPeers) {
-        return {"", kLongestWaitS};
+        return {"", 0, true};
     }
     if (!same_secret(pin, pin_)) {
         if (mistakes == mistakes_.end()) {

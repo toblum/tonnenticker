@@ -264,7 +264,11 @@ static void test_wrong_pins_slow_down_only_whoever_guesses() {
     // Whoever goes to the display gets in, however many tries there have been.
     const std::string next = app.new_pin();
     for (uint32_t peer = 1; peer <= 40; ++peer) app.try_pin(other_than(next), peer);
-    TEST_ASSERT_EQUAL(0, Home::token_in(app.try_pin(next, 41)).size());
+    // Too many. Waiting would not help, so it says what does.
+    const std::string refusal = app.try_pin(next, 41);
+    assert_contains(refusal, "neue PIN");
+    assert_contains_not(refusal, "Sekunden");
+    assert_contains(app.try_pin(other_than(next), 5), "Sekunden");
     TEST_ASSERT_EQUAL(32, Home::token_in(app.try_pin(app.new_pin(), 7)).size());
 }
 
@@ -356,7 +360,8 @@ static void test_changes_show_at_once_and_survive_a_restart() {
 
     app.token.clear();
     app.log_in();
-    app.post("/settings", "{\"reminder_start\":\"19:30\",\"language\":\"en\"}");
+    app.post("/settings", "{\"reminder_start\":\"19:30\"}");
+    app.post("/settings", "{\"language\":\"en\"}");
     ASSERT_SHOWS(app, "Tomorrow");
     TEST_ASSERT_EQUAL(0, app.platform.led().red);
     assert_contains(app.get("/settings"), "\"reminder_start\":\"19:30\"");
@@ -433,12 +438,146 @@ static void test_an_address_without_dates_can_be_saved_anyway() {
     const std::string state = app.post("/address", kNewAddress);
     app.run_for(1500);
     assert_contains(app.get("/state"), "\"save_anyway\":true");
-    app.post("/save-anyway", "{\"attempt\":\"77\"}");
+    assert_contains(app.post("/save-anyway", "{\"attempt\":\"77\"}"), "\"problem\"");
     TEST_ASSERT_EQUAL_STRING(kTownHall, app.stored("address").c_str());
     app.post("/save-anyway", "{\"attempt\":\"1\"}");
     app.run_for(200);
     assert_contains(app.stored("address"), "Hauptplatz");
     ASSERT_SHOWS(app, "Noch keine neuen Termine veröffentlicht");
+}
+
+// In another time zone. Organic waste tomorrow, where paper and recyclables were due before.
+constexpr char kLisbon[] =
+    "{\"country\":\"PT\",\"zip\":\"1100-365\",\"city\":\"Lisboa\",\"street\":\"Praça do Município\","
+    "\"house_number\":\"1\",\"zone\":\"Lisboa, Porto, Funchal\"}";
+
+// Set up in Bremen, with the collection tomorrow done. The dates depend on the address.
+struct Moving : Home {
+    const std::string lisbon_dates = response({Dates{"bio", {"2027-01-06"}}});
+
+    Moving() : Home("de", utc(2027, 1, 5, 18, 0)) {
+        platform.set_server([this](const HttpRequest& request) {
+            requests.push_back(request);
+            const bool lisbon = request.json.find("Lisboa") != std::string::npos;
+            return PcPlatform::Answer{{200}, lisbon ? lisbon_dates : bremen()};
+        });
+        tap("Abholung erledigt");
+        run_for(1100);
+        log_in();
+    }
+    bool moved() { return stored("address").find("Lisboa") != std::string::npos; }
+    // What is stored must belong to one of the two addresses, whichever it is.
+    void assert_consistent(const std::string& message) {
+        if (!moved()) return;
+        const bool rest = stored("response").find("paper") != std::string::npos ||
+                          !stored("done").empty() || stored("address").find("WET0") == std::string::npos;
+        TEST_ASSERT_FALSE_MESSAGE(rest, message.c_str());
+    }
+};
+
+static void test_a_power_cut_never_mixes_two_addresses() {
+    bool finished = false;
+    for (int writes = 0; !finished; ++writes) {
+        TEST_ASSERT_LESS_THAN(20, writes);
+        Moving app;
+        const std::string message = "power cut after writes: " + std::to_string(writes);
+        app.platform.cut_power_after(writes);
+        app.post("/address", kLisbon);
+        app.run_for(1500);
+        app.assert_consistent(message);
+        const bool moved = app.moved();
+        finished = moved && !app.stored("fetch").empty();
+        app.platform.set_online(false);
+        app.restart();
+        TEST_ASSERT_TRUE_MESSAGE(!moved || !app.shows("Papier"), message.c_str());
+        app.platform.set_online(true);
+        app.pass_hours(0.1);
+        TEST_ASSERT_TRUE_MESSAGE(app.shows("Heute rausstellen") || !moved, message.c_str());
+        TEST_ASSERT_TRUE_MESSAGE(app.shows(moved ? "Bio" : "Papier"), message.c_str());
+    }
+}
+
+static void test_a_failed_write_keeps_the_address() {
+    int failures = 0;
+    for (int number = 0; number < 5; ++number) {
+        Moving app;
+        const std::string message = "failed write: " + std::to_string(number);
+        app.platform.fail_write(number);
+        app.post("/address", kLisbon);
+        app.run_for(1500);
+        app.assert_consistent(message);
+        const bool reported = app.get("/state").find("\"failure\"") != std::string::npos;
+        TEST_ASSERT_EQUAL_MESSAGE(!app.moved(), reported, message.c_str());
+        TEST_ASSERT_TRUE_MESSAGE(app.shows(app.moved() ? "Bio" : "Papier"), message.c_str());
+        failures += reported;
+    }
+    TEST_ASSERT_EQUAL(5, failures);
+}
+
+static void test_another_address_has_nothing_done_yet() {
+    Home app("de", utc(2027, 1, 5, 18, 0));
+    app.tap("Abholung erledigt");
+    app.run_for(1100);
+    app.log_in();
+    app.post("/api-key", "{\"key\":\"first-example-key\"}");
+    app.run_for(1500);
+    ASSERT_SHOWS(app, "Erledigt");  // the same collection as before
+
+    app.post("/address", kNewAddress);  // paper is due on the same day there
+    app.run_for(1500);
+    ASSERT_SHOWS(app, "Heute rausstellen");
+    app.restart();
+    ASSERT_SHOWS(app, "Heute rausstellen");
+}
+
+static void test_without_the_time_the_old_dates_vanish_with_the_old_address() {
+    Moving app;
+    app.set_time(std::nullopt);
+    app.post("/address", kLisbon);
+    app.run_for(1500);
+    TEST_ASSERT_TRUE(app.moved());
+    ASSERT_SHOWS_NOT(app, "Papier");
+    app.set_time(utc(2027, 1, 5, 18, 0));
+    app.run_for(1500);
+    ASSERT_SHOWS(app, "Bio");
+    ASSERT_SHOWS(app, "Heute rausstellen");
+}
+
+static void test_a_stale_save_anyway_is_refused() {
+    Home app;
+    app.log_in();
+    const std::string first = app.token;
+    app.token.clear();
+    app.log_in();
+    const std::string second = app.token;
+    app.dates = {{404}};
+    app.token = first;
+    app.post("/address", kNewAddress);
+    app.run_for(1500);
+    app.token = second;
+    app.post("/address", kLisbon);
+    app.run_for(1500);
+
+    app.token = first;
+    assert_contains(app.post("/save-anyway", "{\"attempt\":\"1\"}"), "\"problem\":\"Inzwischen");
+    TEST_ASSERT_EQUAL_STRING(kTownHall, app.stored("address").c_str());
+    app.token = second;
+    assert_contains_not(app.post("/save-anyway", "{\"attempt\":\"2\"}"), "problem");
+    assert_contains(app.stored("address"), "Lisboa");
+    // There is nothing left to save.
+    assert_contains(app.post("/save-anyway", "{\"attempt\":\"2\"}"), "\"problem\"");
+}
+
+static void test_the_language_is_saved_or_nothing_changes() {
+    Home app;
+    app.log_in();
+    const std::string both = "{\"language\":\"en\",\"led_brightness\":\"40\"}";
+    assert_contains(app.post("/settings", both), "\"problem\"");  // two writes, so not at once
+    assert_contains(app.get("/settings"), "\"led_brightness\":100");
+    app.platform.set_storage_broken(true);
+    assert_contains(app.post("/settings", "{\"language\":\"en\"}"), "Speicher");
+    assert_contains(app.get("/settings"), "\"language\":\"de\"");
+    ASSERT_SHOWS(app, "Mittwoch");
 }
 
 static void test_saving_the_same_address_keeps_what_is_known() {
@@ -505,7 +644,15 @@ static void test_only_a_working_api_key_is_saved_and_none_is_ever_shown() {
     for (const char* secret : {"example-key", "example-pass", "Beispielnetz"}) {
         assert_contains_not(everything, secret);
     }
-    app.post("/api-key", "{\"key\":\"\"}");
+    for (const char* blank : {"{}", "{\"key\":\"\"}", "{\"key\":\" \"}", "{\"other\":\"x\"}"}) {
+        assert_contains(app.post("/api-key", blank), "So sieht kein API-Key aus");
+        TEST_ASSERT_EQUAL_STRING("third-example-key", app.stored("api_key").c_str());
+    }
+    app.platform.set_storage_broken(true);
+    assert_contains(app.post("/remove-api-key", "{}"), "Speicher");
+    app.platform.set_storage_broken(false);
+    assert_contains(app.get("/settings"), "\"api_key\":true");
+    assert_contains_not(app.post("/remove-api-key", "{}"), "problem");
     TEST_ASSERT_EQUAL_STRING("", app.stored("api_key").c_str());
     assert_contains(app.get("/settings"), "\"api_key\":false");
 }
@@ -583,6 +730,12 @@ void run_settings_tests() {
     RUN_TEST(test_the_address_changes_only_if_there_are_dates);
     RUN_TEST(test_an_address_without_dates_can_be_saved_anyway);
     RUN_TEST(test_saving_the_same_address_keeps_what_is_known);
+    RUN_TEST(test_a_power_cut_never_mixes_two_addresses);
+    RUN_TEST(test_a_failed_write_keeps_the_address);
+    RUN_TEST(test_another_address_has_nothing_done_yet);
+    RUN_TEST(test_without_the_time_the_old_dates_vanish_with_the_old_address);
+    RUN_TEST(test_a_stale_save_anyway_is_refused);
+    RUN_TEST(test_the_language_is_saved_or_nothing_changes);
     RUN_TEST(test_only_a_working_api_key_is_saved_and_none_is_ever_shown);
     RUN_TEST(test_a_key_that_stops_working_is_reported);
     RUN_TEST(test_suggests_streets);

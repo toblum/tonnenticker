@@ -87,8 +87,10 @@ WebResponse WebSetup::post(const std::string& target, const WebEntries& entries)
     const bool address = idle && setup_.step() == Setup::Step::kAddress;
     if (target == "/language") {
         const std::string language = entries["language"];
-        if (language == "de") setup_.choose_language(Language::kGerman);
-        if (language == "en") setup_.choose_language(Language::kEnglish);
+        bool stored = true;
+        if (language == "de") stored = setup_.choose_language(Language::kGerman);
+        if (language == "en") stored = setup_.choose_language(Language::kEnglish);
+        if (!stored) return json(state(text().settings_not_stored));
     } else if (target == "/scan") {
         if (wifi) setup_.scan();
     } else if (target == "/connect") {

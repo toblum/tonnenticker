@@ -30,8 +30,9 @@ from setup_test import BACK, SetupFailed, User  # noqa: E402
 
 NAME = "tonnenticker.local"
 CHECKS_WITH_SLOW_BROWSERS = 10
+CHECKS_WITH_SETTINGS_OPEN = 20
 REMINDER = 1799164800  # 5 January 2027, 17:00 in Bremen: paper and recyclables tomorrow
-KEPT = ("address", "time_zone", "api_key", "fetch", "response", "done", "today", "hotspot", "settings",
+KEPT = ("address", "api_key", "fetch", "response", "done", "today", "hotspot", "settings",
         "local_number")
 PURPLE = 0xF81F  # #ff00ff in RGB565
 
@@ -233,7 +234,8 @@ def run(user, ssid, password, server, start_server):
     log_in(user, browser)
     browser.json("/settings", {"language": "en"})
     user.wait_for("Put out today")
-    browser.json("/settings", {"language": "de", "reminder_start": "23:00", "hidden_6": "0"})
+    browser.json("/settings", {"language": "de"})
+    browser.json("/settings", {"reminder_start": "23:00", "hidden_6": "0"})
     user.wait_for("Morgen")
     time.sleep(0.3)
     expect(board.info()["led"] == "0,0,0", "The LED still reminds.")
@@ -297,7 +299,10 @@ def crowd(user, server, browser, address, done):
 
     idle = idle_memory()
     lowest = []
-    for i in range(CHECKS_WITH_SLOW_BROWSERS):
+    for i in range(CHECKS_WITH_SLOW_BROWSERS + CHECKS_WITH_SETTINGS_OPEN):
+        settings_open = i >= CHECKS_WITH_SLOW_BROWSERS
+        if settings_open and not board.request("pin"):
+            new_pin(user)
         server.gate = threading.Event()
         connections, count = server.connections, len(server.requests)
         expect("problem" not in browser.json("/address", ADDRESS), "The address is refused.")
@@ -322,7 +327,9 @@ def crowd(user, server, browser, address, done):
         while time.monotonic() < after:
             looks += occupied(slow, waiting)
         expect(looks > 2 and all(one.connected for one in slow), "The browsers were done too early.")
-        lowest.append(done(f"check {i + 1}, {len(slow)} slow browsers and one waiting"))
+        expect(bool(board.request("pin")) == settings_open, "The wrong screen has been measured.")
+        lowest.append(done(f"check {i + 1}, {len(slow)} slow browsers and one waiting"
+                           + (", settings open" if settings_open else "")))
         for one in (*slow, waiting):
             one.socket.close()
         state = browser.follow(browser.json("/state"))
@@ -332,8 +339,10 @@ def crowd(user, server, browser, address, done):
     # The network stack remembers closed connections for two minutes, up to 16 with 200 bytes each.
     print(f"Less free memory afterwards: {lost} bytes")
     expect(lost < 4000, "Memory gets lost.")
-    print(f"With {MOST_CONNECTIONS} slow browsers: {min(lowest)} bytes, "
-          f"median {sorted(lowest)[len(lowest) // 2]}")
+    for name, part in (("main screen", lowest[:CHECKS_WITH_SLOW_BROWSERS]),
+                       ("settings open", lowest[CHECKS_WITH_SLOW_BROWSERS:])):
+        print(f"With {MOST_CONNECTIONS} slow browsers, {name}: {min(part)} bytes, "
+              f"median {sorted(part)[len(part) // 2]}")
     return min(lowest)
 
 

@@ -132,16 +132,18 @@ void Setup::go_back() {
     enter(ssid_.empty() ? Step::kLanguage : first_missing_step());
 }
 
-void Setup::choose_language(Language language) {
+bool Setup::choose_language(Language language) {
+    const bool stored = platform_.save("language", language == Language::kEnglish ? "en" : "de");
+    if (!stored && step_ != Step::kLanguage) return false;
     language_ = language;
-    platform_.save("language", language == Language::kEnglish ? "en" : "de");
     const std::string stored_ssid = platform_.wifi_ssid();
     if (step_ != Step::kLanguage) {  // on the phone it can be changed at any time
         ++revision_;
-        return;
+        return true;
     }
     if (!connecting_) ssid_ = stored_ssid;
     enter(first_missing_step());
+    return stored;
 }
 
 void Setup::scan() {
@@ -240,19 +242,20 @@ InputProblem Setup::check_address(const Address& address, const std::string& tim
     return InputProblem::kNone;
 }
 
-bool Setup::check_api_key(const std::string& key) {
+void Setup::check_api_key(const std::string& key) {
     const std::optional<Location> stored = load_location(platform_);
-    if (!stored || checking_) return false;
+    if (!stored || checking_) return;
     location_ = *stored;
     location_.api_key = key;
-    if (key.empty()) {
-        if (!save_location(platform_, location_)) return false;
-        address_failure_.reset();
-        new_location_ = true;
-        return true;
-    }
     checking_key_ = true;
     start_check();
+}
+
+bool Setup::remove_api_key() {
+    if (!platform_.save("api_key", "")) return false;
+    location_.api_key.clear();
+    address_failure_.reset();
+    new_location_ = true;
     return true;
 }
 
@@ -275,26 +278,31 @@ void Setup::finish_check(DatesRequest::Result result) {
     accept_location(std::move(result.schedule));
 }
 
-void Setup::save_address_anyway() {
-    if (!address_failure_ || address_failure_->error != FetchError::kNoResult) return;
+bool Setup::save_address_anyway() {
+    if (!address_failure_ || address_failure_->error != FetchError::kNoResult) return false;
     address_failure_.reset();
     accept_location(std::nullopt);
+    return true;
 }
 
 void Setup::accept_location(std::optional<Schedule> dates) {
     const std::optional<Location> before = load_location(platform_);
-    if (!save_location(platform_, location_)) {
+    const bool other = !before || to_json(before->address) != to_json(location_.address);
+    bool stored = true;
+    if (other) {
+        // They belong to the previous address, so they go first: should the power fail in between, that
+        // address merely gets its dates again. Without "fetch" this happens at once.
+        for (const char* key : {"fetch", "response", "done"}) stored = stored && platform_.save(key, "");
+    }
+    if (!stored || !save_location(platform_, location_)) {
         address_failure_ = AddressFailure{};
         ++revision_;
         return;
     }
-    if (!before || to_json(before->address) != to_json(location_.address)) {
-        // They belong to the previous address.
-        for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
-        if (!dates) dates.emplace();
-    }
+    if (other && !dates) dates.emplace();
     dates_ = std::move(dates);
     new_location_ = true;
+    other_address_ = other;
     enter(Step::kFinished);
 }
 

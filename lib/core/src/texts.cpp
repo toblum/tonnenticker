@@ -173,6 +173,8 @@ constexpr Texts kGerman = {
     /*log_out=*/"Abmelden",
     /*no_pin=*/"Diese PIN gilt nicht mehr. Bitte am Display eine neue holen.",
     /*wrong_pin_format=*/"Falsche PIN. Nächster Versuch in %d Sekunden.",
+    /*pin_exhausted=*/"Zu viele falsche Versuche. Bitte am Tonnenticker die Einstellungen schließen und neu öffnen, dann gibt es eine neue PIN.",
+    /*check_outdated=*/"Inzwischen wurde etwas anderes geprüft. Bitte noch einmal prüfen.",
     /*no_encryption=*/
     "Die Verbindung ist nicht verschlüsselt. Bitte nur in einem WLAN nutzen, dem du vertraust.",
     /*no_contact_home_hint=*/"Ist der Tonnenticker an und im selben WLAN?",
@@ -359,6 +361,8 @@ constexpr Texts kEnglish = {
     /*log_out=*/"Log out",
     /*no_pin=*/"This PIN is no longer valid. Please get a new one at the display.",
     /*wrong_pin_format=*/"Wrong PIN. Next try in %d seconds.",
+    /*pin_exhausted=*/"Too many wrong tries. Please close the settings at the Tonnenticker and open them again for a new PIN.",
+    /*check_outdated=*/"Something else has been checked in the meantime. Please check again.",
     /*no_encryption=*/"The connection is not encrypted. Please only use it in a Wi-Fi you trust.",
     /*no_contact_home_hint=*/"Is the Tonnenticker on and in the same Wi-Fi?",
     /*bins=*/

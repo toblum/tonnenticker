@@ -192,6 +192,10 @@ void App::update() {
         state_->updater.emplace(state_->platform, state_->http);
         if (main_screen) main_screen->configure(state_->setup.language(), state_->settings);
     }
+    if (state_->setup.take_other_address()) {
+        state_->checked_dates.reset();
+        if (main_screen) main_screen->start_over();
+    }
     if (std::optional<Schedule> dates = state_->setup.take_dates()) {
         state_->checked_dates = std::move(dates);
     }

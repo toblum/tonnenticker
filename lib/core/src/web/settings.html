@@ -264,7 +264,7 @@ $("key").onsubmit = (event) => {
     return problem;
   });
 };
-$("remove").onclick = () => submit("key", () => check("key", "/api-key", { key: "" }));
+$("remove").onclick = () => submit("key", () => check("key", "/remove-api-key", {}));
 document.querySelector("#login form").onsubmit = async (event) => {
   event.preventDefault();
   $("login-problem").textContent = "";

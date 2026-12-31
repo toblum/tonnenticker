@@ -32,6 +32,10 @@ public:
     void store_wifi(const std::string& ssid) { stored_ssid_ = ssid; }
     // From now on nothing can be stored, as with a full or worn-out flash.
     void set_storage_broken(bool broken) { storage_broken_ = broken; }
+    // The first `writes` still work, then none does until the next restart(), as if the power had gone.
+    void cut_power_after(int writes) { writes_left_ = writes; }
+    // Only this one of the next writes fails, 0 is the first.
+    void fail_write(int number) { failing_write_ = number; }
     void press(Point point) { touch_ = point; }
     void release() { touch_.reset(); }
 
@@ -50,6 +54,7 @@ public:
     void set_random(uint32_t number) { random_ = number; }
     // What a restart does to the platform: a running request and the hotspot are lost.
     void restart() {
+        writes_left_.reset();
         answer_.reset();
         stop_hotspot();
     }
@@ -126,6 +131,8 @@ private:
     std::optional<std::time_t> time_;
     std::map<std::string, std::string> stored_;
     bool storage_broken_ = false;
+    std::optional<int> writes_left_;
+    int failing_write_ = -1;
     std::vector<PcNetwork> networks_;
     std::string stored_ssid_;
     std::optional<uint64_t> scan_ends_at_ms_;

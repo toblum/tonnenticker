@@ -152,6 +152,9 @@ WebResponse WebSettings::log_in(const WebRequest& request, const WebEntries& ent
     }
     const WebLogin::Result result = login_.log_in(request.peer, entries["pin"]);
     if (!result.token.empty()) return json(JsonObject().add_text("token", result.token).finish());
+    if (result.exhausted) {
+        return json(JsonObject().add_text("problem", text.pin_exhausted).finish());
+    }
     char problem[80];
     std::snprintf(problem, sizeof problem, text.wrong_pin_format, static_cast<int>(result.wait_s));
     return json(JsonObject().add_text("problem", problem).finish());
@@ -176,41 +179,46 @@ WebResponse WebSettings::post(const std::string& target, const WebEntries& entri
     }
     const bool address = target == "/address";
     const bool key = target == "/api-key";
-    if (!address && !key && target != "/save-anyway") return {404};
+    const bool remove_key = target == "/remove-api-key";
+    if (!address && !key && !remove_key && target != "/save-anyway") return {404};
     if (!idle) return json(state(text().device_busy));
     if (address) return json(state(address_.check(entries)));
     if (key) return json(state(check_api_key(trim(entries["key"]))));
-    if (entries["attempt"] == std::to_string(setup_.attempt())) setup_.save_address_anyway();
-    return json(state());
+    if (remove_key) return json(state(setup_.remove_api_key() ? "" : text().settings_not_stored));
+    // Meanwhile another page may have checked something else. This one must not believe it was its own.
+    const bool saved = entries["attempt"] == std::to_string(setup_.attempt()) &&
+                       setup_.save_address_anyway();
+    return json(state(saved ? "" : text().check_outdated));
 }
 
 // Returns the problem if there is one. Then nothing has changed.
 std::string WebSettings::change(const WebEntries& entries) {
-    Settings next = settings_;
-    std::optional<Language> language;
-    for (const auto& [name, value] : entries.values) {
-        if (name == "language" && (value == "de" || value == "en")) {
-            language = value == "en" ? Language::kEnglish : Language::kGerman;
-        } else if (!set(next, name, value)) {
-            return text().invalid_entry;
+    // Stored apart from the rest, so it has to come alone: two writes could not be all or nothing.
+    if (const std::string language = entries["language"]; !language.empty()) {
+        if (entries.values.size() > 1 || (language != "de" && language != "en")) return text().invalid_entry;
+        if (!setup_.choose_language(language == "en" ? Language::kEnglish : Language::kGerman)) {
+            return text().settings_not_stored;
         }
+        changed_ = true;
+        return "";
     }
-    if ((entries.values.size() > (language ? 1 : 0)) && !save_settings(platform_, next)) {
-        return text().settings_not_stored;
+    Settings next = settings_;
+    for (const auto& [name, value] : entries.values) {
+        if (!set(next, name, value)) return text().invalid_entry;
     }
+    if (!save_settings(platform_, next)) return text().settings_not_stored;
     settings_ = next;
-    if (language) setup_.choose_language(*language);
     changed_ = true;
     return "";
 }
 
 std::string WebSettings::check_api_key(const std::string& key) {
     // It goes into a header, so nothing else may get in with it.
-    const bool valid = key.empty() || (key.size() >= kShortestKey && key.size() <= kLongestKey &&
-                                       std::all_of(key.begin(), key.end(),
-                                                   [](char c) { return c > ' ' && c < 0x7F; }));
+    const bool valid = key.size() >= kShortestKey && key.size() <= kLongestKey &&
+                       std::all_of(key.begin(), key.end(), [](char c) { return c > ' ' && c < 0x7F; });
     if (!valid) return text().api_key_invalid;
-    return setup_.check_api_key(key) ? "" : text().settings_not_stored;
+    setup_.check_api_key(key);
+    return "";
 }
 
 std::string WebSettings::settings(const Status& status) const {

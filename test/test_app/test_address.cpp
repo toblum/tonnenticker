@@ -75,6 +75,11 @@ struct AddressSetup : AppDriver {
         return value;
     }
 
+    std::string stored_address() {
+        const std::optional<Location> location = load_location(platform);
+        return location ? to_json(location->address) : "";
+    }
+
     int count_requests(const std::string& part) const {
         return std::count_if(requests.begin(), requests.end(), [&](const HttpRequest& request) {
             return request.url.find(part) != std::string::npos;
@@ -106,7 +111,7 @@ static void test_leads_from_the_country_to_the_dates() {
     ASSERT_SHOWS(app, "Mittwoch");
     ASSERT_SHOWS(app, "Wertstoff");
     TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.requests.back().json.c_str());
-    TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored("address").c_str());
+    TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored_address().c_str());
 
     // The dates of the check are enough for today, also after a restart.
     app.restart();
@@ -304,7 +309,7 @@ static void test_everything_can_be_typed_if_the_lookup_fails() {
         app.type("21");
         app.check();
         ASSERT_SHOWS(app, "Wertstoff");
-        TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored("address").c_str());
+        TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored_address().c_str());
     }
 }
 
@@ -354,7 +359,7 @@ static void test_umlauts_accents_and_additions_to_the_house_number() {
     TEST_ASSERT_EQUAL_STRING(
         "{\"street\":\"Allée Çöß\",\"houseNumber\":\"12a-c/3 x\",\"zip\":\"28195\",\"city\":"
         "\"Bremen\",\"country\":\"DE\"}",
-        app.stored("address").c_str());
+        app.stored_address().c_str());
 }
 
 static void test_missing_parts_are_asked_for() {
@@ -553,7 +558,7 @@ static void test_an_address_without_dates_can_be_saved_anyway() {
         app.check();
         app.tap("Trotzdem speichern");
         ASSERT_SHOWS(app, "Noch keine neuen Termine veröffentlicht");
-        TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored("address").c_str());
+        TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored_address().c_str());
         app.restart();
         ASSERT_SHOWS(app, "Noch keine neuen Termine veröffentlicht");
         TEST_ASSERT_EQUAL(1, app.count_requests("binable"));

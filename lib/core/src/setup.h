@@ -54,7 +54,8 @@ public:
     void go_back();
 
     Language language() const { return language_; }
-    void choose_language(Language language);
+    // False if it cannot be stored. Then nothing has changed, except on a new device, which goes on.
+    bool choose_language(Language language);
 
     // Strongest first, each name once. Hidden ones are missing.
     const std::vector<WifiNetwork>& networks() const { return networks_; }
@@ -97,8 +98,10 @@ public:
     // The time zone is one of the country in countries.h.
     InputProblem check_address(const Address& address, const std::string& time_zone);
     // Tries out another API key with the stored address. Only one that the provider accepts replaces the
-    // stored one, or none if it is empty. False without an address or if storing "none" fails.
-    bool check_api_key(const std::string& key);
+    // stored one. Nothing happens without an address.
+    void check_api_key(const std::string& key);
+    // False if that cannot be stored.
+    bool remove_api_key();
     void retry_address() { start_check(); }
     bool checking() const { return checking_; }
 
@@ -110,8 +113,8 @@ public:
     const std::optional<AddressFailure>& address_failure() const { return address_failure_; }
     void dismiss_address_failure();
     // Stores the address although there are no dates yet. Only after FetchError::kNoResult, when
-    // the provider knows the place.
-    void save_address_anyway();
+    // the provider knows the place, otherwise false.
+    bool save_address_anyway();
 
     // The latest one checked, otherwise the stored one. Without a country if there is neither.
     const Location& location() const { return location_; }
@@ -121,6 +124,8 @@ public:
 
     // Whether an address, time zone or API key has been stored, once.
     bool take_new_location() { return std::exchange(new_location_, false); }
+    // Whether that was another address than before, once. Nothing known about the old one counts there.
+    bool take_other_address() { return std::exchange(other_address_, false); }
     // The dates there, once. Nothing if those known so far still count.
     std::optional<Schedule> take_dates();
 
@@ -149,6 +154,7 @@ private:
     bool checking_ = false;
     bool checking_key_ = false;  // the address is known
     bool new_location_ = false;
+    bool other_address_ = false;
     std::optional<AddressFailure> address_failure_;
     std::optional<Schedule> dates_;
 };

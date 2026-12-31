@@ -33,6 +33,9 @@ public:
     const Schedule& schedule() const { return schedule_; }
     void set_schedule(Schedule schedule);
 
+    // Forgets the dates and what is done, for another address.
+    void start_over();
+
     // Shows other settings or the other language from now on.
     void configure(Language language, const Settings& settings);
 

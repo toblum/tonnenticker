@@ -114,7 +114,7 @@ Zugang:
 
 - Ohne PIN verrät die Seite nichts über den Haushalt, auch nicht Adresse, Termine oder Sprache. Nur dass hier ein Tonnenticker steht, ist zu erkennen.
 - Die PIN hat sechs zufällige Ziffern und steht nur am Display. Jeder Besuch der Einstellungen bringt eine neue. Sie gilt für eine einzige Anmeldung und höchstens zehn Minuten.
-- Nach einer falschen PIN muss dieser Rechner 2 Sekunden warten, dann 4, 8, 16, 32 und immer 60, auch mit neuen Verbindungen. Andere dürfen weiter. Eine neue PIN am Display hebt alle Wartezeiten auf, niemand sperrt sich also aus.
+- Nach einer falschen PIN muss dieser Rechner 2 Sekunden warten, dann 4, 8, 16, 32 und immer 60, auch mit neuen Verbindungen. Andere dürfen weiter. Nach Fehlversuchen von 32 Rechnern hilft nur noch eine neue PIN, das steht dann auch dort. Eine neue PIN am Display hebt alle Wartezeiten auf, niemand sperrt sich also aus.
 - Die Anmeldung gilt eine Stunde in diesem Browser-Tab, für höchstens zwei Geräte gleichzeitig, und endet mit einem Neustart.
 - Fremde Webseiten können nichts lesen oder ändern: Das Gerät antwortet nur unter seinem eigenen Namen oder seiner IP-Adresse, prüft die Herkunft jeder Anfrage und verwendet keine Cookies. Es nimmt nur Anfragen aus dem eigenen Netz an.
 - **Die Verbindung ist nicht verschlüsselt.** Für ein Gerät im Heimnetz gibt es kein Zertifikat, dem Browser ohne Warnung vertrauen. Wer im selben WLAN den Funkverkehr mitlesen oder umleiten kann, sieht auch Adresse, PIN und einen gerade eingetippten API-Key und könnte eine laufende Anmeldung mitbenutzen. Das WLAN-Passwort geht hier nie über die Leitung. Die Seite rät deshalb zu einem WLAN, dem man vertraut.

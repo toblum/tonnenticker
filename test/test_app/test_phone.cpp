@@ -421,7 +421,7 @@ static void test_the_phone_gets_the_same_checks_as_the_display() {
     app.post("/address", R"({"country":"US","zip":"96813","city":"Honolulu","street":"Am Markt",)"
                          R"("zone":"Honolulu"})");
     app.run_for(1500);
-    TEST_ASSERT_EQUAL_STRING("HST10", app.stored("time_zone").c_str());
+    assert_contains(app.stored("address"), "\"timeZone\":\"HST10\"");
 }
 
 static void test_the_phone_gets_suggestions() {

@@ -30,6 +30,8 @@ public:
     struct Result {
         std::string token = {};  // empty if refused
         uint32_t wait_s = 0;     // this client gets no other try before that
+        // Too many clients have guessed. Only another PIN helps, which only somebody at the display gets.
+        bool exhausted = false;
     };
     // After a wrong PIN the client at this address has to wait, longer each time. The others do not,
     // or anybody could keep the owner out.

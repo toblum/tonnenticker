@@ -226,6 +226,32 @@ async function elsewhere(page, picture, device) {
   await saved(page, "reminder");
 }
 
+// Two at the same time. What one checks is not what the other wants to save.
+async function twoBrowsers(page, picture, device) {
+  await logIn(page, device);
+  const other = await page.context().browser().newPage({ viewport: page.viewportSize(), locale: "de-DE" });
+  other.setDefaultTimeout(8000);
+  await other.goto(home);
+  await logIn(other, device);
+  const check = async (on, number) => {
+    await on.getByLabel("Straße").fill("Leer");
+    await on.getByLabel("Hausnummer").fill(number);
+    await on.locator("#address").getByRole("button", { name: "Prüfen" }).click();
+    await on.getByRole("button", { name: "Trotzdem speichern" }).waitFor();
+  };
+  await check(page, "1");
+  await check(other, "2");
+  await page.getByRole("button", { name: "Trotzdem speichern" }).click();
+  await page.locator("#address").getByText("Inzwischen wurde etwas anderes geprüft").waitFor();
+  assert.equal(await page.locator("#address-done").textContent(), "");
+  await picture("outdated");
+  await other.getByRole("button", { name: "Trotzdem speichern" }).click();
+  await saved(other, "address");
+  await page.reload();
+  await page.getByRole("heading", { name: "Adresse" }).waitFor();
+  assert.equal(await page.getByLabel("Hausnummer").inputValue(), "2");
+}
+
 const port = 20000 + 2 * Math.floor(Math.random() * 10000);
 async function restart(page, picture, device) {
   await logIn(page, device);
@@ -246,4 +272,4 @@ async function restart(page, picture, device) {
 }
 
 await finish(open("de", keyboard), open("en", changes), open("elsewhere", elsewhere),
-  open("restart", restart, port));
+  open("two", twoBrowsers), open("restart", restart, port));

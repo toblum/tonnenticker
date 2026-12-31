@@ -25,9 +25,11 @@ namespace tonnenticker {
 //
 //   GET  /settings    everything there is to set, but of the API key only whether there is one
 //   POST /settings    any part of it. Applies at once, or not at all if anything is wrong:
-//                     language, reminder_start, reminder_end, led_brightness, color_<type>, hidden_<type>
+//                     reminder_start, reminder_end, led_brightness, color_<type>, hidden_<type>
+//                     or, alone, language
 //   POST /address, /api-key    start a check, only success changes anything
-//   POST /save-anyway {"attempt":"3"}, see WebSetup
+//   POST /remove-api-key
+//   POST /save-anyway {"attempt":"3"}, see WebSetup. Refused if that is not the latest check
 //   GET  /state       how the latest check goes
 //   GET  /countries, GET and POST /places, /streets, see WebAddress
 //   POST /logout

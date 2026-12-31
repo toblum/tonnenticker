@@ -176,10 +176,10 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 
 ### Einstellungen im Heimnetz
 
-`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es zehnmal den Speicher, während zwei langsame Browser alle Verbindungen belegen, ein dritter wartet und das Gerät neue Termine abruft und anzeigt:
+`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zehnmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während zwei langsame Browser alle Verbindungen belegen, ein dritter wartet und das Gerät neue Termine abruft und anzeigt:
 
 ```sh
-python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa zwei Minuten
+python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa drei Minuten
 ```
 
 Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerversion gibt. Weder PIN noch Adressen erscheinen in der Ausgabe. Die langsamen Browser schicken je 20 Anfragen im Voraus, was echte nie tun und allein etwa 8 KB kostet. Der knappste Moment dauert nur Millisekunden, wenn das Zertifikat des Servers eintrifft, und schwankt deshalb um mehr als 10 KB. Ein einzelner Durchlauf sagt also wenig. Adresse und Einstellungen löscht es am Ende.
@@ -270,6 +270,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
 - `App` zeigt immer genau einen von drei Bildschirmen: Einrichtung, Hauptansicht oder Einstellungen. Die Hauptansicht gibt ihren Speicher solange frei.
+- Eine neue Adresse löscht zuerst Termine, Abrufzeit und „erledigt“ der alten und wird dann samt Zeitzone in einem Stück gespeichert. So passt auch nach einem Stromausfall mittendrin alles zusammen. `cut_power_after()` und `fail_write()` in `pc_platform.h` prüfen jeden einzelnen Schreibvorgang.
 - Einstellungen liegen zusammen unter dem Schlüssel `settings`, eine pro Zeile. Unbekannte und beschädigte Zeilen überspringt das Gerät, so schadet auch eine ältere Firmware nicht.
 - Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
 - `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
