@@ -6,6 +6,9 @@
   board.py screenshot FILE.png      what the display memory holds
   board.py tap X Y                  touch and let go, 320x240, origin top left
   board.py touch X Y / release      the same in two steps, for dragging and holding
+  board.py wifi SSID_FILE PASSWORD_FILE
+                                    stores the credentials on the board and connects
+  board.py fetch URL [JSON]         HTTPS request by the board: result, time and memory
   board.py led RED GREEN BLUE       0 to 255 each
   board.py time UNIX_SECONDS        set the clock, 0 makes it unknown again
   board.py save KEY [FILE]          store a short value, or remove it; used after the next start
@@ -60,6 +63,10 @@ def open_port(name):
     settings[2] &= ~termios.HUPCL  # keep the lines when closing, for the same reason
     termios.tcsetattr(port.fileno(), termios.TCSANOW, settings)
     return port
+
+
+def encode(data):
+    return base64.b64encode(data).decode()
 
 
 class Board:
@@ -118,6 +125,52 @@ class Board:
         if len(pixels) != WIDTH * ROWS_PER_REQUEST * 2:
             raise BoardError("The board sent an incomplete row.")
         return pixels
+
+    def set_wifi(self, ssid, password):
+        """Takes bytes. They only ever appear in the request to the board."""
+        self.request(f"wifi-credentials {encode(ssid)} {encode(password)}", timeout=5)
+
+    def wait_until_online(self, seconds=20):
+        deadline = time.monotonic() + seconds
+        while self.info()["online"] != "1":
+            if time.monotonic() > deadline:
+                raise BoardError("The board has no network connection.")
+            time.sleep(0.5)
+
+    def trust(self, bundle):
+        """Replaces the root certificates until the next restart."""
+        for offset in range(0, len(bundle), 300):
+            self.request(f"trust-test-root {offset} {encode(bundle[offset : offset + 300])}")
+        self.request("trust-test-root done")
+
+    def start_fetch(self, url, json=""):
+        self.id += 1
+        self.request(f"fetch {self.id} {encode(url.encode())} {encode(json.encode())}")
+
+    def fetch_result(self):
+        """Returns None while the request is running."""
+        result = self.request("fetch-result")
+        if result == "running":
+            return None
+        fields = dict(field.split("=") for field in result.split())
+        return {name: int(value, 16 if name == "crc" else 10) for name, value in fields.items()}
+
+    def fetch(self, url, json=""):
+        self.start_fetch(url, json)
+        return self.wait_for_fetch()
+
+    def wait_for_fetch(self, seconds=60):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            time.sleep(0.1)
+            result = self.fetch_result()
+            if result:
+                return result
+        raise BoardError("The request does not end.")
+
+    def show_dates(self, utc_time):
+        """Shows the dates of the latest response as they look at the given time."""
+        self.request(f"show-dates {int(utc_time)}")
 
     def set_time(self, unix_seconds):
         self.request(f"time {unix_seconds}")
@@ -209,6 +262,12 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("x", type=int)
         command.add_argument("y", type=int)
+    wifi = commands.add_parser("wifi")
+    wifi.add_argument("ssid_file", type=Path)
+    wifi.add_argument("password_file", type=Path)
+    fetch = commands.add_parser("fetch")
+    fetch.add_argument("url")
+    fetch.add_argument("json", nargs="?", default="")
     led = commands.add_parser("led")
     for color in ("red", "green", "blue"):
         led.add_argument(color, type=int)
@@ -243,6 +302,14 @@ def main():
             if options.reset:
                 reset(port)
             show_log(port, options.seconds)
+        elif options.command == "wifi":
+            files = (options.ssid_file, options.password_file)
+            board.set_wifi(*(file.read_bytes().rstrip(b"\r\n") for file in files))
+            board.wait_until_online()
+            print("Connected.")
+        elif options.command == "fetch":
+            for name, value in board.fetch(options.url, options.json).items():
+                print(f"{name}: {value}")
         elif options.command == "time":
             board.set_time(options.seconds)
         elif options.command == "save":

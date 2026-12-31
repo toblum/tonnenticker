@@ -4,6 +4,7 @@
 #include <ctime>
 #include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace tonnenticker {
@@ -30,6 +31,15 @@ struct Color {
     uint8_t blue;
 };
 
+struct HttpRequest {
+    std::string url;   // https:// only
+    std::string json;  // sent as POST, or GET if empty
+};
+
+struct HttpResult {
+    int status;  // 0 if no complete response arrived
+};
+
 // Everything the app core needs from the outside world. One implementation runs
 // on the board, one on the PC. The core calls it only from within App::update(),
 // and no call may block noticeably.
@@ -51,6 +61,16 @@ public:
 
     // Stores a value so that it survives a restart. Keys have at most 15 characters.
     virtual void save(const char* key, std::string_view value) = 0;
+
+    // True while there is a network connection.
+    virtual bool online() = 0;
+
+    // Starts a request in the background. False if one is still running.
+    virtual bool start_http(const HttpRequest& request) = 0;
+
+    // Passes on what has arrived since the last call. Returns the result once, after the last
+    // piece, and nothing before and afterwards. Pieces of a failed request must be discarded.
+    virtual std::optional<HttpResult> poll_http(const Receiver& receiver) = 0;
 
     // Where the screen is being touched right now, or nothing.
     virtual std::optional<Point> touch() = 0;

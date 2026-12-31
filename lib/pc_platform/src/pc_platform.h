@@ -33,6 +33,9 @@ public:
     bool load(const char* key, const Receiver& receiver) override;
     void save(const char* key, std::string_view value) override { stored_[key] = value; }
     void set_led(Color color) override { led_ = color; }
+    bool online() override { return false; }
+    bool start_http(const HttpRequest&) override { return false; }
+    std::optional<HttpResult> poll_http(const Receiver&) override { return std::nullopt; }
     std::optional<Point> touch() override { return touch_; }
     void draw(const Area& area, const uint16_t* pixels) override;
 

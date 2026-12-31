@@ -3,7 +3,9 @@
 #include <Preferences.h>
 
 #include "board.h"
+#include "https_request.h"
 #include "platform.h"
+#include "wifi_connection.h"
 
 namespace tonnenticker {
 
@@ -15,6 +17,11 @@ public:
     std::optional<std::time_t> utc_time() override;
     bool load(const char* key, const Receiver& receiver) override;
     void save(const char* key, std::string_view value) override;
+    bool online() override { return wifi_.online(); }
+    bool start_http(const HttpRequest& request) override { return http_.start(request); }
+    std::optional<HttpResult> poll_http(const Receiver& receiver) override {
+        return http_.poll(receiver);
+    }
     std::optional<Point> touch() override;
     void draw(const Area& area, const uint16_t* pixels) override;
     void set_led(Color color) override;
@@ -22,10 +29,13 @@ public:
     // Raw reading of the light sensor, 0 to 4095. Lower means brighter.
     int light();
 
+    WifiConnection& wifi() { return wifi_; }
+
 #ifdef TONNENTICKER_DEV
     Display& display() { return display_; }
     // What the LED pins put out right now.
     Color led();
+    uint32_t https_stack_reserve() const { return http_.stack_reserve(); }
     // Reads a screen row back from the display memory.
     void read_row(int y, uint16_t* pixels);
     // Replaces the real touch until called with nothing.
@@ -35,6 +45,8 @@ public:
 private:
     Display display_;
     Preferences storage_;
+    WifiConnection wifi_;
+    HttpsRequest http_;
 #ifdef TONNENTICKER_DEV
     std::optional<Point> simulated_touch_;
     bool was_touched_ = false;

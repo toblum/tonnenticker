@@ -26,6 +26,8 @@ void DevicePlatform::begin() {
     display_.init();
     display_.setRotation(Display::kLandscape);
     display_.setBrightness(255);
+
+    wifi_.begin();
 }
 
 uint32_t DevicePlatform::uptime_ms() { return millis(); }

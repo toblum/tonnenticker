@@ -3,14 +3,22 @@
 #include "dev_console.h"
 
 #include <Arduino.h>
+#include <WiFi.h>
+#include <esp_crt_bundle.h>
 #include <esp_rom_crc.h>
+#include <lvgl.h>
 #include <mbedtls/base64.h>
 #include <sys/time.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
+#include <utility>
 #include <vector>
+
+#include "memory_probe.h"
+#include "test_relay.h"
 
 namespace tonnenticker {
 
@@ -25,7 +33,7 @@ uint32_t checksum(const std::string& text) {
 
 template <typename... Values>
 std::string format(const char* pattern, Values... values) {
-    char text[160];
+    char text[320];
     std::snprintf(text, sizeof text, pattern, values...);
     return text;
 }
@@ -39,9 +47,32 @@ std::string base64(const std::vector<uint8_t>& data) {
     return text;
 }
 
+// Empty if the text is damaged.
+std::string from_base64(const std::string& text) {
+    std::string data(text.size(), '\0');
+    size_t length = 0;
+    if (mbedtls_base64_decode(reinterpret_cast<unsigned char*>(&data[0]), data.size(), &length,
+                              reinterpret_cast<const unsigned char*>(text.data()),
+                              text.size()) != 0) {
+        return "";
+    }
+    data.resize(length);
+    return data;
+}
+
+// "a b" becomes a and b; b is empty if there is no space.
+std::pair<std::string, std::string> split(const std::string& text) {
+    const size_t space = text.find(' ');
+    if (space == std::string::npos) return {text, ""};
+    return {text.substr(0, space), text.substr(space + 1)};
+}
+
 }  // namespace
 
 void DevConsole::update() {
+    longest_pause_ms_ = std::max<uint32_t>(longest_pause_ms_, millis() - last_update_ms_);
+    continue_fetch();
+    SetupLoad::update();
     while (Serial.available() > 0) {
         const char next = static_cast<char>(Serial.read());
         if (next == '\n') {
@@ -51,6 +82,7 @@ void DevConsole::update() {
             line_ += next;
         }
     }
+    last_update_ms_ = millis();  // answering takes long but does not count
 }
 
 void DevConsole::handle(const std::string& line) {
@@ -80,6 +112,26 @@ std::string DevConsole::execute(const std::string& command) {
     int b = 0;
     int c = 0;
     if (command == "info") return "ok " + info();
+    const auto [name, arguments] = split(command);
+    if (name == "wifi-credentials") return set_wifi(arguments);
+    if (name == "trust-test-root") return trust(arguments);
+    if (name == "fetch") return fetch(arguments);
+    if (command == "fetch-result") return "ok " + fetch_.result;
+    if (name == "show-dates") return show_dates(std::atoll(arguments.c_str()));
+    if (command == "redraw") {
+        lv_obj_invalidate(lv_layer_top());
+        return "ok";
+    }
+    if (command == "setup-load") {
+        main_screen_.reset();
+        lv_obj_clean(lv_layer_top());
+        return "ok " + SetupLoad::start();
+    }
+    if (command == "relay") {
+        // For a computer that is connected by USB anyway. Never write this address to a log.
+        if (!TestRelay::start()) return "error port not available";
+        return "ok " + std::string(WiFi.localIP().toString().c_str());
+    }
     if (command == "screen-checksum") return "ok " + screen_checksum();
     if (std::sscanf(command.c_str(), "pixels %d %d", &a, &b) == 2) {
         if (a < 0 || b < 1 || b > kMostRowsPerAnswer || a + b > kScreenHeight) {
@@ -126,14 +178,95 @@ std::string DevConsole::execute(const std::string& command) {
 std::string DevConsole::info() {
     Display& display = platform_.display();
     const std::optional<uint8_t> touch_id = display.touch_chip_id();
+    const uint32_t pause_ms = longest_pause_ms_;
+    longest_pause_ms_ = 0;
     const Color led = platform_.led();
-    return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d "
-                  "heap_free=%lu heap_low=%lu",
+    return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d "
+                  "free=%u block=%u app_stack=%u pause_ms=%lu "
+                  "wifi_status=%d wifi_losses=%d wifi_reason=%d",
                   millis(), display.is_ili9341() ? "ILI9341" : "unknown",
-                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(), led.red, led.green,
-                  led.blue,
-                  static_cast<unsigned long>(ESP.getFreeHeap()),
-                  static_cast<unsigned long>(ESP.getMinFreeHeap()));
+                  touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
+                  led.red, led.green, led.blue, platform_.online(), free_memory(), largest_free_block(),
+                  uxTaskGetStackHighWaterMark(nullptr), pause_ms, WiFi.status(),
+                  platform_.wifi().losses(), platform_.wifi().last_loss_reason());
+}
+
+// <ssid> <password>, both base64
+std::string DevConsole::set_wifi(const std::string& arguments) {
+    const auto [ssid, password] = split(arguments);
+    return platform_.wifi().set_credentials(from_base64(ssid), from_base64(password))
+               ? "ok"
+               : "error credentials not accepted";
+}
+
+// <offset> <piece in base64> of a bundle in the format of esp_crt_bundle_set(), then "done".
+// Replaces the built-in root certificates until the next restart, so a server on the developer's
+// computer passes exactly the same check as a real one.
+std::string DevConsole::trust(const std::string& arguments) {
+    if (arguments == "done") {
+        return esp_crt_bundle_set(test_roots_.data(), test_roots_.size()) == ESP_OK
+                   ? "ok"
+                   : "error damaged bundle";
+    }
+    const auto [offset, piece] = split(arguments);
+    const std::string data = from_base64(piece);
+    const size_t start = std::strtoul(offset.c_str(), nullptr, 10);
+    if (data.empty() || start > test_roots_.size()) return "error piece missing";
+    test_roots_.resize(start);
+    test_roots_.insert(test_roots_.end(), data.begin(), data.end());
+    return "ok";
+}
+
+// <id> <url> [<json>], the last two in base64. Only a new ID starts a request.
+std::string DevConsole::fetch(const std::string& arguments) {
+    const auto [id_text, request] = split(arguments);
+    const auto [url, json] = split(request);
+    const int id = std::atoi(id_text.c_str());
+    if (id == fetch_.id) return "ok";
+    MemoryProbe::restart();
+    if (!platform_.start_http({from_base64(url), from_base64(json)})) {
+        return "error request not started";
+    }
+    fetch_ = {};
+    fetch_.id = id;
+    fetch_.started_ms = millis();
+    fetch_.result = "running";
+    fetch_.provider = std::make_unique<Binable>();
+    longest_pause_ms_ = 0;
+    return "ok";
+}
+
+void DevConsole::continue_fetch() {
+    const std::optional<HttpResult> result = platform_.poll_http([this](std::string_view piece) {
+        fetch_.bytes += piece.size();
+        fetch_.crc = esp_rom_crc32_le(fetch_.crc, reinterpret_cast<const uint8_t*>(piece.data()),
+                                      piece.size());
+        fetch_.provider->read(piece);
+    });
+    if (!result) return;
+    fetch_.schedule = fetch_.provider->finish();
+    fetch_.provider.reset();
+    if (result->status != 200) fetch_.schedule.reset();
+    fetch_.result = format(
+        "status=%d bytes=%u crc=%08lx ms=%lu pause_ms=%lu low_free=%u low_block=%u https_stack=%lu "
+        "pickups=%u",
+        result->status, fetch_.bytes, static_cast<unsigned long>(fetch_.crc),
+        millis() - fetch_.started_ms, longest_pause_ms_, MemoryProbe::lowest_free(),
+        MemoryProbe::lowest_block(), platform_.https_stack_reserve(),
+        fetch_.schedule ? fetch_.schedule->pickups.size() : 0);
+}
+
+// Shows the latest response in front of everything else, as it looks at the given time.
+std::string DevConsole::show_dates(std::time_t utc_time) {
+    if (!fetch_.schedule) return "error no dates";
+    lv_obj_clean(lv_layer_top());
+    lv_obj_t* screen = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(screen);
+    lv_obj_set_size(screen, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);  // hides the app behind it
+    main_screen_.emplace(screen, *fetch_.schedule, Language::kGerman, platform_, Settings{});
+    main_screen_->show(utc_time);
+    return "ok";
 }
 
 // Run-length encoded as (count, low byte, high byte), read back from the display memory.
