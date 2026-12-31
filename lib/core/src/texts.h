@@ -58,6 +58,8 @@ struct Texts {
     const char* wifi_not_found_hint;
     const char* wifi_failed;
     const char* wifi_failed_hint;
+    const char* wifi_not_stored;
+    const char* wifi_not_stored_hint;
     const char* change_password;
     const char* try_again;
     const char* other_wifi;

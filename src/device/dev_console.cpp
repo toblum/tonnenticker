@@ -144,7 +144,7 @@ std::string DevConsole::execute(const std::string& command) {
     }
     if (command == "screen-checksum") return "ok " + screen_checksum();
     if (std::sscanf(command.c_str(), "pixels %d %d", &a, &b) == 2) {
-        if (a < 0 || b < 1 || b > kMostRowsPerAnswer || a + b > kScreenHeight) {
+        if (a < 0 || b < 1 || b > kMostRowsPerAnswer || a > kScreenHeight - b) {
             return "error rows out of range";
         }
         return "ok " + pixels(a, b);
@@ -168,6 +168,10 @@ std::string DevConsole::execute(const std::string& command) {
     if (name == "wifi-outage") {
         return platform_.wifi().simulate_outage(arguments == "1") ? "ok" : "error try again";
     }
+    if (name == "touch-test") {
+        platform_.report_touches(arguments == "1");
+        return "ok";
+    }
     if (command == "pattern") {
         draw_test_pattern();
         return "ok";
@@ -181,8 +185,7 @@ std::string DevConsole::execute(const std::string& command) {
     if (std::sscanf(command.c_str(), "save %15s%n", key, &a) == 1) {
         // Without a value the key is removed.
         const size_t start = std::min(command.size(), static_cast<size_t>(a) + 1);
-        platform_.save(key, command.substr(start));
-        return "ok";
+        return platform_.save(key, command.substr(start)) ? "ok" : "error not stored";
     }
     return "error unknown command";
 }
@@ -217,16 +220,21 @@ std::string DevConsole::set_wifi(const std::string& arguments) {
 // computer passes exactly the same check as a real one.
 std::string DevConsole::trust(const std::string& arguments) {
     if (arguments == "done") {
-        return esp_crt_bundle_set(test_roots_.data(), test_roots_.size()) == ESP_OK
-                   ? "ok"
-                   : "error damaged bundle";
+        if (uploaded_roots_.empty() && !test_roots_.empty()) return "ok";  // repeated
+        if (platform_.https_running()) return "error request running";  // it may be using them
+        if (esp_crt_bundle_set(uploaded_roots_.data(), uploaded_roots_.size()) != ESP_OK) {
+            return "error damaged bundle";
+        }
+        test_roots_ = std::move(uploaded_roots_);  // the data stays where it is
+        uploaded_roots_.clear();
+        return "ok";
     }
     const auto [offset, piece] = split(arguments);
     const std::string data = from_base64(piece);
     const size_t start = std::strtoul(offset.c_str(), nullptr, 10);
-    if (data.empty() || start > test_roots_.size()) return "error piece missing";
-    test_roots_.resize(start);
-    test_roots_.insert(test_roots_.end(), data.begin(), data.end());
+    if (data.empty() || start > uploaded_roots_.size()) return "error piece missing";
+    uploaded_roots_.resize(start);
+    uploaded_roots_.insert(uploaded_roots_.end(), data.begin(), data.end());
     return "ok";
 }
 
@@ -236,10 +244,10 @@ std::string DevConsole::fetch(const std::string& arguments) {
     const auto [url, json] = split(request);
     const int id = std::atoi(id_text.c_str());
     if (id == fetch_.id) return "ok";
-    MemoryProbe::restart();
     if (!platform_.start_http({from_base64(url), from_base64(json)})) {
         return "error request not started";
     }
+    MemoryProbe::restart();
     fetch_ = {};
     fetch_.id = id;
     fetch_.started_ms = millis();

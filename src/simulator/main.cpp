@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <exception>
 #include <fstream>
 #include <optional>
@@ -20,7 +21,8 @@ using namespace tonnenticker;
 
 namespace {
 
-// The app reads touches every few milliseconds. Even the quickest click must last longer.
+// The app reads touches every few milliseconds. Even the quickest click must last longer, and so
+// must the pause before the next one.
 constexpr uint32_t kMinimumTouchMs = 80;
 
 struct Options {
@@ -134,11 +136,24 @@ private:
 
     void advance(uint32_t ms) {
         platform_.advance(ms);
-        if (releasing_ && platform_.uptime_ms() - touched_at_ms_ >= kMinimumTouchMs) {
-            platform_.release();
-            releasing_ = false;
-        }
+        apply_touches();
         app_.update();
+    }
+
+    void apply_touches() {
+        while (!touches_.empty()) {
+            const std::optional<Point> next = touches_.front();
+            if (next.has_value() != platform_.touch().has_value()) {
+                if (platform_.uptime_ms() - touch_changed_at_ms_ < kMinimumTouchMs) return;
+                touch_changed_at_ms_ = platform_.uptime_ms();
+            }
+            if (next) {
+                platform_.press(*next);
+            } else {
+                platform_.release();
+            }
+            touches_.pop_front();
+        }
     }
 
     Response answer(const Request& request) {
@@ -149,7 +164,7 @@ private:
         }
         if (route == "GET /screen.png") return {200, "image/png", platform_.png()};
         if (route == "POST /release") {
-            releasing_ = true;
+            touches_.push_back(std::nullopt);
             return status(204);
         }
         if (route.rfind("POST /touch?", 0) == 0) {
@@ -159,9 +174,7 @@ private:
                 point.y >= kScreenHeight) {
                 return status(400);
             }
-            if (!platform_.touch()) touched_at_ms_ = platform_.uptime_ms();
-            platform_.press(point);
-            releasing_ = false;
+            touches_.push_back(point);
             return status(204);
         }
         return status(404);
@@ -169,8 +182,8 @@ private:
 
     PcPlatform platform_;
     App app_;
-    uint32_t touched_at_ms_ = 0;
-    bool releasing_ = false;
+    std::deque<std::optional<Point>> touches_;  // still to come, nothing means a release
+    uint32_t touch_changed_at_ms_ = 0;          // since then pressed or released
 };
 
 }  // namespace

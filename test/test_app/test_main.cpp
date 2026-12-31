@@ -1,5 +1,7 @@
 #include "../support/app_driver.h"
 
+#include <cstring>
+
 void setUp() {}
 void tearDown() {}
 
@@ -9,12 +11,21 @@ void run_fetch_tests();
 void run_setup_tests();
 void run_improv_tests();
 
-int main() {
+// Runs all tests, or only the groups named, so that several processes can share the work.
+int main(int argc, char** argv) {
+    constexpr struct {
+        const char* name;
+        void (*run)();
+    } kGroups[] = {{"setup", run_setup_tests},
+                   {"improv", run_improv_tests},
+                   {"main_screen", run_main_screen_tests},
+                   {"reminder", run_reminder_tests},
+                   {"fetch", run_fetch_tests}};
     UNITY_BEGIN();
-    run_setup_tests();
-    run_improv_tests();
-    run_main_screen_tests();
-    run_reminder_tests();
-    run_fetch_tests();
+    for (const auto& group : kGroups) {
+        bool wanted = argc < 2;
+        for (int i = 1; i < argc; ++i) wanted = wanted || std::strcmp(argv[i], group.name) == 0;
+        if (wanted) group.run();
+    }
     return UNITY_END();
 }

@@ -38,6 +38,7 @@ DOCUMENTATION_NETWORKS = [
     for net in ("127.0.0.0/8", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "255.0.0.0/8")
 ]
 ALLOWED_MACS = {"000000000000", "ffffffffffff", "aabbccddeeff", "010203040506"}
+NOT_A_SECRET = re.compile(r"read|write|none|null|true|false|str|string|bytes|bool|int", re.I)  # in YAML, types
 MADE_UP_SECRET = re.compile(r"test|example|dummy|beispiel|placeholder|changeme", re.I)
 
 
@@ -58,7 +59,7 @@ def private_ip(match):
 
 
 def real_secret(match):
-    return not MADE_UP_SECRET.search(match["value"])
+    return not MADE_UP_SECRET.search(match["value"]) and not NOT_A_SECRET.fullmatch(match["value"])
 
 
 def not_public(match):
@@ -101,6 +102,24 @@ RULES = [
         re.compile(
             r"^\s*(?:export )?(?:[A-Z0-9]+_)*(?:SSID|PASSWORD|PSK|API_?KEY|SECRET|TOKEN)"
             r"=(?P<value>[^\s\"'$]+)"
+        ),
+        real_secret,
+    ),
+    (
+        "credential",  # YAML without quotation marks
+        re.compile(
+            r"^\s*(?:- )?(?:[\w-]*[_-])?" + SECRET_NAME + r"\s*:\s+"
+            r"(?P<value>[^\s\"'`#$<{\[(!&*|>%…].*?)(?<![,;{()])\s*(?:\s#.*)?$",
+            re.I,
+        ),
+        real_secret,
+    ),
+    (
+        "credential",
+        re.compile(
+            r"authorization[\"']?\s*[:=,]\s*[\"']?(?:Bearer|Basic|ApiKey|Token)\s+"
+            r"(?P<value>[\w.+/=~-]{6,})",
+            re.I,
         ),
         real_secret,
     ),
@@ -157,10 +176,13 @@ def check_text(place, text, terms):
             yield f"{place}:{number}: private term"
 
 
-def check_file(place, path, data, terms):
+def check_file(place, path, blob, data, terms):
+    in_name = [finding.rsplit(": ", 1)[1] for finding in check_text("", path, terms)]
+    if in_name:  # then the name must not be printed either
+        place = place.replace(path, f"(hidden name, blob {blob[:10]})")
     if SECRET_FILE.search(path):
         yield f"{place}: file name reserved for secrets"
-    yield from (f"{place}: file name: {f.rsplit(': ', 1)[1]}" for f in check_text("", path, terms))
+    yield from (f"{place}: file name: {rule}" for rule in in_name)
     if b"\0" not in data[:8000]:
         yield from check_text(place, data.decode("utf-8", "replace"), terms)
 
@@ -173,13 +195,13 @@ def git(*arguments, stdin=None):
 
 
 def read_blobs(blobs):
-    """Yields (label, path, content) for (label, path, object id)."""
+    """Yields (label, path, object id, content) for (label, path, object id)."""
     output = git("cat-file", "--batch", stdin="".join(f"{b[2]}\n" for b in blobs).encode())
     position = 0
-    for label, path, _ in blobs:
+    for label, path, blob in blobs:
         end = output.index(b"\n", position)
         size = int(output[position:end].split()[2])
-        yield label, path, output[end + 1 : end + 1 + size]
+        yield label, path, blob, output[end + 1 : end + 1 + size]
         position = end + 1 + size + 1
 
 
@@ -210,8 +232,8 @@ def history_blobs():
 
 
 def check_blobs(blobs, terms):
-    for label, path, data in read_blobs(list(blobs)):
-        yield from check_file(label, path, data, terms)
+    for label, path, blob, data in read_blobs(list(blobs)):
+        yield from check_file(label, path, blob, data, terms)
 
 
 def check_identity(terms):

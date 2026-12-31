@@ -31,7 +31,8 @@ constexpr int kWasteTypeCount = static_cast<int>(WasteType::kUnknown) + 1;
 
 struct Bin {
     WasteType type;
-    std::string name;  // as delivered by the provider, only for kUnknown
+    std::string name;      // as delivered by the provider, only for kUnknown
+    std::string key = {};  // what the provider calls the type
 };
 
 // Everything known about an address. A year has over 100 dates, so they are kept small.

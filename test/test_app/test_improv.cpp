@@ -190,6 +190,14 @@ static void test_a_failure_over_improv_can_be_corrected_at_the_display() {
     ASSERT_SHOWS(app, "WLAN verbunden");
 }
 
+static void test_improv_reports_a_network_that_could_not_be_stored() {
+    Browser app;
+    app.platform.set_storage_broken(true);
+    app.send(credentials("Müllers Funknetz", "example-pass"));
+    app.assert_answers({kNoError, kProvisioning, kReady, kUnableToConnect}, 3000);
+    ASSERT_SHOWS_NOT(app, "WLAN verbunden");
+}
+
 static void test_improv_rejects_impossible_credentials_at_once() {
     Browser app;
     for (const Packet& packet : {credentials("", "example-pass"),
@@ -325,6 +333,7 @@ void run_improv_tests() {
     RUN_TEST(test_improv_connects_to_an_open_network);
     RUN_TEST(test_improv_reports_a_failure_and_can_try_again);
     RUN_TEST(test_a_failure_over_improv_can_be_corrected_at_the_display);
+    RUN_TEST(test_improv_reports_a_network_that_could_not_be_stored);
     RUN_TEST(test_improv_rejects_impossible_credentials_at_once);
     RUN_TEST(test_improv_waits_while_somebody_connects_at_the_display);
     RUN_TEST(test_the_language_is_still_asked_after_improv);

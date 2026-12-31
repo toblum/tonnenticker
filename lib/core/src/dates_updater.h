@@ -19,8 +19,8 @@ public:
     // Does nothing without a stored location. Create a new one after the location has changed.
     explicit DatesUpdater(Platform& platform);
 
-    // Call continuously. Returns new dates once they are stored. `current` are the dates known so
-    // far, or null.
+    // Call continuously. Returns new dates, and fetches them again soon if they could not be stored.
+    // `current` are the dates known so far, or null.
     std::optional<Schedule> update(std::optional<std::time_t> now, const Schedule* current);
 
     // When the dates were last updated, if that is at least three days ago.

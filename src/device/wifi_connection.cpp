@@ -12,6 +12,7 @@ namespace tonnenticker {
 namespace {
 
 constexpr char kNamespace[] = "wifi";
+constexpr char kCredentials[] = "credentials";  // length of the name, name, password
 constexpr size_t kLongestSsid = 32;
 constexpr size_t kLongestPassword = 64;
 constexpr uint32_t kRetryAfterMs = 10000;  // longer than a search on all channels
@@ -23,8 +24,10 @@ constexpr uint32_t kRetryAttemptAfterMs = 500;
 // from before a restart.
 constexpr int kFailuresUntilResult = 3;
 
-void connect(const std::string& ssid, const std::string& password) {
-    WiFi.begin(ssid.c_str(), password.c_str());
+// False if the driver did not even take the credentials, as while it is still connecting to
+// another network. WiFi.begin() would return the status of an earlier attempt instead.
+bool connect(const std::string& ssid, const std::string& password) {
+    return WiFi.STA.begin() && WiFi.STA.connect(ssid.c_str(), password.c_str());
 }
 
 // Routers do not say that a password is wrong, the handshake just does not succeed.
@@ -64,9 +67,17 @@ void WifiConnection::begin() {
 void WifiConnection::connect_to_stored() {
     Preferences stored;
     if (!stored.begin(kNamespace, true)) return;
-    if (!stored.isKey("ssid")) return;
-    stored_ssid_ = stored.getString("ssid").c_str();
-    if (!stored_ssid_.empty()) connect(stored_ssid_, stored.getString("password").c_str());
+    if (!stored.isKey(kCredentials)) return;
+    std::string value(stored.getBytesLength(kCredentials), '\0');
+    stored.getBytes(kCredentials, &value[0], value.size());
+    const size_t length = value.empty() ? 0 : value[0];
+    if (length == 0 || value.size() < 1 + length) return;
+    stored_ssid_ = value.substr(1, length);
+    stored_in_use_ = connect(stored_ssid_, value.substr(1 + length));
+    if (stored_in_use_) return;
+    esp_wifi_disconnect();
+    lost_at_ms_ = millis();
+    lost_ = true;  // update() tries again
 }
 
 bool WifiConnection::store(const std::string& ssid, const std::string& password) {
@@ -75,8 +86,8 @@ bool WifiConnection::store(const std::string& ssid, const std::string& password)
     }
     Preferences stored;
     if (!stored.begin(kNamespace, false)) return false;
-    if (stored.putString("ssid", ssid.c_str()) != ssid.size()) return false;
-    if (stored.putString("password", password.c_str()) != password.size()) return false;
+    const std::string value = static_cast<char>(ssid.size()) + ssid + password;
+    if (stored.putBytes(kCredentials, value.data(), value.size()) != value.size()) return false;
     stored_ssid_ = ssid;
     return true;
 }
@@ -88,7 +99,11 @@ void WifiConnection::update() {
                       attempt_ == Attempt::kWanted || attempt_ == Attempt::kRunning;
     if (busy || stored_ssid_.empty() || !lost_ || millis() - lost_at_ms_ < kRetryAfterMs) return;
     lost_at_ms_ = millis();
-    WiFi.reconnect();
+    if (stored_in_use_) {
+        WiFi.reconnect();
+    } else {
+        connect_to_stored();
+    }
 }
 
 bool WifiConnection::online() const {
@@ -142,18 +157,27 @@ void WifiConnection::update_attempt() {
         rejections_ = not_found_ = other_failures_ = 0;
         seen_losses_ = losses_;
         WiFi.setAutoReconnect(false);  // see below
+        stored_in_use_ = false;
+        if (!connect(attempted_ssid_, attempted_password_)) {
+            esp_wifi_disconnect();  // from a network it may still be connecting to
+            if (millis() - attempt_started_at_ms_ > kLongestAttemptMs) {
+                finish_attempt(WifiResult::kFailed);
+            }
+            return;
+        }
         attempt_started_at_ms_ = millis();
         attempt_ = Attempt::kRunning;
-        connect(attempted_ssid_, attempted_password_);
         return;
     }
     if (attempt_ != Attempt::kRunning) return;
 
     if (WiFi.status() == WL_CONNECTED) {
-        // Works now, even if it could not be stored.
-        store(attempted_ssid_, attempted_password_);
-        finish_attempt(WifiResult::kConnected);
-        return;
+        if (attempted_ssid_ == WiFi.SSID().c_str()) {
+            stored_in_use_ = store(attempted_ssid_, attempted_password_);
+            finish_attempt(stored_in_use_ ? WifiResult::kConnected : WifiResult::kNotStored);
+            return;
+        }
+        esp_wifi_disconnect();  // still the network before, the new one follows
     }
     if (const int losses = losses_; losses != seen_losses_) {
         seen_losses_ = losses;
@@ -201,7 +225,7 @@ std::optional<WifiResult> WifiConnection::poll_attempt() {
 bool WifiConnection::set_credentials(const std::string& ssid, const std::string& password) {
     if (!store(ssid, password)) return false;
     WiFi.disconnect();
-    connect(ssid, password);
+    connect_to_stored();
     return true;
 }
 

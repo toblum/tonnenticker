@@ -10,7 +10,6 @@
 #include <esp_heap_caps.h>
 #include <lvgl.h>
 
-#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -26,10 +25,17 @@ constexpr uint32_t kUsable = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 std::atomic<size_t> lowest_free_memory{SIZE_MAX};
 std::atomic<size_t> lowest_largest_block{SIZE_MAX};
 
+// Without this loop a restart in between would be overwritten with an older value.
+void lower(std::atomic<size_t>& lowest, size_t value) {
+    size_t known = lowest;
+    while (value < known && !lowest.compare_exchange_weak(known, value)) {
+    }
+}
+
 void watch(void*) {
     for (;;) {
-        lowest_free_memory = std::min(lowest_free_memory.load(), free_memory());
-        lowest_largest_block = std::min(lowest_largest_block.load(), largest_free_block());
+        lower(lowest_free_memory, free_memory());
+        lower(lowest_largest_block, largest_free_block());
         vTaskDelay(pdMS_TO_TICKS(2));
     }
 }

@@ -26,7 +26,8 @@ public:
 private:
     struct DoneBin {
         Day day;
-        Bin bin;
+        WasteType type;
+        std::string name;  // as stored
     };
     std::vector<DoneBin> bins_;
 };

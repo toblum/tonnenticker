@@ -54,6 +54,8 @@ constexpr Texts kGerman = {
     /*wifi_failed=*/"Keine Verbindung",
     /*wifi_failed_hint=*/
     "Das WLAN ist da, lässt das Gerät aber nicht hinein. Oft hilft ein Neustart des Routers.",
+    /*wifi_not_stored=*/"Nicht gespeichert",
+    /*wifi_not_stored_hint=*/"Das WLAN funktioniert, der Speicher des Geräts aber nicht.",
     /*change_password=*/"Passwort ändern",
     /*try_again=*/"Nochmal",
     /*other_wifi=*/"Anderes WLAN",
@@ -127,6 +129,8 @@ constexpr Texts kEnglish = {
     /*wifi_failed=*/"No connection",
     /*wifi_failed_hint=*/
     "The network is there but does not let the device in. Restarting the router often helps.",
+    /*wifi_not_stored=*/"Not saved",
+    /*wifi_not_stored_hint=*/"The Wi-Fi works, but the memory of the device does not.",
     /*change_password=*/"Edit password",
     /*try_again=*/"Try again",
     /*other_wifi=*/"Other network",

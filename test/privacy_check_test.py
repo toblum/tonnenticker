@@ -23,6 +23,12 @@ FORBIDDEN = {
     "ssid": '"ssid"' + ': "Familie Muster"',
     "env file style": "WIFI_" + "PASSWORD=hunter2hunter2",
     "api key": "api_k" + "ey: '0123456789abcdef'",
+    "authorization": "Authorization" + ": ApiKey " + "0123456789abcdef",
+    "authorization in code": 'header("Author' + 'ization", "Bearer 0123456789abcdef");',
+    "authorization in curl": "curl -H 'author" + "ization: Basic aHVudGVyMjpodW50ZXIy'",
+    "unquoted, wifi": "wifi_pass" + "word: hunter2hunter2",
+    "unquoted, network": "  - ss" + "id: Familie Muster  # at home",
+    "unquoted, key": "  api-k" + "ey: 0123456789abcdef",
     "github": "ghp_" + "a1B2" * 9,
     "private key": "-----BEGIN RSA " + "PRIVATE KEY-----",
     "german address": "Er wohnt in der Lindenstraße" + " 12a.",
@@ -43,6 +49,17 @@ ALLOWED = [
     'password = ""',
     "password = read_password();",
     "token: ${{ secrets.GITHUB_TOKEN }}",
+    "  id-token: write",
+    "wifi_password: !secret wifi_password",
+    "password: test-password",
+    "password: <your password>",
+    "ssid: str",
+    "password:",
+    "  password: '',",
+    "std::string password;  // password: up to 63 characters",
+    "Authorization: ApiKey …",
+    '"Authorization": "ApiKey " + key',
+    "Authorization: Bearer ${TOKEN}",
     "lvgl/lvgl@9.6.1, platform 55.03.313, icon@2x.png",
     '<input type="password" name="pin">',
 ]
@@ -106,6 +123,21 @@ class PrivacyCheckTest(unittest.TestCase):
         with open(os.path.join(self.repo, ".git", "private-terms.txt"), "w") as file:
             file.write("# comment\nMAUZI\n")
         self.assertEqual(1, self.check().returncode)
+
+    def test_never_prints_a_private_file_name(self):
+        self.env["PRIVATE_TERMS"] = "mauzi"
+        for name in ("Mauzi.txt", "Lindenstraße" + " 12.txt"):
+            with self.subTest(name):
+                self.write(name, "Call Mauzi")
+                self.git("commit", "-qm", "Add")
+                blob = self.git("rev-parse", "HEAD:" + name).stdout[:10]
+                for mode in ((), ("--history",)):
+                    result = self.check(*mode)
+                    self.assertEqual(1, result.returncode)
+                    self.assertNotIn(name[:5].lower(), (result.stdout + result.stderr).lower())
+                    self.assertIn(blob, result.stdout)  # enough to find it with git
+                self.git("rm", "-qf", name)
+                self.git("commit", "-qm", "Remove")
 
     def test_rejects_files_that_hold_secrets(self):
         for name in (".env", "secrets.h", "wifi.local.json"):

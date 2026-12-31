@@ -1,4 +1,5 @@
 #include "../support/app_driver.h"
+#include "../support/responses.h"
 
 #include <filesystem>
 #include <fstream>
@@ -182,6 +183,21 @@ static void test_a_network_that_refuses_has_its_own_message() {
     app.tap("Anderes WLAN");
     app.run_for(2000);
     ASSERT_SHOWS(app, "Müllers Funknetz");
+}
+
+static void test_says_when_the_network_works_but_cannot_be_stored() {
+    WifiSetup app;
+    app.tap("Müllers Funknetz");
+    app.platform.set_storage_broken(true);
+    app.enter_password("example-pass");
+    app.run_for(3000);
+    ASSERT_SHOWS(app, "Nicht gespeichert");
+    assert_layout(app);
+
+    app.platform.set_storage_broken(false);
+    app.tap("Nochmal");
+    app.run_for(3000);
+    ASSERT_SHOWS(app, "WLAN verbunden");
 }
 
 static void test_a_failed_attempt_is_not_stored() {
@@ -434,6 +450,7 @@ void run_setup_tests() {
     RUN_TEST(test_a_wrong_password_can_be_corrected);
     RUN_TEST(test_a_network_out_of_reach_has_its_own_message);
     RUN_TEST(test_a_network_that_refuses_has_its_own_message);
+    RUN_TEST(test_says_when_the_network_works_but_cannot_be_stored);
     RUN_TEST(test_a_failed_attempt_is_not_stored);
     RUN_TEST(test_a_hidden_network_can_be_entered);
     RUN_TEST(test_the_password_is_hidden_until_wanted);

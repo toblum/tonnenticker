@@ -51,7 +51,11 @@ async function openPage(name, { width = 1100, height = 900, prepare } = {}) {
   const page = await browser.newPage({ viewport: { width, height } });
   page.on("request", (request) =>
     assert.ok(/^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(request.url()), `Loads ${request.url()}`));
-  page.on("pageerror", (error) => { throw error; });
+  // ESP Web Tools gives up loudly on a device without Improv, which is fine before the first
+  // installation.
+  page.on("pageerror", (error) => {
+    if (!String(error.message).startsWith("Error fetching current state")) throw error;
+  });
   if (prepare) await prepare(page);
   await page.goto(address + name);
   await page.waitForLoadState("networkidle");
