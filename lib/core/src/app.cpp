@@ -11,6 +11,7 @@
 #include "bin_view.h"
 #include "binable.h"
 #include "dates_updater.h"
+#include "improv.h"
 #include "led_signal.h"
 #include "location.h"
 #include "main_screen.h"
@@ -44,8 +45,9 @@ struct App::State {
     const Settings settings;
     DatesUpdater updater;
     uint32_t last_uptime_ms;
-    std::optional<Setup> setup;  // while there are no dates
-    std::optional<SetupScreen> setup_screen;
+    Setup setup;  // also later: the WiFi can be changed over USB at any time
+    Improv improv;
+    std::optional<SetupScreen> setup_screen;  // while there are no dates
     std::optional<MainScreen> main_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
@@ -54,7 +56,7 @@ struct App::State {
 
     explicit State(Platform& platform, const Settings& settings)
         : platform(platform), settings(settings), updater(platform),
-          last_uptime_ms(platform.uptime_ms()) {
+          last_uptime_ms(platform.uptime_ms()), setup(platform), improv(platform, setup) {
         setenv("TZ", load_time_zone(platform).c_str(), 1);
         tzset();
 
@@ -78,8 +80,7 @@ struct App::State {
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
             show_dates(std::move(*schedule));
         } else {
-            setup.emplace(platform);
-            setup_screen.emplace(lv_screen_active(), *setup, platform);
+            setup_screen.emplace(lv_screen_active(), setup, platform);
         }
     }
 
@@ -94,7 +95,6 @@ struct App::State {
             return;
         }
         setup_screen.reset();
-        setup.reset();
         main_screen.emplace(lv_screen_active(), std::move(schedule),
                             load_language(platform).value_or(Language::kGerman), platform,
                             settings);
@@ -152,10 +152,12 @@ void App::update() {
     lv_tick_inc(uptime_ms - state_->last_uptime_ms);
     state_->last_uptime_ms = uptime_ms;
 
+    state_->setup.update();
+    state_->improv.update();
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     std::optional<MainScreen>& main_screen = state_->main_screen;
     // The first dates must not replace the setup while somebody uses it.
-    if (!state_->setup || state_->setup->step() == Setup::Step::kFinished) {
+    if (!state_->setup_screen || state_->setup.step() == Setup::Step::kFinished) {
         if (std::optional<Schedule> schedule = state_->updater.update(
                 utc_time, main_screen ? &main_screen->schedule() : nullptr)) {
             state_->show_dates(std::move(*schedule));
@@ -166,7 +168,6 @@ void App::update() {
             state_->choose_led_colors(main_screen->reminder());
         }
     } else {
-        state_->setup->update();
         state_->setup_screen->show();
     }
     state_->update_led();

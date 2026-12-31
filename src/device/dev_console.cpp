@@ -74,8 +74,7 @@ void DevConsole::update() {
     longest_pause_ms_ = std::max<uint32_t>(longest_pause_ms_, millis() - last_update_ms_);
     continue_fetch();
     SetupLoad::update();
-    while (Serial.available() > 0) {
-        const char next = static_cast<char>(Serial.read());
+    for (const char next : platform_.usb_copy()) {
         if (next == '\n') {
             handle(line_);
             line_.clear();

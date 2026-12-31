@@ -37,6 +37,8 @@ Setup::Setup(Platform& platform) : platform_(platform), ssid_(platform.wifi_ssid
 void Setup::enter(Step step) {
     step_ = step;
     ++revision_;
+    failure_.reset();
+    if (!connecting_) password_.clear();
     if (step == Step::kWifi) scan();
 }
 
@@ -65,10 +67,14 @@ void Setup::update() {
         if (const std::optional<WifiResult> result = platform_.poll_wifi()) {
             connecting_ = false;
             if (*result == WifiResult::kConnected) {
-                password_.clear();
                 networks_ = {};
-                enter(Step::kFinished);
+                // The network can come from elsewhere before the language is chosen.
+                enter(load_language(platform_) ? Step::kFinished : Step::kLanguage);
             } else {
+                if (step_ != Step::kWifi) {  // attempted from elsewhere, nobody corrects it here
+                    ssid_ = platform_.wifi_ssid();
+                    password_.clear();
+                }
                 failure_ = result;
                 ++revision_;
             }
@@ -78,8 +84,6 @@ void Setup::update() {
 
 void Setup::go_back() {
     if (step_ != Step::kWifi || connecting_) return;
-    failure_.reset();
-    password_.clear();
     ssid_ = platform_.wifi_ssid();
     enter(ssid_.empty() ? Step::kLanguage : Step::kFinished);
 }
@@ -87,8 +91,9 @@ void Setup::go_back() {
 void Setup::choose_language(Language language) {
     language_ = language;
     platform_.save("language", language == Language::kEnglish ? "en" : "de");
-    ssid_ = platform_.wifi_ssid();
-    enter(ssid_.empty() ? Step::kWifi : Step::kFinished);
+    const std::string stored_ssid = platform_.wifi_ssid();
+    if (!connecting_) ssid_ = stored_ssid;
+    enter(stored_ssid.empty() ? Step::kWifi : Step::kFinished);
 }
 
 void Setup::scan() {

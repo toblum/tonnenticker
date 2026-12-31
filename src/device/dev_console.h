@@ -21,7 +21,7 @@ namespace tonnenticker {
 // Answer:   @<id> <crc32> ok|error [<data>]\n
 // The checksum covers "<id> " and everything after the checksum. A damaged request gets no
 // answer and the host repeats it, so repeating any command must be harmless. All other output is
-// plain log text. Requests are never logged because some carry credentials.
+// plain log text or belongs to Improv, see improv.h. Requests are never logged because some carry credentials.
 class DevConsole {
 public:
     explicit DevConsole(DevicePlatform& platform) : platform_(platform) {}

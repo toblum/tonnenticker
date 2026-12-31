@@ -74,6 +74,19 @@ void DevicePlatform::set_led(Color color) {
     ledcWrite(kLedBluePin, color.blue);
 }
 
+std::string DevicePlatform::read_usb() {
+    std::string data;
+    while (Serial.available() > 0) data += static_cast<char>(Serial.read());
+#ifdef TONNENTICKER_DEV
+    usb_copy_ += data;
+#endif
+    return data;
+}
+
+void DevicePlatform::write_usb(std::string_view data) {
+    Serial.write(reinterpret_cast<const uint8_t*>(data.data()), data.size());
+}
+
 int DevicePlatform::light() { return analogRead(kLightSensorPin); }
 
 #ifdef TONNENTICKER_DEV

@@ -117,6 +117,11 @@ public:
 
     // Light output of each colour, 0 is off. Called only when something changes.
     virtual void set_led(Color color) = 0;
+
+    // The serial line over USB: what has arrived since the last call, and what to send. Both can
+    // carry anything, not only text. Others write their logs there, too.
+    virtual std::string read_usb() = 0;
+    virtual void write_usb(std::string_view data) = 0;
 };
 
 }  // namespace tonnenticker
