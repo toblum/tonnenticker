@@ -168,6 +168,27 @@ async function installOnBoard() {
   };
   const sees = (text, timeout) =>
     dialog.getByText(text).first().waitFor({ state: "visible", timeout });
+  // Playwright does not find the text of this element.
+  const seesMessage = async (text, seconds) => {
+    for (let waited = 0; waited < seconds * 5; ++waited) {
+      const messages = await dialog.locator("ewt-page-message")
+        .evaluateAll((all) => all.map((message) => message.label));
+      if (messages.includes(text)) return;
+      await page.waitForTimeout(200);
+    }
+    throw new Error(`Did not appear: ${text}`);
+  };
+
+  async function waitForInstallation() {
+    for (let seconds = 0; seconds < 300; seconds += 5) {
+      const { state, message } = await dialog.evaluate((element) => element._installState ?? {});
+      if (state === "finished") return seesMessage("Installation complete!", 20);
+      if (state === "error") throw new Error(message);
+      if (seconds % 20 === 0) done(message ?? "waiting");
+      await page.waitForTimeout(5000);
+    }
+    throw new Error("The installation takes too long.");
+  }
 
   try {
     await page.getByRole("button", { name: "Gerät verbinden" }).click();
@@ -188,7 +209,7 @@ async function installOnBoard() {
       await click("Install");
     }
     done("installing at 115200 baud");
-    await sees("Installation complete!", 300000);
+    await waitForInstallation();
     done("installed by the browser");
     await picture(page, "complete");
     await click("Next", 30000);
@@ -216,15 +237,18 @@ async function installOnBoard() {
     };
     await enter("test-xxxxx");
     await sees("Unable to connect", 45000);
+    await page.waitForTimeout(3000);
+    await sees("Unable to connect", 100);  // long enough to read
     done("wrong password explained");
     await field.waitFor();
     await enter(password);
-    await sees("Device connected to the network!", 45000);
+    await seesMessage("Device connected to the network!", 45);
     done("WiFi connected by the browser");
     await click(/Continue|Skip/);
     await sees("Change Wi-Fi", 5000);
     await sees(manifest.version, 5000);
     await picture(page, "finished");
+    done(`the window shows version ${manifest.version} and offers another network`);
   } catch (error) {
     // The message of a failed step can quote the page.
     let text = String(error.message);

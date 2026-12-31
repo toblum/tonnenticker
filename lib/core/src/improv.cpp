@@ -96,20 +96,17 @@ void Improv::execute(int command, const std::string& data) {
     switch (command) {
         case kConnect: connect(data); break;
         case kAskState:
-            send_error(kNoError);
             send_state();
             // The browser waits for this only if there is a network.
             if (!platform_.wifi_ssid().empty() && !setup_.connecting()) send_result(command, {});
             break;
         case kAskInfo:
-            send_error(kNoError);
             // The web flasher compares name and version with its own.
             send_result(command, {"Tonnenticker",
                                   std::string(kVersion.empty() ? "unreleased" : kVersion), "ESP32",
                                   "Tonnenticker"});
             break;
         case kAskNetworks:
-            send_error(kNoError);
             ask_for_networks();
             break;
         default: send_error(kUnknownCommand);
@@ -117,6 +114,7 @@ void Improv::execute(int command, const std::string& data) {
 }
 
 void Improv::connect(const std::string& data) {
+    // Only here: the browser shows the latest error until it is withdrawn.
     send_error(kNoError);
     std::string_view rest = data;
     const std::optional<std::string> ssid = take_string(rest);

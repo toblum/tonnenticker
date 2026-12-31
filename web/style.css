@@ -82,8 +82,10 @@ code { font-size: 0.95em; background: #fff; padding: 0.1em 0.35em; border-radius
 .button:hover { background: #17703a; }
 .notice { background: var(--orange); color: var(--ink); border-radius: 8px; padding: 0.85rem 1.1rem; }
 
-/* Follows the look of the device; the dialog of ESP Web Tools takes these over. */
-:root {
+/* The window of ESP Web Tools */
+ewt-install-dialog {
+  --roboto-font: Barlow, sans-serif;
+  --text-color: var(--soft-ink);
   --md-sys-color-primary: var(--green);
   --md-sys-color-surface-container-high: var(--card);
 }

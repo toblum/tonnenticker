@@ -105,16 +105,16 @@ static void test_improv_tells_who_it_is() {
     Browser app;
     // Taken from the protocol: request the state, then the device information
     app.platform.send_usb(std::string("IMPROV\x01\x03\x02\x02\x00\xE5\n", 13));
-    app.assert_answers({kNoError, kReady});
+    app.assert_answers({kReady});
     app.platform.send_usb(std::string("IMPROV\x01\x03\x02\x03\x00\xE6\n", 13));
-    app.assert_answers({kNoError, result(3, {"Tonnenticker", "unreleased", "ESP32",
+    app.assert_answers({result(3, {"Tonnenticker", "unreleased", "ESP32",
                                              "Tonnenticker"})});
 }
 
 static void test_improv_lists_the_networks_in_reach() {
     Browser app;
     app.send(kAskNetworks);
-    app.assert_answers({kNoError, result(4, {"Müllers Funknetz", "-48", "YES"}),
+    app.assert_answers({result(4, {"Müllers Funknetz", "-48", "YES"}),
                         result(4, {"Café Offen", "-63", "NO"}),
                         result(4, {"Nachbar 7", "-82", "YES"}), result(4, {})}, 2000);
 }
@@ -127,22 +127,22 @@ static void test_improv_looks_for_networks_anew_only_now_and_then() {
     // The browser repeats this every three seconds. The display must not jump each time.
     app.platform.set_networks({{"Neuer Router", "example-pass", -50}});
     app.send(kAskNetworks);
-    TEST_ASSERT_EQUAL(5, app.answers().size());
+    TEST_ASSERT_EQUAL(4, app.answers().size());
     ASSERT_SHOWS(app, "Müllers Funknetz");
 
     app.run_for(15000);
     app.send(kAskNetworks);
-    app.assert_answers({kNoError, result(4, {"Neuer Router", "-50", "YES"}), result(4, {})}, 2000);
+    app.assert_answers({result(4, {"Neuer Router", "-50", "YES"}), result(4, {})}, 2000);
 }
 
 static void test_improv_keeps_looking_while_there_is_no_network() {
     Browser app;
     app.platform.set_networks({});
     app.send(kAskNetworks);
-    app.assert_answers({kNoError, result(4, {})}, 2000);
+    app.assert_answers({result(4, {})}, 2000);
     app.platform.set_networks({{"Neuer Router", "example-pass", -50}});
     app.send(kAskNetworks);
-    app.assert_answers({kNoError, result(4, {"Neuer Router", "-50", "YES"}), result(4, {})}, 2000);
+    app.assert_answers({result(4, {"Neuer Router", "-50", "YES"}), result(4, {})}, 2000);
 }
 
 static void test_improv_connects_and_the_display_follows() {
@@ -156,7 +156,7 @@ static void test_improv_connects_and_the_display_follows() {
 
     app.restart();
     app.send(kAskState);
-    app.assert_answers({kNoError, kProvisioned, result(2, {})});
+    app.assert_answers({kProvisioned, result(2, {})});
 }
 
 static void test_improv_connects_to_an_open_network() {
@@ -172,6 +172,11 @@ static void test_improv_reports_a_failure_and_can_try_again() {
     app.send(credentials("Keller", "example-wrong"));
     app.assert_answers({kNoError, kProvisioning, kReady, kUnableToConnect}, 3000);
     ASSERT_SHOWS(app, "Falsches Passwort");
+
+    // The browser asks for the networks again at once. Withdrawing the error now would hide its
+    // message before anybody can read it.
+    app.send(kAskNetworks);
+    for (const Packet& packet : app.answers(2000)) TEST_ASSERT_EQUAL(4, packet.type);
 
     app.send(credentials("Keller", "example-cellar"));
     app.assert_answers({kNoError, kProvisioning, kProvisioned, result(1, {})}, 3000);
@@ -253,7 +258,7 @@ static void test_improv_changes_the_wifi_behind_the_dates() {
     app.restart();
     const std::vector<std::string> before = app.visible_texts();
     app.send(kAskState);
-    app.assert_answers({kNoError, kProvisioned, result(2, {})});
+    app.assert_answers({kProvisioned, result(2, {})});
     app.send(credentials("Müllers Funknetz", "example-wrong"));
     app.assert_answers({kNoError, kProvisioning, kProvisioned, kUnableToConnect}, 3000);
     TEST_ASSERT_EQUAL_STRING("Café Offen", app.platform.wifi_ssid().c_str());
@@ -310,18 +315,18 @@ static void test_improv_survives_noise() {
 
     // Several at once, in the middle of a line, or in pieces
     app.platform.send_usb("noise" + encode(kAskState) + encode(kAskState));
-    app.assert_answers({kNoError, kReady, kNoError, kReady});
+    app.assert_answers({kReady, kReady});
     for (const char byte : encode(kAskState)) {
         app.platform.send_usb(std::string(1, byte));
         app.run_for(5);
     }
-    app.assert_answers({kNoError, kReady});
+    app.assert_answers({kReady});
 
     // The rest never comes.
     app.platform.send_usb(encode(kAskState).substr(0, 10));
     app.run_for(1000);
     app.send(kAskState);
-    app.assert_answers({kNoError, kReady});
+    app.assert_answers({kReady});
 }
 
 void run_improv_tests() {

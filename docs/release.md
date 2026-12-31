@@ -35,7 +35,7 @@ npm install --no-save --prefix /tmp/browser playwright-core@1.66.1
 npx --prefix /tmp/browser playwright-core install chromium
 export PLAYWRIGHT=/tmp/browser/node_modules/playwright-core
 node test/flasher_browser_test.mjs entwurf/site
-node test/flasher_browser_test.mjs entwurf/site SSID_DATEI PASSWORT_DATEI     # etwa vier Minuten
+node test/flasher_browser_test.mjs entwurf/site SSID_DATEI PASSWORT_DATEI     # etwa zweieinhalb Minuten
 ```
 
 Dabei ist nur der USB-Anschluss ersetzt. Die Auswahl des Anschlusses und den Zugriff in einem echten Chrome prüft ein Mensch, siehe [Abnahme-Checkliste](abnahme.md#web-flasher).
