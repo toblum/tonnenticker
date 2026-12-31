@@ -278,7 +278,7 @@ async function show(next) {
   offerSaving();
 }
 
-const addressLine = () => `${state.address.street} ${state.address.house_number}, ${state.address.zip} ${state.address.city}`;
+const addressLine = () => `${`${state.address.street} ${state.address.house_number}`.trim()}, ${state.address.zip} ${state.address.city}`;
 
 let opened = false;
 
