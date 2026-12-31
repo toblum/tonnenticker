@@ -61,11 +61,56 @@ struct Texts {
     const char* change_password;
     const char* try_again;
     const char* other_wifi;
-    const char* wifi_connected;
-    const char* address_missing;
     const char* wifi_offline;
     const char* wifi_offline_hint;
     const char* change_wifi;
+    // Address
+    const char* choose_country;
+    const char* search_country;
+    const char* no_country;
+    const char* choose_time_zone;
+    const char* zip;
+    const char* zip_invalid;
+    const char* searching_place;
+    const char* type_yourself;
+    const char* choose_place;
+    const char* other_place;
+    const char* city;
+    const char* city_unknown_zip;
+    const char* city_lookup_failed;
+    const char* city_missing;
+    const char* city_too_long;
+    const char* street_format;  // postal code and place
+    const char* street_missing;
+    const char* street_too_long;
+    const char* type_for_streets;
+    const char* searching_streets;
+    const char* no_streets;
+    const char* street_lookup_failed;
+    const char* choose_street;
+    const char* house_number_format;  // street
+    const char* house_number_too_long;
+    const char* house_number_empty;
+    const char* check_address;
+    const char* checking_address;
+    const char* tap_to_change;
+    const char* unknown_address;
+    const char* unknown_address_hint;
+    const char* no_result;
+    const char* no_result_hint;
+    const char* rate_limited;
+    const char* rate_limited_hint;
+    const char* rate_limited_format;  // minutes, at least 2
+    const char* no_internet;
+    const char* no_internet_hint;
+    const char* invalid_api_key;
+    const char* invalid_api_key_hint;
+    const char* provider_failed;
+    const char* provider_failed_hint;
+    const char* change_address;
+    const char* almost_done;
+    const char* waiting_for_time;
+    const char* waiting_for_dates;
 
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name
 };

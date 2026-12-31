@@ -12,14 +12,16 @@
 
 namespace tonnenticker {
 
-// A real response for the town hall in Bremen, recorded on 31 December 2026.
-inline std::string bremen() {
-    std::ifstream file("test/fixtures/binable_bremen_town_hall.json");
+inline std::string file(const std::string& path) {
+    std::ifstream file(path);
     std::stringstream content;
     content << file.rdbuf();
     TEST_ASSERT_FALSE_MESSAGE(content.str().empty(), "Fixture missing");
     return content.str();
 }
+
+// A real response for the town hall in Bremen, recorded on 31 December 2026.
+inline std::string bremen() { return file("test/fixtures/binable_bremen_town_hall.json"); }
 
 // A response in binable's format.
 struct Dates {

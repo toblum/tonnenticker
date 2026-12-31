@@ -5,7 +5,12 @@
 #include <string>
 #include <vector>
 
+#include "dates_request.h"
+#include "location.h"
 #include "platform.h"
+#include "provider.h"
+#include "schedule.h"
+#include "street_lookup.h"
 #include "texts.h"
 
 namespace tonnenticker {
@@ -16,6 +21,12 @@ enum class InputProblem {
     kSsidTooLong,
     kPasswordTooShort,
     kPasswordTooLong,
+    kZipInvalid,
+    kCityMissing,
+    kCityTooLong,
+    kStreetMissing,
+    kStreetTooLong,
+    kHouseNumberTooLong,
 };
 
 // The setup itself: its steps, checks and results, without any screens. Whoever drives it, at the
@@ -24,7 +35,7 @@ enum class InputProblem {
 // Each finished step is stored, so after a restart it continues with the first one missing.
 class Setup {
 public:
-    enum class Step { kLanguage, kWifi, kFinished };
+    enum class Step { kLanguage, kWifi, kAddress, kFinished };
 
     explicit Setup(Platform& platform);
     Setup(const Setup&) = delete;
@@ -37,7 +48,8 @@ public:
     uint32_t revision() const { return revision_; }
 
     Step step() const { return step_; }
-    // From the network to the language, or back to the end if a network is stored.
+    // From the address to the network, from there to the language, or back to where the setup was
+    // if the step had been finished before.
     void go_back();
 
     Language language() const { return language_; }
@@ -63,11 +75,46 @@ public:
     // The network of the latest attempt, otherwise the stored one.
     const std::string& ssid() const { return ssid_; }
 
-    // Back from the end to the choice of the network. The stored one remains until another works.
+    // Back to the choice of the network. The stored one remains until another works.
     void change_wifi();
+
+    // Suggestions while entering an address. Never necessary to continue.
+    StreetLookup& street_lookup() { return street_lookup_; }
+
+    // Each part as the user has typed it. The country is a code in countries.h.
+    InputProblem check_zip(const std::string& country, const std::string& zip) const;
+    InputProblem check_city(const std::string& city) const;
+    InputProblem check_street(const std::string& street) const;
+    InputProblem check_house_number(const std::string& house_number) const;  // may be missing
+
+    // Asks for the dates there, unless there is a problem. Stores the address if there are any.
+    // The time zone is one of the country in countries.h.
+    InputProblem check_address(const Address& address, const std::string& time_zone);
+    void retry_address() { start_check(); }
+    bool checking() const { return checking_; }
+
+    struct AddressFailure {
+        FetchError error;
+        std::optional<uint32_t> wait_s;  // the server wants no further request before that
+    };
+    // Until the next check or until dismissed.
+    const std::optional<AddressFailure>& address_failure() const { return address_failure_; }
+    void dismiss_address_failure();
+
+    // The latest one checked, otherwise the stored one. Without a country if there is neither.
+    const Location& location() const { return location_; }
+
+    // Back from the end. The stored address remains until another one is accepted.
+    void change_address();
+
+    // The dates of a new address, once. Only when it has been stored.
+    std::optional<Schedule> take_dates();
 
 private:
     void enter(Step step);
+    Step first_missing_step() const;
+    void start_check();
+    void finish_check(DatesRequest::Result result);
     bool is_listed(const std::string& ssid, bool secured) const;
 
     Platform& platform_;
@@ -80,6 +127,12 @@ private:
     std::string password_;  // of the latest attempt, until it succeeds
     bool connecting_ = false;
     std::optional<WifiResult> failure_;
+    StreetLookup street_lookup_;
+    Location location_;
+    DatesRequest request_;
+    bool checking_ = false;
+    std::optional<AddressFailure> address_failure_;
+    std::optional<Schedule> dates_;
 };
 
 // Whether the user has chosen a language, and which.

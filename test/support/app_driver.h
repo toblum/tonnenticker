@@ -104,7 +104,7 @@ public:
         const std::vector<lv_obj_t*> labels = visible_labels();
         for (lv_obj_t* label : labels) {
             const std::string text = lv_label_get_text(label);
-            if (is_scrolled_away(label)) continue;
+            if (text.empty() || is_scrolled_away(label)) continue;
             if (!is_drawn(label)) return "not on the screen: " + text;
             const lv_area_t area = coords(label);
             const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
@@ -123,7 +123,7 @@ public:
             }
             for (lv_obj_t* other : labels) {
                 const lv_area_t other_area = coords(other);
-                if (label != other && area.x1 <= other_area.x2 && other_area.x1 <= area.x2 &&
+                if (label != other && !is_scrolled_away(other) && area.x1 <= other_area.x2 && other_area.x1 <= area.x2 &&
                     area.y1 <= other_area.y2 && other_area.y1 <= area.y2) {
                     return "overlap: " + text + " / " + lv_label_get_text(other);
                 }
@@ -137,6 +137,14 @@ public:
         const std::optional<lv_point_t> point = locate(text);
         TEST_ASSERT_TRUE_MESSAGE(point, ("Nothing to tap: " + text).c_str());
         tap(Point{point->x, point->y});
+    }
+
+    // Scrolls down until the text can be tapped.
+    void tap_in_list(const std::string& text) {
+        for (int i = 0; i < 20 && locate(text) && locate(text)->y > 225; ++i) {
+            drag({160, 200}, {160, 100});
+        }
+        tap(text);
     }
 
     // Moves the finger evenly in half a second.
@@ -176,10 +184,10 @@ private:
             if (*page) tap(page);
             if (locate(character)) return tap(character);
             if (!locate(kIconShift)) continue;
-            tap(kIconShift);
-            if (locate(character)) return tap(character);
-            tap(kIconShift);  // locked
-            tap(kIconShift);  // off
+            for (int state = 0; state < 3; ++state) {  // off, once, locked
+                tap(kIconShift);
+                if (locate(character)) return tap(character);
+            }
         }
         TEST_FAIL_MESSAGE(("Not on the keyboard: " + character).c_str());
     }

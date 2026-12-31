@@ -63,10 +63,14 @@ std::string upper_case(const std::string& character) {
 
 }  // namespace
 
-Keyboard::Keyboard(lv_obj_t* parent, int top, Language language, const char* confirm,
-                   Actions actions)
-    : language_(language), confirm_(confirm), actions_(std::move(actions)) {
-    object_ = add_box(parent, area(0, top, kScreenWidth, kHeight), kStreet);
+Keyboard::Keyboard(lv_obj_t* parent, int top, Language language, Layout layout,
+                   const char* confirm, Actions actions)
+    : language_(language),
+      layout_(layout),
+      row_height_((kScreenHeight - top) / kRows),
+      confirm_(confirm),
+      actions_(std::move(actions)) {
+    object_ = add_box(parent, area(0, top, kScreenWidth, kScreenHeight - top), kStreet);
     lv_obj_set_clickable(object_, true);
     shown_ = this;
     lv_obj_add_event_cb(
@@ -76,7 +80,9 @@ Keyboard::Keyboard(lv_obj_t* parent, int top, Language language, const char* con
         },
         LV_EVENT_ALL, this);
     lv_obj_refresh_ext_draw_size(object_);
-    show(Page::kLetters);
+    if (layout == Layout::kName) shift_ = Shift::kOnce;
+    if (layout == Layout::kCapitals) shift_ = Shift::kLocked;
+    show(layout >= Layout::kNumber ? Page::kNumbers : Page::kLetters);
 }
 
 Keyboard::~Keyboard() {
@@ -96,9 +102,10 @@ std::optional<lv_point_t> Keyboard::find_key(const std::string& text) {
     return std::nullopt;
 }
 
-void Keyboard::add_key(int row, int left, int right, Role role, const char* text) {
+void Keyboard::add_key(int row, int left, int right, Role role, const char* text,
+                       int rows) {
     Key& key = keys_[key_count_++];
-    key.area = area(left, row * kRowHeight, right - left, kRowHeight);
+    key.area = area(left, row * row_height_, right - left, rows * row_height_);
     key.role = role;
     std::snprintf(key.text, sizeof key.text, "%s", text);
 }
@@ -119,6 +126,11 @@ void Keyboard::show(Page page) {
     page_ = page;
     key_count_ = 0;
     pressed_ = kNoKey;
+    lv_obj_invalidate(object_);
+    if (page == Page::kNumbers) {
+        show_numbers();
+        return;
+    }
 
     const bool symbols = page == Page::kDigits || page == Page::kSymbols;
     const auto characters = [&](int row) {
@@ -158,7 +170,28 @@ void Keyboard::show(Page page) {
         add_key(3, space_right + kColumnWidth, kConfirmLeft, Role::kCharacter, ".");
     }
     add_key(3, kConfirmLeft, kScreenWidth, Role::kConfirm, confirm_);
-    lv_obj_invalidate(object_);
+}
+
+void Keyboard::show_numbers() {
+    const bool letters = layout_ == Layout::kNumberAndLetters;
+    const int width = kScreenWidth / (letters ? 5 : 4);
+    const char* const rows[] = {letters ? "123a" : "123", letters ? "456b" : "456",
+                                letters ? "789c" : "789"};
+    const int right = letters ? 4 * width : 3 * width;
+    for (int row = 0; row < 3; ++row) add_row(row, rows[row], 0, right);
+    if (letters) {
+        add_key(0, right, kScreenWidth, Role::kBackspace, kIconBackspace);
+        add_key(1, right, kScreenWidth, Role::kCharacter, "-");
+        add_key(2, right, kScreenWidth, Role::kCharacter, "/");
+        add_key(3, 0, width, Role::kLetters, "abc");
+        add_key(3, width, 2 * width, Role::kCharacter, "0");
+        add_key(3, 2 * width, 3 * width, Role::kCharacter, "d");
+        add_key(3, 3 * width, kScreenWidth, Role::kConfirm, confirm_);
+    } else {
+        add_key(0, right, kScreenWidth, Role::kBackspace, kIconBackspace, 2);
+        add_key(2, right, kScreenWidth, Role::kConfirm, confirm_, 2);
+        add_key(3, 0, right, Role::kCharacter, "0");
+    }
 }
 
 int Keyboard::key_at_finger() const {
@@ -181,7 +214,7 @@ lv_area_t Keyboard::bubble(const Key& key) const {
     constexpr int kWidth = 44;
     const int center = std::clamp<int>((key.area.x1 + key.area.x2) / 2, kWidth / 2,
                                        kScreenWidth - kWidth / 2);
-    return area(center - kWidth / 2, key.area.y1 - kRowHeight, kWidth, kRowHeight);
+    return area(center - kWidth / 2, key.area.y1 - row_height_, kWidth, row_height_);
 }
 
 void Keyboard::press(int key) {
@@ -202,7 +235,7 @@ void Keyboard::type(const char* character) {
     actions_.type(character);
     if (shift_ == Shift::kOnce) shift_ = Shift::kOff;
     // Accents and umlauts stand alone between other letters.
-    const bool accents = page_ >= Page::kAccents1;
+    const bool accents = page_ >= Page::kAccents1 && page_ <= Page::kAccents3;
     show(accents ? Page::kLetters : page_);
 }
 
@@ -225,7 +258,7 @@ void Keyboard::act(int index) {
             show(Page::kLetters);
             break;
         case Role::kDigits:
-            show(Page::kDigits);
+            show(layout_ == Layout::kNumberAndLetters ? Page::kNumbers : Page::kDigits);
             break;
         case Role::kSymbols:
             show(Page::kSymbols);
@@ -271,7 +304,7 @@ void Keyboard::handle(lv_event_t* event) {
             press(kNoKey);
             break;
         case LV_EVENT_REFR_EXT_DRAW_SIZE:
-            lv_event_set_ext_draw_size(event, kRowHeight);  // for the bubble
+            lv_event_set_ext_draw_size(event, row_height_);  // for the bubble
             break;
         case LV_EVENT_DRAW_MAIN_END:
             draw(lv_event_get_layer(event));
@@ -326,7 +359,8 @@ void Keyboard::draw(lv_layer_t* layer) const {
                      &font_condensed_12);
         }
     }
-    if (pressed_ != kNoKey && keys_[pressed_].role == Role::kCharacter &&
+    // The large digits remain visible beside the finger.
+    if (page_ != Page::kNumbers && pressed_ != kNoKey && keys_[pressed_].role == Role::kCharacter &&
         *keys_[pressed_].text != ' ') {
         draw_key(bubble(keys_[pressed_]), kPressedKey, kInk, keys_[pressed_].text,
                  &font_condensed_22);

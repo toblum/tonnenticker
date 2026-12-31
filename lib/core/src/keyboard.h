@@ -22,13 +22,20 @@ public:
         std::function<void()> confirm;
     };
 
-    static constexpr int kRows = 4;
-    static constexpr int kRowHeight = 47;
-    static constexpr int kHeight = kRows * kRowHeight;
+    enum class Layout {
+        kText,
+        kName,              // starts with a capital letter
+        kCapitals,
+        kNumber,            // large digits only
+        kNumberAndLetters,  // large digits, the first letters and the way to all others
+    };
 
-    // `confirm` is the text on the key that finishes the input. The keyboard must outlive its
-    // object, which `parent` deletes.
-    Keyboard(lv_obj_t* parent, int top, Language language, const char* confirm, Actions actions);
+    static constexpr int kRows = 4;
+
+    // From `top` to the lower edge of the screen. `confirm` is the text on the key that finishes
+    // the input. The keyboard must outlive its object, which `parent` deletes.
+    Keyboard(lv_obj_t* parent, int top, Language language, Layout layout, const char* confirm,
+             Actions actions);
     ~Keyboard();
     Keyboard(const Keyboard&) = delete;
     Keyboard& operator=(const Keyboard&) = delete;
@@ -37,7 +44,7 @@ public:
     static std::optional<lv_point_t> find_key(const std::string& text);
 
 private:
-    enum class Page { kLetters, kDigits, kSymbols, kAccents1, kAccents2, kAccents3 };
+    enum class Page { kLetters, kDigits, kSymbols, kAccents1, kAccents2, kAccents3, kNumbers };
     enum class Shift { kOff, kOnce, kLocked };
     enum class Role { kCharacter, kShift, kBackspace, kLetters, kDigits, kSymbols, kAccents,
                       kConfirm };
@@ -51,8 +58,10 @@ private:
     static constexpr int kNoKey = -1;
 
     void show(Page page);
+    void show_numbers();
     void add_row(int row, const char* characters, int left, int right);
-    void add_key(int row, int left, int right, Role role, const char* text);
+    void add_key(int row, int left, int right, Role role, const char* text,
+                 int rows = 1);
     int key_at_finger() const;
     void press(int key);
     void act(int key);
@@ -64,6 +73,8 @@ private:
     static inline Keyboard* shown_ = nullptr;
 
     const Language language_;
+    const Layout layout_;
+    const int row_height_;
     const char* const confirm_;
     const Actions actions_;
     lv_obj_t* object_;

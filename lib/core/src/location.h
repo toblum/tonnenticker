@@ -32,6 +32,9 @@ void save_location(Platform& platform, const Location& location);
 // {"street":"","houseNumber":"","zip":"","city":"","country":""}
 std::string to_json(const Address& address);
 
+// "Am Markt 21, 28195 Bremen"
+std::string one_line(const Address& address);
+
 // With quotation marks.
 std::string json_string(std::string_view text);
 

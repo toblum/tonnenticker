@@ -24,8 +24,8 @@ done
 # Only for the headline. Without umlauts and brackets it needs no empty space above.
 convert font_headline "$barlow" 38 0x20-0x21,0x2D,0x30-0x39,0x41-0x5A,0x61-0x7A
 
-# Icons by code point, see icons.h: check, lock, refresh, arrow left, arrow up, eye, crossed-out
-# eye, backspace
+# Icons by code point, see icons.h: magnifying glass, check, lock, refresh, arrow left, arrow up,
+# eye, crossed-out eye, backspace
 icons=.pio/fa-solid-900.ttf
 curl -sSfL -o "$icons" https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5.15.4/webfonts/fa-solid-900.ttf
-convert font_icons "$icons" 18 0xF00C,0xF023,0xF021,0xF060,0xF062,0xF06E,0xF070,0xF55A
+convert font_icons "$icons" 18 0xF002,0xF00C,0xF023,0xF021,0xF060,0xF062,0xF06E,0xF070,0xF55A

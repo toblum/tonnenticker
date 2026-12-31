@@ -133,6 +133,10 @@ std::string DevConsole::execute(const std::string& command) {
         lv_obj_invalidate(lv_layer_top());
         return "ok";
     }
+    if (command == "watch-memory") {
+        MemoryProbe::restart();
+        return "ok";
+    }
     if (command == "setup-load") {
         main_screen_.reset();
         lv_obj_clean(lv_layer_top());
@@ -195,12 +199,13 @@ std::string DevConsole::info() {
     longest_pause_ms_ = 0;
     const Color led = platform_.led();
     return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d time=%lld "
-                  "free=%u block=%u app_stack=%u pause_ms=%lu "
+                  "free=%u block=%u low_free=%u low_block=%u app_stack=%u pause_ms=%lu "
                   "wifi_status=%d wifi_losses=%d wifi_reason=%d",
                   millis(), display.is_ili9341() ? "ILI9341" : "unknown",
                   touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
                   led.red, led.green, led.blue, platform_.online(),
                   static_cast<long long>(std::time(nullptr)), free_memory(), largest_free_block(),
+                  MemoryProbe::lowest_free(), MemoryProbe::lowest_block(),
                   uxTaskGetStackHighWaterMark(nullptr), pause_ms, WiFi.status(),
                   platform_.wifi().losses(), platform_.wifi().last_loss_reason());
 }

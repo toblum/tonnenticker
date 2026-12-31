@@ -46,15 +46,22 @@ std::optional<Schedule> DatesUpdater::update(std::optional<std::time_t> now,
         return accept(std::move(*result), *now, current);
     }
     if (!location_ || !now) return std::nullopt;
-    if (!record_) {
-        record_ = {static_cast<long long>(platform_.random() % kDay), *now, *now, 0};
-    }
+    if (!record_) create_record(*now);
     // The clock may have been wrong before.
     record_->updated_at = std::min<long long>(record_->updated_at, *now);
     if (record_->next_at > *now + kLongestWait) record_->next_at = *now;
 
     if (*now >= record_->next_at && platform_.online()) start(*now);
     return std::nullopt;
+}
+
+Schedule DatesUpdater::adopt(Schedule schedule, std::time_t now) {
+    if (!record_) create_record(now);
+    return *accept({std::move(schedule), {}, {}}, now, nullptr);
+}
+
+void DatesUpdater::create_record(std::time_t now) {
+    record_ = {static_cast<long long>(platform_.random() % kDay), now, now, 0};
 }
 
 void DatesUpdater::start(std::time_t now) {

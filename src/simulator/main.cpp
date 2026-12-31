@@ -85,6 +85,18 @@ std::string read_file(const std::string& path) {
     return content.str();
 }
 
+// Recorded answers for the town hall in Bremen, whatever the address. "Fehler" as the street shows
+// what happens with an unknown one.
+PcPlatform::Answer answer_request(const HttpRequest& request) {
+    const auto asks = [&](const char* part) { return request.url.find(part) != std::string::npos; };
+    if (request.json.find("Fehler") != std::string::npos) return {{400}};
+    const char* file = asks("/Localities?") ? "openplz_de_places_28195.json"
+                       : !asks("/Streets?") ? "binable_bremen_town_hall.json"
+                       : asks("&name=")     ? "openplz_de_streets_28195_am.json"
+                                            : "openplz_de_streets_28195.json";
+    return {{200}, read_file(std::string("test/fixtures/") + file)};
+}
+
 Response status(int code) { return {code, "text/plain", ""}; }
 
 class Simulator {
@@ -128,6 +140,7 @@ private:
                                {"Café Offen", "", -63},
                                {"Kaputter Router", "test1234", -72, false, /*broken=*/true},
                                {"Verstecktes Netz", "test1234", -60, /*hidden=*/true}});
+        platform.set_server(answer_request);
         if (!options.response.empty()) platform.store("response", read_file(options.response));
         return platform;
     }

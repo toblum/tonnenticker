@@ -69,10 +69,9 @@ static void test_after_a_restart_the_setup_goes_on_where_it_was() {
     app.run_for(2000);
     app.tap("Café Offen");
     app.run_for(3000);
-    ASSERT_SHOWS(app, "Wi-Fi connected");
+    ASSERT_SHOWS(app, "Choose country");
     app.restart();
-    ASSERT_SHOWS(app, "Wi-Fi connected");
-    ASSERT_SHOWS(app, "Café Offen");
+    ASSERT_SHOWS(app, "Choose country");
 }
 
 static void test_the_language_can_still_be_changed() {
@@ -133,8 +132,8 @@ static void test_connects_with_the_right_password() {
     app.enter_password("example-pass");
     ASSERT_SHOWS(app, "Verbinde");
     app.run_for(3000);
-    ASSERT_SHOWS(app, "WLAN verbunden");
-    ASSERT_SHOWS(app, "Müllers Funknetz");
+    ASSERT_SHOWS(app, "Land wählen");
+    TEST_ASSERT_EQUAL_STRING("Müllers Funknetz", app.platform.wifi_ssid().c_str());
 }
 
 static void test_connects_to_an_open_network_without_asking() {
@@ -154,7 +153,7 @@ static void test_a_wrong_password_can_be_corrected() {
     app.tap(kIconBackspace);
     app.enter_password("s");
     app.run_for(3000);
-    ASSERT_SHOWS(app, "WLAN verbunden");
+    ASSERT_SHOWS(app, "Land wählen");
 }
 
 static void test_a_network_out_of_reach_has_its_own_message() {
@@ -169,7 +168,7 @@ static void test_a_network_out_of_reach_has_its_own_message() {
     app.platform.set_networks(neighbourhood());
     app.tap("Nochmal");
     app.run_for(3000);
-    ASSERT_SHOWS(app, "WLAN verbunden");
+    ASSERT_SHOWS(app, "Land wählen");
 }
 
 static void test_a_network_that_refuses_has_its_own_message() {
@@ -206,8 +205,8 @@ static void test_a_hidden_network_can_be_entered() {
     ASSERT_SHOWS(app, "Passwort, falls nötig, für Keller");
     app.enter_password("example-cellar");
     app.run_for(3000);
-    ASSERT_SHOWS(app, "WLAN verbunden");
-    ASSERT_SHOWS(app, "Keller");
+    ASSERT_SHOWS(app, "Land wählen");
+    TEST_ASSERT_EQUAL_STRING("Keller", app.platform.wifi_ssid().c_str());
 }
 
 static void test_the_password_is_hidden_until_wanted() {
@@ -306,7 +305,7 @@ static void test_the_wifi_can_be_changed_later() {
     WifiSetup app;
     app.tap("Café Offen");
     app.run_for(3000);
-    app.tap("WLAN ändern");
+    app.tap(kIconBack);
     app.run_for(2000);
     ASSERT_SHOWS(app, "Müllers Funknetz");
 
@@ -316,20 +315,8 @@ static void test_the_wifi_can_be_changed_later() {
     app.run_for(3000);
     app.tap("Anderes WLAN");
     app.tap(kIconBack);
-    ASSERT_SHOWS(app, "WLAN verbunden");
-    ASSERT_SHOWS(app, "Café Offen");
-}
-
-static void test_shows_when_the_connection_is_lost() {
-    WifiSetup app;
-    app.tap("Café Offen");
-    app.run_for(3000);
-    app.platform.set_networks({});
-    app.run_for(100);
-    ASSERT_SHOWS(app, "WLAN getrennt");
-    app.platform.set_networks(neighbourhood());
-    app.run_for(100);
-    ASSERT_SHOWS(app, "WLAN verbunden");
+    ASSERT_SHOWS(app, "Land wählen");
+    TEST_ASSERT_EQUAL_STRING("Café Offen", app.platform.wifi_ssid().c_str());
 }
 
 static void test_names_in_foreign_characters_can_be_chosen() {
@@ -340,7 +327,7 @@ static void test_names_in_foreign_characters_can_be_chosen() {
     ASSERT_SHOWS(app, "?? defekt");
     app.tap("Zuhause ?");
     app.run_for(3000);
-    ASSERT_SHOWS(app, "WLAN verbunden");
+    ASSERT_SHOWS(app, "Land wählen");
 }
 
 static void test_every_page_fits_in_both_languages() {
@@ -397,12 +384,6 @@ static void test_every_page_fits_in_both_languages() {
         app.platform.set_networks(neighbourhood());
         go(app, "Anderes WLAN", "Other network");
         app.run_for(2000);
-        app.tap("Café Offen");
-        app.run_for(3000);
-        app.save(language + "-connected");
-        app.platform.set_networks({});
-        app.run_for(100);
-        app.save(language + "-offline");
     }
 }
 
@@ -445,7 +426,6 @@ void run_setup_tests() {
     RUN_TEST(test_the_finger_can_slide_to_the_right_key);
     RUN_TEST(test_holding_backspace_clears_the_text);
     RUN_TEST(test_the_wifi_can_be_changed_later);
-    RUN_TEST(test_shows_when_the_connection_is_lost);
     RUN_TEST(test_names_in_foreign_characters_can_be_chosen);
     RUN_TEST(test_every_page_fits_in_both_languages);
     RUN_TEST(test_screen_can_be_saved_as_an_image);

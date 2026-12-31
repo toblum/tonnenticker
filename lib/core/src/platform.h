@@ -36,6 +36,7 @@ struct HttpRequest {
     std::string url;   // https:// only
     std::string json;  // sent as POST, or GET if empty
     std::string authorization = {};  // value of that header, left out if empty
+    int timeout_ms = 15000;          // for each step, for example connecting
 };
 
 struct HttpResult {

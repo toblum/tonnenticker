@@ -71,7 +71,7 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
 bool PcPlatform::start_http(const HttpRequest& request) {
     if (answer_) return false;
     answer_ = online() && server_ ? server_(request) : Answer{HttpResult{0}};
-    answered_at_ms_ = uptime_ms_ + 1000;
+    answered_at_ms_ = uptime_ms_ + answer_time_ms_;
     return true;
 }
 

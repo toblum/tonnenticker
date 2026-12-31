@@ -17,7 +17,6 @@ namespace tonnenticker {
 
 namespace {
 
-constexpr int kTimeoutMs = 15000;  // for each step, for example connecting or one read
 constexpr size_t kPieceSize = 512;
 constexpr size_t kPiecesInTransit = 1024;
 constexpr uint32_t kStackSize = 6144;
@@ -112,7 +111,7 @@ HttpResult HttpsRequest::perform() {
     HttpResult result{0};
     esp_http_client_config_t config{};
     config.url = request_.url.c_str();
-    config.timeout_ms = kTimeoutMs;
+    config.timeout_ms = request_.timeout_ms;
     config.buffer_size = kPieceSize;
     config.buffer_size_tx = kPieceSize;
     config.crt_bundle_attach = check_certificates;

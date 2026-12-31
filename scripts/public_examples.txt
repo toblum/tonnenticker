@@ -5,3 +5,7 @@
 Am Markt 21
 Am Markt
 28195
+
+# Towns in recorded answers of the street directory
+21465
+8010

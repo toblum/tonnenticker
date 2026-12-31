@@ -24,9 +24,10 @@ namespace {
 
 constexpr int kDrawBufferLines = 24;
 
-std::string load_time_zone(Platform& platform) {
+void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
-    return location ? location->time_zone : kDefaultTimeZone;
+    setenv("TZ", location ? location->time_zone.c_str() : kDefaultTimeZone, 1);
+    tzset();
 }
 
 std::optional<Schedule> load_schedule(Platform& platform) {
@@ -42,10 +43,12 @@ std::optional<Schedule> load_schedule(Platform& platform) {
 struct App::State {
     Platform& platform;
     const Settings settings;
-    DatesUpdater updater;
+    std::optional<DatesUpdater> updater;
     uint32_t last_uptime_ms;
     std::optional<Setup> setup;  // while there are no dates
     std::optional<SetupScreen> setup_screen;
+    std::optional<Schedule> checked_dates;  // from the setup, until the time is known
+    std::optional<Schedule> fetched_dates;  // stored, but not shown yet
     std::optional<MainScreen> main_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
@@ -53,10 +56,9 @@ struct App::State {
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
     explicit State(Platform& platform, const Settings& settings)
-        : platform(platform), settings(settings), updater(platform),
-          last_uptime_ms(platform.uptime_ms()) {
-        setenv("TZ", load_time_zone(platform).c_str(), 1);
-        tzset();
+        : platform(platform), settings(settings), last_uptime_ms(platform.uptime_ms()) {
+        apply_time_zone(platform);
+        updater.emplace(platform);
 
         lv_init();
         support_packed_images();
@@ -154,19 +156,38 @@ void App::update() {
 
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     std::optional<MainScreen>& main_screen = state_->main_screen;
-    // The first dates must not replace the setup while somebody uses it.
-    if (!state_->setup || state_->setup->step() == Setup::Step::kFinished) {
-        if (std::optional<Schedule> schedule = state_->updater.update(
-                utc_time, main_screen ? &main_screen->schedule() : nullptr)) {
-            state_->show_dates(std::move(*schedule));
+    std::optional<Setup>& setup = state_->setup;
+    if (setup) {
+        setup->update();
+        if (std::optional<Schedule> dates = setup->take_dates()) {
+            apply_time_zone(state_->platform);
+            state_->updater.emplace(state_->platform);
+            state_->checked_dates = std::move(dates);
+            state_->fetched_dates.reset();
         }
     }
+    // The first dates must not replace the setup while somebody uses it.
+    const bool ready = !setup || setup->step() == Setup::Step::kFinished;
+    if (ready && state_->checked_dates && utc_time) {
+        state_->fetched_dates =
+            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time);
+        state_->checked_dates.reset();
+    }
+    if (ready || state_->updater->busy()) {
+        if (std::optional<Schedule> schedule = state_->updater->update(
+                utc_time, main_screen ? &main_screen->schedule() : nullptr)) {
+            state_->fetched_dates = std::move(schedule);
+        }
+    }
+    if (ready && state_->fetched_dates) {
+        state_->show_dates(std::move(*state_->fetched_dates));
+        state_->fetched_dates.reset();
+    }
     if (main_screen) {
-        if (main_screen->show(utc_time, state_->updater.outdated_since(utc_time))) {
+        if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
             state_->choose_led_colors(main_screen->reminder());
         }
     } else {
-        state_->setup->update();
         state_->setup_screen->show();
     }
     state_->update_led();

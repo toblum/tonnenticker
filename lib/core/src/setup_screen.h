@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 
+#include "address_screen.h"
 #include "platform.h"
 #include "setup.h"
 #include "text_input.h"
@@ -37,8 +38,7 @@ private:
 
     // What a button does. The numbers from kFirstNetwork on choose a network from the list.
     enum Action : int {
-        kNothing,
-        kGerman,
+        kGerman = 1,
         kEnglish,
         kBack,
         kScan,
@@ -49,6 +49,7 @@ private:
         kRetry,
         kChooseNetwork,
         kChangeWifi,
+        kChangeAddress,
         kFirstNetwork,
     };
 
@@ -65,25 +66,21 @@ private:
     void build_connecting();
     void build_failure();
     void build_finished();
-    lv_obj_t* add_button(lv_obj_t* parent, const lv_area_t& area, Action action, const char* text,
-                         uint32_t color = kLightButton);
-    // Headline, network and explanation in front of the houses.
-    void add_message(const char* title, const char* details);
-
-    static constexpr uint32_t kLightButton = 0xF7F5F0;
 
     Setup& setup_;
     Platform& platform_;
     lv_obj_t* const root_;
     std::optional<TextInput> input_;
+    std::optional<AddressScreen> address_;  // during that step
     Page entry_ = Page::kNetworks;  // while choosing: kNetworks, kSsid or kPassword
     std::string ssid_;
     std::string password_;
     bool ssid_typed_ = false;
-    int tapped_ = kNothing;  // since the last call of show()
+    int tapped_ = 0;  // since the last call of show()
     std::optional<Page> shown_;
     uint32_t shown_revision_ = 0;
     bool shown_online_ = false;
+    bool shown_time_known_ = false;
 };
 
 }  // namespace tonnenticker

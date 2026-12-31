@@ -23,6 +23,13 @@ public:
     // far, or null.
     std::optional<Schedule> update(std::optional<std::time_t> now, const Schedule* current);
 
+    // Whether a request is running. Then update() must go on, others cannot start one.
+    bool busy() const { return request_.running(); }
+
+    // Stores dates that somebody else has just fetched for this location. Returns them without
+    // those in the past.
+    Schedule adopt(Schedule schedule, std::time_t now);
+
     // When the dates were last updated, if that is at least three days ago.
     std::optional<std::time_t> outdated_since(std::optional<std::time_t> now) const;
 
@@ -35,6 +42,7 @@ private:
         int failures;  // in a row, including a request that is still running
     };
 
+    void create_record(std::time_t now);
     void load_record();
     void save_record();
     void start(std::time_t now);

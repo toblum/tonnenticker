@@ -1,49 +1,16 @@
 #include "setup_screen.h"
 
-#include <algorithm>
 #include <cstdio>
-#include <iterator>
 
 #include "bin_view.h"
 #include "icons.h"
-#include "location.h"
-#include "widgets.h"
+#include "setup_pages.h"
 
 namespace tonnenticker {
 
 namespace {
 
-constexpr uint32_t kSky = 0xDCE9F1;
-constexpr uint32_t kHouses = 0x9DB7C6;
 constexpr uint32_t kWeakBar = 0xC9CFD3;
-
-constexpr int kStreetTop = 150;
-constexpr int kButtonTop = 170;
-constexpr int kButtonHeight = 56;
-constexpr int kHalfWidth = (kScreenWidth - 3 * kMargin) / 2;
-constexpr int kHeaderHeight = kIconButtonSize;
-constexpr int kRowHeight = 46;
-
-// Names of networks can hold any bytes. Shows what the font does not know as "?".
-std::string printable(const std::string& text) {
-    std::string result;
-    for (size_t i = 0; i < text.size();) {
-        const auto lead = static_cast<uint8_t>(text[i]);
-        const size_t length = lead < 0x80 ? 1 : lead < 0xC0 ? 0 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
-        uint32_t letter = length == 1 ? lead : length ? lead & (0xFF >> (length + 1)) : 0;
-        size_t end = i + 1;
-        while (end < i + length && end < text.size() && (text[end] & 0xC0) == 0x80) {
-            letter = letter << 6 | (text[end++] & 0x3F);
-        }
-        lv_font_glyph_dsc_t glyph;
-        const bool known = end == i + length && letter >= ' ' &&
-                           lv_font_get_glyph_dsc(&font_condensed_17, &glyph, letter, 0) &&
-                           !glyph.is_placeholder;
-        result += known ? text.substr(i, length) : "?";
-        i = end;
-    }
-    return result;
-}
 
 int bars(int signal) { return signal >= -55 ? 4 : signal >= -67 ? 3 : signal >= -78 ? 2 : 1; }
 
@@ -70,42 +37,15 @@ void add_signal(lv_obj_t* parent, int x, int y, int signal) {
         LV_EVENT_DRAW_MAIN_END, nullptr);
 }
 
-void add_scenery(lv_obj_t* parent) {
-    add_silhouette(parent, houses_image, houses_image.x, kStreetTop - 5, kHouses);
-    add_street(parent, kStreetTop);
-}
-
-const char* describe(InputProblem problem, const Texts& text) {
-    switch (problem) {
-        case InputProblem::kSsidMissing: return text.ssid_missing;
-        case InputProblem::kSsidTooLong: return text.ssid_too_long;
-        case InputProblem::kPasswordTooShort: return text.password_too_short;
-        case InputProblem::kPasswordTooLong: return text.password_too_long;
-        case InputProblem::kNone: break;
-    }
-    return "";
-}
-
 }  // namespace
 
 SetupScreen::SetupScreen(lv_obj_t* parent, Setup& setup, Platform& platform)
-    : setup_(setup),
-      platform_(platform),
-      root_(add_box(parent, area(0, 0, kScreenWidth, kScreenHeight), kSky)) {
-    lv_obj_add_event_cb(
-        root_,
-        [](lv_event_t* event) {
-            // The tapped object must not vanish during the event, so show() does the rest.
-            lv_obj_t* object = lv_event_get_target_obj(event);
-            const auto action = reinterpret_cast<intptr_t>(lv_obj_get_user_data(object));
-            if (action == kNothing) return;
-            static_cast<SetupScreen*>(lv_event_get_user_data(event))->tapped_ =
-                static_cast<int>(action);
-        },
-        LV_EVENT_CLICKED, this);
-}
+    : setup_(setup), platform_(platform), root_(create_pages(parent, &tapped_)) {}
 
-SetupScreen::~SetupScreen() { lv_obj_delete(root_); }
+SetupScreen::~SetupScreen() {
+    address_.reset();
+    lv_obj_delete(root_);
+}
 
 SetupScreen::Page SetupScreen::page() const {
     if (setup_.step() == Setup::Step::kLanguage) return Page::kLanguage;
@@ -116,30 +56,46 @@ SetupScreen::Page SetupScreen::page() const {
 }
 
 void SetupScreen::show() {
-    if (tapped_ != kNothing) {
+    if (tapped_ != kNoAction) {
         const int action = tapped_;
-        tapped_ = kNothing;
+        tapped_ = kNoAction;
         execute(action);
     }
     if (setup_.step() != Setup::Step::kWifi) {
         entry_ = Page::kNetworks;
         password_.clear();
     }
+    if (setup_.step() == Setup::Step::kAddress) {
+        if (!address_) {
+            lv_obj_clean(root_);
+            input_.reset();
+            shown_.reset();
+            address_.emplace(root_, setup_);
+        }
+        address_->show();
+        return;
+    }
+    address_.reset();
     const Page next = page();
     const bool online = platform_.online();
+    const bool time_known = platform_.utc_time().has_value();
     if (shown_ == next) {
         if (input_) return;  // never disturbs the typing
-        if (shown_revision_ == setup_.revision() && shown_online_ == online) return;
+        if (shown_revision_ == setup_.revision() && shown_online_ == online &&
+            shown_time_known_ == time_known) {
+            return;
+        }
     }
     shown_ = next;
     shown_revision_ = setup_.revision();
     shown_online_ = online;
+    shown_time_known_ = time_known;
     build(next);
 }
 
 void SetupScreen::execute(int action) {
     switch (action) {
-        case kNothing: break;
+        case kNoAction: break;
         case kGerman: setup_.choose_language(Language::kGerman); break;
         case kEnglish: setup_.choose_language(Language::kEnglish); break;
         case kBack:
@@ -184,6 +140,7 @@ void SetupScreen::execute(int action) {
             setup_.scan();
             break;
         case kChangeWifi: setup_.change_wifi(); break;
+        case kChangeAddress: setup_.change_address(); break;
         default: {
             const size_t index = static_cast<size_t>(action - kFirstNetwork);
             if (index < setup_.networks().size()) choose(setup_.networks()[index]);
@@ -233,20 +190,6 @@ void SetupScreen::build(Page page) {
     }
 }
 
-lv_obj_t* SetupScreen::add_button(lv_obj_t* parent, const lv_area_t& area, Action action,
-                                  const char* text, uint32_t color) {
-    lv_obj_t* button = tonnenticker::add_button(parent, area, color);
-    lv_obj_set_user_data(button, reinterpret_cast<void*>(static_cast<intptr_t>(action)));
-    if (text) {
-        constexpr int kLineHeight = 30;  // rather small than in two lines
-        add_text(button, tonnenticker::area(4, (lv_area_get_height(&area) - kLineHeight) / 2,
-                                            lv_area_get_width(&area) - 8, kLineHeight),
-                 {text}, {&font_condensed_22, &font_condensed_17},
-                 color == kDoneGreen ? kOnStreet : kInk, LV_TEXT_ALIGN_CENTER);
-    }
-    return button;
-}
-
 void SetupScreen::build_language() {
     add_scenery(root_);
     add_text(root_, area(0, 0, kScreenWidth, 46), {"Tonnenticker"}, {&font_headline}, kInk,
@@ -257,42 +200,24 @@ void SetupScreen::build_language() {
         lv_obj_set_pos(create_bin(root_, type, kLargeBinSize), x, kStreetTop - 1 - kLargeBinSize);
         x += 76;
     }
-    add_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kGerman, "Deutsch");
-    add_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
+    add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kGerman, "Deutsch");
+    add_action_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
                kEnglish, "English");
 }
 
 void SetupScreen::build_networks() {
     const Texts& text = texts(setup_.language());
-    add_text(root_, area(kIconButtonSize + 4, 0, kScreenWidth - 2 * kIconButtonSize - 8,
-                         kHeaderHeight),
-             {text.choose_wifi}, {&font_condensed_22}, kInk, LV_TEXT_ALIGN_CENTER);
-    const auto add_icon = [&](int x, const char* icon, Action action) {
-        lv_obj_t* button = add_icon_button(root_, x, 0, icon);
-        lv_obj_set_user_data(button, reinterpret_cast<void*>(static_cast<intptr_t>(action)));
-    };
-    add_icon(0, kIconBack, kBack);
-    if (!setup_.scanning()) add_icon(kScreenWidth - kIconButtonSize, kIconRefresh, kScan);
-
-    lv_obj_t* list = add_box(
-        root_, area(0, kHeaderHeight, kScreenWidth, kScreenHeight - kHeaderHeight), kStreet);
-    lv_obj_set_clickable(list, true);
-    lv_obj_set_event_bubble(list, true);  // for the rows on it
-    lv_obj_set_scrollable(list, true);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_style_pad_bottom(list, kMargin, 0);
-    lv_obj_set_style_width(list, 4, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_color(list, lv_color_hex(kSoftOnStreet), LV_PART_SCROLLBAR);
+    add_header(root_, text.choose_wifi);
+    add_header_button(root_, 0, kIconBack, kBack);
+    if (!setup_.scanning()) {
+        add_header_button(root_, kScreenWidth - kIconButtonSize, kIconRefresh, kScan);
+    }
+    lv_obj_t* list = add_list(root_);
 
     // Rows go from top to bottom. "Per Handy einrichten" (#10) gets the first one.
     int top = kMargin;
     const auto add_row = [&](int action, const char* name) {
-        lv_obj_t* row = add_button(
-            list, area(kMargin, top, kScreenWidth - 3 * kMargin, kRowHeight - kMargin),
-            static_cast<Action>(action), nullptr);
-        add_text(row, area(42, 0, 230, kRowHeight - kMargin), {name},
-                 {&font_condensed_17, &font_condensed_14}, kInk);
+        lv_obj_t* row = add_list_row(list, top, action, name, 42);
         top += kRowHeight;
         return row;
     };
@@ -320,61 +245,40 @@ void SetupScreen::build_input(const char* caption, const std::string& text, cons
                                       [this] { tapped_ = kBack; }});
 }
 
-void SetupScreen::add_message(const char* title, const char* details) {
-    add_scenery(root_);
-    add_text(root_, area(10, 0, kScreenWidth - 20, 46), {title},
-             {&font_headline, &font_condensed_22}, kInk);
-    add_text(root_, area(10, 46, kScreenWidth - 20, 24), {printable(setup_.ssid()).c_str()},
-             {&font_condensed_22, &font_condensed_17, &font_condensed_14}, kInk);
-    add_text(root_, area(10, 72, kScreenWidth - 20, 42), {details},
-             {&font_condensed_17, &font_condensed_14}, kInk);
-}
-
 void SetupScreen::build_connecting() {
-    const Texts& text = texts(setup_.language());
-    add_message(text.connecting, "");
-    // Rolls along the street until there is a result.
-    lv_obj_t* bin = create_bin(root_, WasteType::kPaper, kLargeBinSize);
-    lv_obj_set_y(bin, kStreetTop - 1 - kLargeBinSize);
-    lv_anim_t roll;
-    lv_anim_init(&roll);
-    lv_anim_set_var(&roll, bin);
-    lv_anim_set_exec_cb(&roll, [](void* object, int32_t x) {
-        lv_obj_set_x(static_cast<lv_obj_t*>(object), x);
-    });
-    lv_anim_set_values(&roll, -kLargeBinSize, kScreenWidth);
-    lv_anim_set_duration(&roll, 4000);
-    lv_anim_set_repeat_count(&roll, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_start(&roll);
+    add_message(root_, texts(setup_.language()).connecting, setup_.ssid(), "");
+    add_rolling_bin(root_);
 }
 
 void SetupScreen::build_failure() {
     const Texts& text = texts(setup_.language());
     const bool password = *setup_.failure() == WifiResult::kWrongPassword;
     const bool missing = *setup_.failure() == WifiResult::kNotFound;
-    add_message(password  ? text.wrong_password
+    add_message(root_,
+                password  ? text.wrong_password
                 : missing ? text.wifi_not_found
                           : text.wifi_failed,
+                setup_.ssid(),
                 password  ? text.wrong_password_hint
                 : missing ? text.wifi_not_found_hint
                           : text.wifi_failed_hint);
-    add_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kChooseNetwork,
-               text.other_wifi);
-    add_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
-               password ? kChangePassword : kRetry,
-               password ? text.change_password : text.try_again, kDoneGreen);
+    add_choice(root_, kChooseNetwork, text.other_wifi, password ? kChangePassword : kRetry,
+               password ? text.change_password : text.try_again);
 }
 
-// Until the address follows (#9)
+// The dates are on their way. Usually nobody sees this.
 void SetupScreen::build_finished() {
     const Texts& text = texts(setup_.language());
-    const bool online = platform_.online();
-    add_message(online ? text.wifi_connected : text.wifi_offline,
-                !online                     ? text.wifi_offline_hint
-                : load_location(platform_) ? ""  // the dates are on their way
-                                           : text.address_missing);
-    add_button(root_, area((kScreenWidth - 200) / 2, kButtonTop, 200, kButtonHeight), kChangeWifi,
-               text.change_wifi);
+    if (!shown_online_) {
+        add_message(root_, text.wifi_offline, setup_.ssid(), text.wifi_offline_hint);
+    } else {
+        add_message(root_, text.almost_done, one_line(setup_.location().address),
+                    shown_time_known_ ? text.waiting_for_dates : text.waiting_for_time);
+    }
+    add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kChangeWifi,
+                      text.change_wifi);
+    add_action_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
+                      kChangeAddress, text.change_address);
 }
 
 }  // namespace tonnenticker

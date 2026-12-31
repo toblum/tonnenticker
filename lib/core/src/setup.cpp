@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <utility>
 
+#include "countries.h"
+#include "search_text.h"
+
 namespace tonnenticker {
 
 namespace {
@@ -12,6 +15,11 @@ constexpr size_t kShortestPassword = 8;
 constexpr size_t kLongestPassword = 63;
 constexpr size_t kKeyLength = 64;  // the key itself instead of a password, in hexadecimal
 constexpr size_t kMostNetworks = 20;
+
+// Limits of binable
+constexpr size_t kLongestCity = 50;
+constexpr size_t kLongestStreet = 255;
+constexpr size_t kLongestHouseNumber = 10;
 
 bool is_key(const std::string& password) {
     return password.size() == kKeyLength &&
@@ -28,10 +36,21 @@ std::optional<Language> load_language(Platform& platform) {
     return std::nullopt;
 }
 
-Setup::Setup(Platform& platform) : platform_(platform), ssid_(platform.wifi_ssid()) {
+Setup::Setup(Platform& platform)
+    : platform_(platform),
+      ssid_(platform.wifi_ssid()),
+      street_lookup_(platform),
+      location_(load_location(platform).value_or(Location{})),
+      request_(platform) {
     const std::optional<Language> language = load_language(platform);
     language_ = language.value_or(Language::kGerman);
-    enter(!language ? Step::kLanguage : ssid_.empty() ? Step::kWifi : Step::kFinished);
+    enter(language ? first_missing_step() : Step::kLanguage);
+}
+
+// After the language, which only a new device lacks.
+Setup::Step Setup::first_missing_step() const {
+    if (platform_.wifi_ssid().empty()) return Step::kWifi;
+    return load_location(platform_) ? Step::kFinished : Step::kAddress;
 }
 
 void Setup::enter(Step step) {
@@ -41,6 +60,15 @@ void Setup::enter(Step step) {
 }
 
 void Setup::update() {
+    if (checking_) {
+        if (!request_.running()) {
+            request_.start(location_);  // once the street lookup is done
+        } else if (std::optional<DatesRequest::Result> result = request_.poll()) {
+            finish_check(std::move(*result));
+        }
+    }
+    // Only after the check, which has priority.
+    street_lookup_.update();
     if (scanning_) {
         if (std::optional<std::vector<WifiNetwork>> found = platform_.poll_wifi_scan()) {
             networks_ = std::move(*found);
@@ -67,7 +95,7 @@ void Setup::update() {
             if (*result == WifiResult::kConnected) {
                 password_.clear();
                 networks_ = {};
-                enter(Step::kFinished);
+                enter(first_missing_step());
             } else {
                 failure_ = result;
                 ++revision_;
@@ -77,18 +105,25 @@ void Setup::update() {
 }
 
 void Setup::go_back() {
+    if (step_ == Step::kAddress && !checking_) {
+        address_failure_.reset();
+        const std::optional<Location> stored = load_location(platform_);
+        if (stored) location_ = *stored;
+        enter(stored ? Step::kFinished : Step::kWifi);
+        return;
+    }
     if (step_ != Step::kWifi || connecting_) return;
     failure_.reset();
     password_.clear();
     ssid_ = platform_.wifi_ssid();
-    enter(ssid_.empty() ? Step::kLanguage : Step::kFinished);
+    enter(ssid_.empty() ? Step::kLanguage : first_missing_step());
 }
 
 void Setup::choose_language(Language language) {
     language_ = language;
     platform_.save("language", language == Language::kEnglish ? "en" : "de");
     ssid_ = platform_.wifi_ssid();
-    enter(ssid_.empty() ? Step::kWifi : Step::kFinished);
+    enter(first_missing_step());
 }
 
 void Setup::scan() {
@@ -137,6 +172,78 @@ void Setup::dismiss_failure() {
     ++revision_;
 }
 
-void Setup::change_wifi() { enter(Step::kWifi); }
+void Setup::change_wifi() {
+    address_failure_.reset();
+    enter(Step::kWifi);
+}
+
+InputProblem Setup::check_zip(const std::string& country, const std::string& zip) const {
+    const Country* found = find_country(country);
+    return found && !format_zip(*found, zip).empty() ? InputProblem::kNone
+                                                     : InputProblem::kZipInvalid;
+}
+
+InputProblem Setup::check_city(const std::string& city) const {
+    if (trim(city).empty()) return InputProblem::kCityMissing;
+    return count_characters(trim(city)) > kLongestCity ? InputProblem::kCityTooLong
+                                                       : InputProblem::kNone;
+}
+
+InputProblem Setup::check_street(const std::string& street) const {
+    if (trim(street).empty()) return InputProblem::kStreetMissing;
+    return count_characters(trim(street)) > kLongestStreet ? InputProblem::kStreetTooLong
+                                                           : InputProblem::kNone;
+}
+
+InputProblem Setup::check_house_number(const std::string& house_number) const {
+    return count_characters(trim(house_number)) > kLongestHouseNumber
+               ? InputProblem::kHouseNumberTooLong
+               : InputProblem::kNone;
+}
+
+InputProblem Setup::check_address(const Address& address, const std::string& time_zone) {
+    for (const InputProblem problem :
+         {check_zip(address.country, address.zip), check_city(address.city),
+          check_street(address.street), check_house_number(address.house_number)}) {
+        if (problem != InputProblem::kNone) return problem;
+    }
+    if (checking_) return InputProblem::kNone;
+    location_.address = {trim(address.street), trim(address.house_number),
+                         format_zip(*find_country(address.country), address.zip),
+                         trim(address.city), address.country};
+    location_.time_zone = time_zone;
+    start_check();
+    return InputProblem::kNone;
+}
+
+void Setup::start_check() {
+    address_failure_.reset();
+    checking_ = true;
+    street_lookup_.stop();
+    ++revision_;
+}
+
+void Setup::finish_check(DatesRequest::Result result) {
+    checking_ = false;
+    if (!result.schedule) {
+        address_failure_ = {result.error, result.wait_s};
+        ++revision_;
+        return;
+    }
+    save_location(platform_, location_);
+    // They belong to the previous address.
+    for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
+    dates_ = std::move(result.schedule);
+    enter(Step::kFinished);
+}
+
+void Setup::dismiss_address_failure() {
+    address_failure_.reset();
+    ++revision_;
+}
+
+void Setup::change_address() { enter(Step::kAddress); }
+
+std::optional<Schedule> Setup::take_dates() { return std::exchange(dates_, std::nullopt); }
 
 }  // namespace tonnenticker

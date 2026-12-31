@@ -58,6 +58,11 @@ std::string to_json(const Address& address) {
     return json + "}";
 }
 
+std::string one_line(const Address& address) {
+    return address.street + (address.house_number.empty() ? "" : " ") + address.house_number + ", " +
+           address.zip + " " + address.city;
+}
+
 std::string json_string(std::string_view text) {
     std::string json = "\"";
     for (const char c : text) {

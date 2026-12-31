@@ -33,13 +33,15 @@ public:
     void press(Point point) { touch_ = point; }
     void release() { touch_.reset(); }
 
-    // The internet. The server gets every request made while online; the answer takes a second.
+    // The internet. The server gets every request made while online; the answer takes a second
+    // unless set otherwise.
     struct Answer {
         HttpResult result;
         std::string body = {};
     };
     using Server = std::function<Answer(const HttpRequest&)>;
     void set_server(Server server) { server_ = std::move(server); }
+    void set_answer_time(uint32_t ms) { answer_time_ms_ = ms; }
     // Whatever networks there are
     void set_online(bool online) { online_ = online; }
     void set_random(uint32_t number) { random_ = number; }
@@ -91,6 +93,7 @@ private:
     std::optional<bool> online_;  // otherwise the stored network decides
     Server server_;
     std::optional<Answer> answer_;  // of the running request
+    uint32_t answer_time_ms_ = 1000;
     uint32_t answered_at_ms_ = 0;
     uint32_t random_ = 0;
     std::optional<Point> touch_;

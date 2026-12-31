@@ -77,11 +77,10 @@ class User:
                 continue
             if page:
                 self.tap(page)
-            if not self.sees(character) and self.sees(SHIFT):
+            for _ in range(3):  # off, once, locked
+                if self.sees(character) or not self.sees(SHIFT):
+                    break
                 self.tap(SHIFT)
-                if not self.sees(character):
-                    self.tap(SHIFT)
-                    self.tap(SHIFT)
             if self.sees(character):
                 self.tap(character, "a character")
                 return
@@ -133,13 +132,13 @@ def run(user, ssid, password):
 
     user.enter_password(password)
     done(f"password typed, free memory {board.info()['free']}")
-    if result("WLAN verbunden", "Falsches Passwort", "Nicht erreichbar",
-              "Keine Verbindung") != "WLAN verbunden":
+    if result("Land wählen", "Falsches Passwort", "Nicht erreichbar",
+              "Keine Verbindung") != "Land wählen":
         raise SetupFailed("No connection with the right password.")
     user.restart()
-    result("WLAN verbunden")
+    result("Land wählen")
 
-    user.tap("WLAN ändern")
+    user.tap(BACK)
     user.wait_for("Anderes WLAN eintragen")
     time.sleep(5)  # the list is there
     user.tap("Anderes WLAN eintragen")
@@ -151,7 +150,7 @@ def run(user, ssid, password):
     user.tap("Anderes WLAN")
     user.wait_for("WLAN wählen")
     user.tap(BACK)
-    result("WLAN verbunden")
+    result("Land wählen")
     print("Shortest free memory block:", board.info()["block"])
 
 
