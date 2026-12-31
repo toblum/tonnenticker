@@ -9,10 +9,15 @@ namespace tonnenticker {
 namespace {
 
 std::vector<Bin> bins_on(const Schedule& schedule, Day day) {
-    std::vector<Bin> bins;
+    // A response may repeat a date very often: collect each bin once before copying names.
+    std::vector<uint8_t> used;
     for (const Schedule::Pickup& pickup : schedule.pickups) {
-        if (pickup.day == day) bins.push_back(schedule.bins[pickup.bin]);
+        if (pickup.day != day) continue;
+        if (std::find(used.begin(), used.end(), pickup.bin) == used.end()) used.push_back(pickup.bin);
     }
+    std::vector<Bin> bins;
+    bins.reserve(used.size());
+    for (const uint8_t bin : used) bins.push_back(schedule.bins[bin]);
     std::sort(bins.begin(), bins.end(), [](const Bin& a, const Bin& b) {
         return std::tie(a.type, a.name) < std::tie(b.type, b.name);
     });

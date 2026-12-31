@@ -72,7 +72,7 @@ FetchError Binable::error(int status) const {
 void Binable::read(std::string_view piece) { json_.read(piece); }
 
 std::optional<Schedule> Binable::finish() {
-    if (!json_.complete() || !has_collections_ || !valid_) return std::nullopt;
+    if (!json_.complete() || !has_collections_ || dates_missing_ || !valid_) return std::nullopt;
     for (Bin& bin : schedule_.bins) {
         if (bin.type != WasteType::kUnknown) continue;
         bin.name = bin.key;
@@ -99,6 +99,13 @@ void Binable::on_value(const JsonReader::Path& path, JsonReader::Type type) {
         return;
     }
     if (type != expected) valid_ = false;
+    if (path.empty() || path[0] != "collections") return;
+    if (path.size() == 2) {
+        if (dates_missing_) valid_ = false;
+        dates_missing_ = true;
+    } else if (path.size() == 3) {
+        dates_missing_ = false;
+    }
 }
 
 void Binable::on_string(const JsonReader::Path& path, const std::string& value) {
