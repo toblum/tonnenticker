@@ -108,7 +108,7 @@ def run(user, ssid, password):
         done(f"{text}, after {time.monotonic() - since:.1f} s")
         return text
 
-    for key in ("response", "done", "language"):
+    for key in ("address", "fetch", "response", "done", "today", "language"):
         board.save(key)
     board.request("forget-wifi")
     user.restart()

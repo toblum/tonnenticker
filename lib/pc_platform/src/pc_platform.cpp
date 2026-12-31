@@ -6,6 +6,16 @@
 
 namespace tonnenticker {
 
+namespace {
+
+// Small, odd pieces, so a reader cannot rely on where they end.
+void pass_on(std::string_view value, const Platform::Receiver& receiver) {
+    constexpr size_t kPieceSize = 61;
+    for (size_t i = 0; i < value.size(); i += kPieceSize) receiver(value.substr(i, kPieceSize));
+}
+
+}  // namespace
+
 void PcPlatform::set_utc_time(std::optional<std::time_t> time) {
     time_ = time;
     time_set_at_ms_ = uptime_ms_;
@@ -17,12 +27,9 @@ std::optional<std::time_t> PcPlatform::utc_time() {
 }
 
 bool PcPlatform::load(const char* key, const Receiver& receiver) {
-    // Small, odd pieces, so a reader cannot rely on where they end.
-    constexpr size_t kPieceSize = 61;
     const auto found = stored_.find(key);
     if (found == stored_.end()) return false;
-    const std::string_view value = found->second;
-    for (size_t i = 0; i < value.size(); i += kPieceSize) receiver(value.substr(i, kPieceSize));
+    pass_on(found->second, receiver);
     return true;
 }
 
@@ -59,6 +66,21 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
     if (network->password != attempted_password_) return WifiResult::kWrongPassword;
     stored_ssid_ = attempted_ssid_;
     return WifiResult::kConnected;
+}
+
+bool PcPlatform::start_http(const HttpRequest& request) {
+    if (answer_) return false;
+    answer_ = online() && server_ ? server_(request) : Answer{HttpResult{0}};
+    answered_at_ms_ = uptime_ms_ + 1000;
+    return true;
+}
+
+std::optional<HttpResult> PcPlatform::poll_http(const Receiver& receiver) {
+    if (!answer_ || static_cast<int32_t>(uptime_ms_ - answered_at_ms_) < 0) return std::nullopt;
+    const Answer answer = std::move(*answer_);
+    answer_.reset();
+    pass_on(answer.body, receiver);
+    return answer.result;
 }
 
 void PcPlatform::draw(const Area& area, const uint16_t* pixels) {

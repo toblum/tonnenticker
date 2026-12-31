@@ -48,6 +48,7 @@ public:
     // Only what the platform has stored survives. The clock keeps running.
     void restart() {
         app_.reset();
+        platform.restart();
         app_ = std::make_unique<App>(platform, settings_);
         run_for(200);
     }
@@ -68,6 +69,15 @@ public:
             platform.advance(5);
             app_->update();
         }
+    }
+
+    // For long periods: the app only runs every ten seconds.
+    void pass_hours(double hours) {
+        for (int i = 0; i < hours * 360; ++i) {
+            platform.advance(10000);
+            app_->update();
+        }
+        run_for(200);
     }
 
     // True if exactly this text can be read on the screen.

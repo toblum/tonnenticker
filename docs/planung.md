@@ -60,8 +60,11 @@ Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen
 
 ### Ausfälle und Jahreswechsel
 
-- Die Termine werden einmal täglich abgerufen und gespeichert. Sie überstehen einen Neustart ohne Internet.
-- Klappt der Abruf drei Tage lang nicht, erscheint ein dezenter Hinweis.
+- Die Termine werden einmal täglich zu einem je Gerät zufälligen Zeitpunkt abgerufen und gespeichert. Sie überstehen einen Neustart ohne Internet.
+- Fehlversuche wiederholt das Gerät nach 5 Minuten, dann in wachsendem Abstand bis höchstens 6 Stunden. Nennt der Server eine Wartezeit, gilt diese.
+- Eine fehlerhafte Antwort oder eine ohne künftige Termine ersetzt keine vorhandenen künftigen Termine.
+- Klappt der Abruf drei Tage lang nicht, steht anstelle der letzten kleinen Karte „Zuletzt aktualisiert am 4. Januar“. In der **Rausstell-Phase** entfällt der Hinweis.
+- Nach einem Stromausfall ohne Internet kennt das Gerät die Uhrzeit nicht. Es zeigt dann die gespeicherten **Abholungen** ab dem zuletzt bekannten Tag mit „Uhrzeit noch unbekannt“, ohne „Heute“, „Morgen“ und **Rausstell-Phase**.
 - Gibt es keine künftigen Termine, steht dort „Noch keine neuen Termine veröffentlicht“.
 
 ## Einrichtung
@@ -101,7 +104,9 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 
 ### Beobachtungen zur binable-API
 
-- `POST /api/fetch` antwortet ohne Key. Beobachtet wurde `x-ratelimit-limit: 12`, der Zeitraum ist nicht dokumentiert.
+- `POST /api/fetch` antwortet ohne Key. Beobachtet wurde `x-ratelimit-limit: 12`, der Zeitraum ist nicht dokumentiert. `x-ratelimit-reset` nennt auch bei Erfolg einen Zeitpunkt, jede Anfrage schob ihn um 30 Minuten hinaus.
+- Fehler laut [Dokumentation](https://binable.app/api/docs): 400 Adresse ungültig oder kein Anbieter, 401 API-Key falsch, 404 Anbieter ohne Termine für die Adresse, 429 Limit überschritten. Manche Anbieter antworten auch mit 200 und lauter leeren Listen.
+- Der API-Key geht als `Authorization: ApiKey …` mit.
 - Die Termine stehen in der Antwort unter `collections`. Das OpenAPI-Schema beschreibt sie nur auf oberster Ebene.
 - Es gibt 14 **Abfallarten**. Nicht genutzte kommen mit leerer Terminliste.
 - Termine fürs Folgejahr können Ende Dezember noch fehlen.
@@ -118,6 +123,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Keine persönlichen Daten im Repository: keine Adressen, WLAN-Daten, API-Keys oder privaten E-Mail-Adressen. Eine Prüfung vor jedem Commit und in der CI soll das absichern.
 - Getestet wird mit öffentlichen Adressen, zum Beispiel von Rathäusern.
 - Die vollständige Adresse geht an binable. Die Straßensuche sendet Postleitzahl und Straßenanfang an OpenPLZ.
+- Die Uhrzeit kommt von `pool.ntp.org`, ersatzweise von `time.cloudflare.com`. Beide sehen nur die IP-Adresse.
 - Einstellungen liegen nur im Gerätespeicher.
 
 ## Kontrolle

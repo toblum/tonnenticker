@@ -1,0 +1,50 @@
+#pragma once
+
+#include <cstdint>
+#include <ctime>
+#include <optional>
+
+#include "dates_request.h"
+#include "location.h"
+#include "platform.h"
+#include "schedule.h"
+
+namespace tonnenticker {
+
+// Keeps the stored dates up to date: one request a day at a time that differs between devices.
+// After a failure it waits longer and longer, or as long as the server says. What it knows about
+// earlier requests survives a restart.
+class DatesUpdater {
+public:
+    // Does nothing without a stored location. Create a new one after the location has changed.
+    explicit DatesUpdater(Platform& platform);
+
+    // Call continuously. Returns new dates once they are stored. `current` are the dates known so
+    // far, or null.
+    std::optional<Schedule> update(std::optional<std::time_t> now, const Schedule* current);
+
+    // When the dates were last updated, if that is at least three days ago.
+    std::optional<std::time_t> outdated_since(std::optional<std::time_t> now) const;
+
+private:
+    // Stored under "fetch"
+    struct Record {
+        long long second_of_day;  // of the daily request, in UTC
+        long long updated_at;
+        long long next_at;
+        int failures;  // in a row, including a request that is still running
+    };
+
+    void load_record();
+    void save_record();
+    void start(std::time_t now);
+    std::optional<Schedule> accept(DatesRequest::Result result, std::time_t now,
+                                   const Schedule* current);
+
+    Platform& platform_;
+    std::optional<Location> location_;
+    std::optional<Record> record_;  // missing until the first request
+    DatesRequest request_;
+};
+
+}  // namespace tonnenticker

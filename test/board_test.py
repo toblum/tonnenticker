@@ -1,7 +1,8 @@
 """Short check of a board running the developer version: python3 test/board_test.py
 
 Needs the built simulator, because the board has to show exactly the same pictures. Removes the
-dates stored on the board, but keeps the WiFi. For the setup by touch see setup_test.py.
+address and the dates stored on the board, but keeps the WiFi. For the setup by touch see
+setup_test.py.
 """
 
 import http.client
@@ -96,7 +97,7 @@ class BoardTest(unittest.TestCase):
 
     @classmethod
     def start_empty(cls):
-        for key in ("response", "done", "language"):
+        for key in ("address", "fetch", "response", "done", "today", "language"):
             cls.board.save(key)
         cls.restart()
         cls.board.set_time(0)

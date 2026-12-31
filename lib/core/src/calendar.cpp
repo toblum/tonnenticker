@@ -1,5 +1,7 @@
 #include "calendar.h"
 
+#include <cstdio>
+
 namespace tonnenticker {
 
 // Both conversions count in years from March to February, so the leap day comes last.
@@ -32,6 +34,20 @@ Date to_date(Day day) {
 }
 
 int weekday(Day day) { return (day + 4) % 7; }
+
+LocalTime local_time(std::time_t utc_time) {
+    std::tm local{};
+    localtime_r(&utc_time, &local);
+    return {to_day({local.tm_year + 1900, local.tm_mon + 1, local.tm_mday}),
+            local.tm_hour * 60 + local.tm_min};
+}
+
+std::string format_iso(Day day) {
+    const Date date = to_date(day);
+    char text[40];
+    std::snprintf(text, sizeof text, "%04d-%02d-%02d", date.year, date.month, date.day);
+    return text;
+}
 
 std::optional<Day> parse_day(std::string_view text) {
     if (text.size() != 10 || text[4] != '-' || text[7] != '-') return std::nullopt;

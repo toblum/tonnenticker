@@ -6,6 +6,7 @@
 
 #include "bin_view.h"
 #include "icons.h"
+#include "location.h"
 #include "widgets.h"
 
 namespace tonnenticker {
@@ -369,7 +370,9 @@ void SetupScreen::build_finished() {
     const Texts& text = texts(setup_.language());
     const bool online = platform_.online();
     add_message(online ? text.wifi_connected : text.wifi_offline,
-                online ? text.address_missing : text.wifi_offline_hint);
+                !online                     ? text.wifi_offline_hint
+                : load_location(platform_) ? ""  // the dates are on their way
+                                           : text.address_missing);
     add_button(root_, area((kScreenWidth - 200) / 2, kButtonTop, 200, kButtonHeight), kChangeWifi,
                text.change_wifi);
 }
