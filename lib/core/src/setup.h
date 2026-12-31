@@ -100,6 +100,9 @@ public:
     // Until the next check or until dismissed.
     const std::optional<AddressFailure>& address_failure() const { return address_failure_; }
     void dismiss_address_failure();
+    // Stores the address although there are no dates yet. Only after FetchError::kNoResult, when
+    // the provider knows the place.
+    void save_address_anyway();
 
     // The latest one checked, otherwise the stored one. Without a country if there is neither.
     const Location& location() const { return location_; }
@@ -115,6 +118,7 @@ private:
     Step first_missing_step() const;
     void start_check();
     void finish_check(DatesRequest::Result result);
+    void accept_address(Schedule dates);
     bool is_listed(const std::string& ssid, bool secured) const;
 
     Platform& platform_;

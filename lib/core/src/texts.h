@@ -98,6 +98,7 @@ struct Texts {
     const char* unknown_address_hint;
     const char* no_result;
     const char* no_result_hint;
+    const char* save_anyway;
     const char* rate_limited;
     const char* rate_limited_hint;
     const char* rate_limited_format;  // minutes, at least 2

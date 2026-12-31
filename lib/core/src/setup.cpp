@@ -230,10 +230,20 @@ void Setup::finish_check(DatesRequest::Result result) {
         ++revision_;
         return;
     }
+    accept_address(std::move(*result.schedule));
+}
+
+void Setup::save_address_anyway() {
+    if (!address_failure_ || address_failure_->error != FetchError::kNoResult) return;
+    address_failure_.reset();
+    accept_address({});
+}
+
+void Setup::accept_address(Schedule dates) {
     save_location(platform_, location_);
     // They belong to the previous address.
     for (const char* key : {"response", "fetch", "done"}) platform_.save(key, "");
-    dates_ = std::move(result.schedule);
+    dates_ = std::move(dates);
     enter(Step::kFinished);
 }
 

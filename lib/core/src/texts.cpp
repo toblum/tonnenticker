@@ -93,7 +93,8 @@ constexpr Texts kGerman = {
     /*unknown_address_hint=*/"Stimmt die Schreibweise? Sonst fehlen für diesen Ort noch Daten.",
     /*no_result=*/"Keine Termine",
     /*no_result_hint=*/
-    "Stimmt die Hausnummer? Zum Jahreswechsel fehlen Termine manchmal noch.",
+    "Stimmt die Hausnummer? Zum Jahreswechsel fehlen oft noch Termine.",
+    /*save_anyway=*/"Trotzdem speichern",
     /*rate_limited=*/"Zu viele Anfragen",
     /*rate_limited_hint=*/"Bitte später noch einmal versuchen.",
     /*rate_limited_format=*/"Bitte in etwa %d Minuten noch einmal versuchen.",
@@ -215,6 +216,7 @@ constexpr Texts kEnglish = {
     /*no_result=*/"No dates found",
     /*no_result_hint=*/
     "Is the house number right? Around New Year, dates may not be published yet.",
+    /*save_anyway=*/"Save anyway",
     /*rate_limited=*/"Too many requests",
     /*rate_limited_hint=*/"Please try again later.",
     /*rate_limited_format=*/"Please try again in about %d minutes.",

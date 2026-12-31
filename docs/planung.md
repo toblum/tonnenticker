@@ -87,6 +87,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - In Deutschland, Österreich, der Schweiz und Liechtenstein schlägt [OpenPLZ](https://openplzapi.org) nach Eingabe der Postleitzahl Ort und Straßen vor. Gibt es nur einen Ort, wird er ohne Nachfrage übernommen. Die Eingabe von Hand geht immer, auch wenn die Suche langsam oder nicht erreichbar ist.
 - Die Zeitzone folgt dem Land. Hat ein Land mehrere, wählt man sie aus.
 - Gespeichert wird die Adresse erst, wenn binable dafür Termine liefert. Sonst steht da, woran es liegt, und jede Angabe lässt sich einzeln korrigieren.
+- Kennt binable den Ort, hat aber noch keine Termine, zum Beispiel zum Jahreswechsel, lässt sich die Adresse trotzdem speichern. Das Gerät fragt dann täglich nach.
 
 ### Weboberfläche
 

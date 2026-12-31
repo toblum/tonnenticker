@@ -97,6 +97,7 @@ void AddressScreen::execute(int action) {
             page_ = Page::kOverview;
             setup_.dismiss_address_failure();
             break;
+        case kSaveAnyway: setup_.save_address_anyway(); break;
         case kChangeWifi: setup_.change_wifi(); break;
         case kMoreSuggestions:
             if (page_ == Page::kStreet) address_.street = input_->text();
@@ -477,7 +478,9 @@ void AddressScreen::build_failure() {
         case FetchError::kProviderFailed: break;
     }
     add_message(root_, title, one_line(setup_.location().address), hint.c_str());
-    if (address_wrong) {
+    if (failure.error == FetchError::kNoResult) {
+        add_choice(root_, kSaveAnyway, text().save_anyway, kCorrect, text().change_address);
+    } else if (address_wrong) {
         add_choice(root_, kRetry, text().try_again, kCorrect, text().change_address);
     } else if (failure.error == FetchError::kOffline) {
         add_choice(root_, kChangeWifi, text().change_wifi, kRetry, text().try_again);

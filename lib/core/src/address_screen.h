@@ -52,6 +52,7 @@ private:
         kCheck,
         kRetry,
         kCorrect,
+        kSaveAnyway,
         kChangeWifi,
         kMoreSuggestions,
         kEditCountry,

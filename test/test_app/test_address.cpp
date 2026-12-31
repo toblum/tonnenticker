@@ -434,9 +434,9 @@ static void test_every_failure_has_a_message_and_keeps_the_input() {
         {{{400}, "{}"}, "Adresse unbekannt",
          "Stimmt die Schreibweise? Sonst fehlen für diesen Ort noch Daten."},
         {{{404}, "{}"}, "Keine Termine",
-         "Stimmt die Hausnummer? Zum Jahreswechsel fehlen Termine manchmal noch."},
+         "Stimmt die Hausnummer? Zum Jahreswechsel fehlen oft noch Termine."},
         {ok(response({{"paper", {}}})), "Keine Termine",
-         "Stimmt die Hausnummer? Zum Jahreswechsel fehlen Termine manchmal noch."},
+         "Stimmt die Hausnummer? Zum Jahreswechsel fehlen oft noch Termine."},
         {limited, "Zu viele Anfragen", "Bitte in etwa 29 Minuten noch einmal versuchen."},
         {{{429}, ""}, "Zu viele Anfragen", "Bitte später noch einmal versuchen."},
         {{{0}, ""}, "Kein Internet",
@@ -456,8 +456,35 @@ static void test_every_failure_has_a_message_and_keeps_the_input() {
         TEST_ASSERT_EQUAL_STRING("", app.stored("address").c_str());
 
         app.dates = ok(bremen());
-        app.tap("Nochmal");
+        const bool no_dates = !std::strcmp(failure.title, "Keine Termine");
+        TEST_ASSERT_EQUAL(no_dates, app.shows("Trotzdem speichern"));
+        app.tap(no_dates ? "Adresse ändern" : "Nochmal");
+        if (no_dates) app.tap("Prüfen");
         app.run_for(1500);
+        ASSERT_SHOWS(app, "Wertstoff");
+    }
+}
+
+static void test_an_address_without_dates_can_be_saved_anyway() {
+    for (const PcPlatform::Answer& none :
+         {PcPlatform::Answer{{404}, "{}"}, ok(response({{"paper", {}}}))}) {
+        AddressSetup app;
+        app.dates = none;
+        app.enter_town_hall();
+        app.check();
+        app.tap("Trotzdem speichern");
+        ASSERT_SHOWS(app, "Noch keine neuen Termine veröffentlicht");
+        TEST_ASSERT_EQUAL_STRING(kTownHallJson.c_str(), app.stored("address").c_str());
+        app.restart();
+        ASSERT_SHOWS(app, "Noch keine neuen Termine veröffentlicht");
+        TEST_ASSERT_EQUAL(1, app.count_requests("binable"));
+
+        // It keeps asking once a day.
+        app.pass_hours(24);
+        TEST_ASSERT_EQUAL(2, app.count_requests("binable"));
+        app.dates = ok(bremen());
+        app.pass_hours(24);
+        TEST_ASSERT_EQUAL(3, app.count_requests("binable"));
         ASSERT_SHOWS(app, "Wertstoff");
     }
 }
@@ -631,7 +658,12 @@ static void test_every_address_page_fits_in_both_languages() {
                                            std::pair{"api-key", 401}, std::pair{"service", 500}}) {
             if (status != 400) {
                 app.dates = {{status, status == 429 ? "1700" : ""}, ""};
-                app.tap(t("Nochmal", "Try again"));
+                if (locate(t("Nochmal", "Try again"))) {
+                    app.tap(t("Nochmal", "Try again"));
+                } else {  // no dates
+                    app.tap(t("Adresse ändern", "Edit address"));
+                    app.tap(t("Prüfen", "Check"));
+                }
             }
             app.run_for(1500);
             app.save(language + "-failure-" + name);
@@ -676,6 +708,7 @@ void run_address_tests() {
     RUN_TEST(test_postal_codes_follow_the_country);
     RUN_TEST(test_the_time_zone_follows_the_country);
     RUN_TEST(test_every_failure_has_a_message_and_keeps_the_input);
+    RUN_TEST(test_an_address_without_dates_can_be_saved_anyway);
     RUN_TEST(test_a_wrong_address_can_be_corrected);
     RUN_TEST(test_without_internet_the_wifi_can_be_changed_without_losing_the_address);
     RUN_TEST(test_going_back_keeps_what_was_typed);
