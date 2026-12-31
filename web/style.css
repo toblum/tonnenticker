@@ -87,6 +87,7 @@ ewt-install-dialog {
   --roboto-font: Barlow, sans-serif;
   --text-color: var(--soft-ink);
   --md-sys-color-primary: var(--green);
+  --md-sys-color-surface: var(--card);
   --md-sys-color-surface-container-high: var(--card);
 }
 
