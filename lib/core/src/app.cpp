@@ -34,7 +34,7 @@ constexpr int kDrawBufferLines = 12;
 constexpr uint32_t kOfflineNoticeMs = 10 * 60 * 1000;
 // Without any touch the dates come back by themselves, or a reminder might be missed. Looking for
 // the password of the router takes longer.
-constexpr uint32_t kSettingsIdleMs = 60 * 1000;
+constexpr uint32_t kSettingsIdleMs = 2 * 60 * 1000;
 constexpr uint32_t kSetupIdleMs = 5 * 60 * 1000;
 
 void apply_time_zone(Platform& platform) {

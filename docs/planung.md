@@ -65,6 +65,7 @@ Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen
 - Eine fehlerhafte Antwort oder eine ohne künftige Termine ersetzt keine vorhandenen künftigen Termine.
 - Klappt der Abruf drei Tage lang nicht, steht anstelle der letzten kleinen Karte „Zuletzt aktualisiert am 4. Januar“. In der **Rausstell-Phase** entfällt der Hinweis.
 - Nach einem Stromausfall ohne Internet kennt das Gerät die Uhrzeit nicht. Es zeigt dann die gespeicherten **Abholungen** ab dem zuletzt bekannten Tag mit „Uhrzeit noch unbekannt“, ohne „Heute“, „Morgen“ und **Rausstell-Phase**.
+- Ist das WLAN zehn Minuten lang weg, ersetzt „WLAN getrennt“ eine kleine Karte. Antippen führt ohne Neustart zur Auswahl eines anderen WLANs. Von selbst wechselt das Gerät nicht dorthin, denn das WLAN kann zurückkommen. In der **Rausstell-Phase** entfällt der Hinweis.
 - Gibt es keine künftigen Termine, steht dort „Noch keine neuen Termine veröffentlicht“.
 
 ## Einrichtung
@@ -102,6 +103,19 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Die Zeitzone folgt dem Land. Hat ein Land mehrere, wählt man sie aus.
 - Gespeichert wird die Adresse erst, wenn binable dafür Termine liefert. Sonst steht da, woran es liegt, und jede Angabe lässt sich einzeln korrigieren.
 - Kennt binable den Ort, hat aber noch keine Termine, zum Beispiel zum Jahreswechsel, lässt sich die Adresse trotzdem speichern. Das Gerät fragt dann täglich nach.
+
+### Einstellungen am Display
+
+- Antippen einer freien Stelle der Hauptansicht öffnet die Einstellungen. Für ein ständig sichtbares Symbol ist dort kein Platz. Fehlen noch Termine, gibt es dafür einen Button.
+- „WLAN ändern“ führt zur bekannten WLAN-Auswahl, auch per Handy. Adresse, Termine und alle Einstellungen bleiben. Das alte WLAN bleibt gespeichert, bis das neue funktioniert.
+- Ohne Berührung kehrt die Hauptansicht zurück: nach zwei Minuten, bei der WLAN-Auswahl nach fünf.
+
+### Werkseinstellungen
+
+- Das Zurücksetzen löscht alles: WLAN, Adresse, Termine, Einstellungen, API-Key und das Passwort des Hotspots. Danach beginnt die Ersteinrichtung.
+- Zur Bestätigung hält man einen Button drei Sekunden lang. Mit Tippen allein lässt es sich nicht auslösen.
+- Die Daten sind auch im Speicherchip nicht mehr zu finden, denn das Gerät löscht den ganzen Bereich statt einzelner Werte. Fällt dabei der Strom aus, löscht es beim nächsten Start weiter, bevor es irgendetwas liest.
+- Die Firmware bleibt, wie sie ist.
 
 ### Weboberfläche
 

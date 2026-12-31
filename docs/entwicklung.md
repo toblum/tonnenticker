@@ -171,6 +171,20 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 - Mit `--serve` hält der Test bei der Adresse an, dann lässt sich die Seite des Boards im Browser öffnen.
 - Ob Handys den Hotspot finden und die Seite von selbst öffnen, prüft nur die [Abnahme](abnahme.md).
 
+### WLAN wechseln und zurücksetzen
+
+`test/reset_test.py` wechselt das WLAN und setzt das Board zurück, beides nur mit Berührungen. Vorher und nachher liest es den Speicher über USB aus und sucht darin nach WLAN-Daten, Adresse, Terminen, API-Key und Hotspot-Passwort:
+
+```sh
+python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI                 # etwa eineinhalb Minuten
+python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei Minuten
+```
+
+- Die Ausgabe nennt nur, was gefunden wurde, nie den Wert. Die Kopie des Speichers wird sofort gelöscht.
+- `--power-cuts` hält den Chip zu verschiedenen Zeitpunkten während des Löschens an und prüft, dass der nächste Start es zu Ende bringt.
+- `--whole-flash` durchsucht danach den ganzen Flash samt Firmware. Das dauert etwa vier Minuten länger.
+- Am Ende ist das Board wieder verbunden, Adresse und Termine sind gelöscht.
+
 ### WLAN über USB
 
 `test/flasher_test.py` prüft Improv, das der Web-Flasher nach dem Flashen spricht, mit beiden Varianten: `--running` lässt die Firmware, wie sie ist. Ohne die Angabe flasht es die fertige Seite, siehe [Release](release.md).
@@ -223,6 +237,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/web/setup.html` | die Seite selbst |
 | `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache, WLAN und Handy, Bausteine in `setup_pages.h` |
 | `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
+| `lib/core/src/settings_screen.cpp` | Einstellungen am Display und Zurücksetzen |
 | `lib/core/src/tiles.cpp` | lange Listen als ein einziges Objekt, spart Speicher |
 | `lib/core/src/countries.cpp` | Länder mit Zeitzonen und Form der Postleitzahl |
 | `lib/core/src/street_lookup.cpp` | Vorschläge für Orte und Straßen von OpenPLZ |
@@ -239,6 +254,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
 | `src/device/network_clock.cpp` | Uhrzeit aus dem Internet (NTP) |
 | `src/device/wifi_connection.cpp` | WLANs suchen, ausprobieren, verbinden, Zugangsdaten |
+| `src/device/factory_reset.cpp` | löscht den Speicher, auch über einen Stromausfall hinweg |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
 | `web` | Seite des Web-Flashers, zusammengestellt von `scripts/build_flasher.py` |
@@ -248,6 +264,9 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
 - Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige, Web-Flasher und die Seite für das Handy rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
 - WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
+- Auf dem Display ist immer nur eine von drei Ansichten: Einrichtung, Einstellungen oder Hauptansicht. Die Hauptansicht gibt ihre Objekte so lange frei und behält nur die Termine.
+- Einen Wert im NVS zu löschen, markiert ihn nur, die Bytes bleiben im Flash. Das Zurücksetzen schreibt deshalb eine Marke in den Bereich `reset` und startet neu. Findet der Start die Marke, löscht er das ganze NVS und zuletzt die Marke. Neue Daten gehören ins NVS oder müssen in `factory_reset.cpp` mitgelöscht werden.
+- Für Speicherabbilder nach einem Absturz gibt es absichtlich keinen Bereich in `partitions.csv`. Sie enthielten Zugangsdaten.
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.

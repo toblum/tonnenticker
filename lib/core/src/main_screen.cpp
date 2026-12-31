@@ -63,6 +63,7 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
         [](lv_event_t* event) {
             // The tapped object must not vanish during the event, so show() does the rest.
             auto* self = static_cast<MainScreen*>(lv_event_get_user_data(event));
+            if (!self->built_) return;  // meant for the screen shown instead
             lv_obj_t* object = lv_event_get_target_obj(event);
             if (object == lv_event_get_current_target_obj(event)) {
                 // The second half of a double tap may hit what has just become a free spot.

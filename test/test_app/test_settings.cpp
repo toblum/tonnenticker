@@ -78,9 +78,9 @@ static void test_a_tap_on_a_free_spot_opens_the_settings() {
 static void test_forgotten_settings_give_way_to_the_dates() {
     Finished app;
     app.tap(kFreeSpot);
-    app.pass_seconds(50);
+    app.pass_seconds(100);
     ASSERT_SHOWS(app, "Einstellungen");
-    app.pass_seconds(20);
+    app.pass_seconds(30);
     ASSERT_SHOWS(app, "Mittwoch");
 
     app.open_wifi();
@@ -267,8 +267,11 @@ static void test_sliding_off_the_button_or_cancelling_keeps_everything() {
     app.platform.release();
     app.run_for(300);
     ASSERT_SHOWS(app, "Alles entfernen");
+    app.tap(kFreeSpot);  // must not count for the main screen behind it
     app.tap("Abbrechen");
     ASSERT_SHOWS(app, "Einstellungen");
+    app.tap(kIconBack);
+    ASSERT_SHOWS(app, "Mittwoch");
     app.assert_untouched();
 }
 
