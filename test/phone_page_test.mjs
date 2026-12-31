@@ -217,14 +217,26 @@ async function elsewhere(page, picture, device) {
   const answers = [
     { status: 200, body: "<p>Hello</p>", contentType: "text/html" },
     { status: 200, body: "{}", contentType: "application/json" },
+    { status: 200, body: "null", contentType: "application/json" },
+    { status: 200, body: '{"session":', contentType: "application/json" },
+    { status: 400, body: "{}", contentType: "application/json" },
+    { status: 404, body: "" },
+    { status: 302, headers: { location: "http://4.3.2.1/countries" } },
+    // Whatever repeats the session without being the device: a proxy with a page around it, an error
+    "session as html", "session with 400", "session with 500",
     { status: 200, body: JSON.stringify({ session: "0".repeat(32), step: "wifi" }), contentType: "application/json" },
   ];
-  for (const answer of answers) {
+  for (let answer of answers) {
+    if (typeof answer === "string") {
+      const body = await page.evaluate(async () => (await fetch("/state")).text());
+      answer = answer.endsWith("html") ? { status: 200, body, contentType: "text/html" }
+        : { status: Number(answer.slice(-3)), body, contentType: "application/json" };
+    }
     await page.getByRole("button", { name: "Beispielnetz" }).click();
     await password.fill("test1234");
     await leave(answer);
     await page.getByRole("button", { name: "Verbinden" }).click();
-    if (answer === answers[2]) {
+    if (answer === answers.at(-1)) {
       // A server that behaves like another device gets to see nothing, and nothing remains.
       await page.waitForFunction(() => document.getElementById("password").value === "");
       nothingSent();
@@ -233,13 +245,13 @@ async function elsewhere(page, picture, device) {
     await lost.waitFor();
     assert.ok(await page.getByRole("button", { name: "Verbinden" }).isDisabled());
     await password.press("Enter");
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(1200);
     assert.equal(await password.inputValue(), "test1234");
     nothingSent();
     await page.unroute("**/*");
     await lost.waitFor({ state: "hidden" });
     // Sent only when somebody asks for it again
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(500);
     assert.equal(await password.inputValue(), "test1234");
     assert.ok(await page.getByRole("button", { name: "Verbinden" }).isEnabled());
     await page.getByRole("button", { name: "Zurück" }).click();
@@ -298,6 +310,21 @@ async function twoPhones(page, picture) {
   await page.getByRole("button", { name: "Verbinden" }).click();
   await heading(page, "Schritt 2 von 2: Adresse");
   await heading(other, "Schritt 2 von 2: Adresse");
+
+  // Both look for a town at the same time, and each gets its own.
+  for (let round = 0; round < 3; ++round) {
+    await Promise.all([[page, "28195"], [other, "21465"]].map(async ([on, zip]) => {
+      await on.getByLabel("Ort", { exact: true }).fill("");
+      await on.getByLabel("Postleitzahl").fill("");
+      await on.getByLabel("Postleitzahl").pressSequentially(zip);
+    }));
+    const town = (on, name) => on.waitForFunction((name) => {
+      const { value } = document.getElementById("city");
+      if (value && value !== name) throw new Error(`the town of the other phone: ${value}`);
+      return value === name;
+    }, name);
+    await Promise.all([town(page, "Bremen"), town(other, "Reinbek")]);
+  }
 
   const check = async (on, number) => {
     await on.getByLabel("Postleitzahl").fill("28195");

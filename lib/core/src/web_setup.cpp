@@ -104,8 +104,10 @@ std::string json_list(const std::vector<std::string>& texts, size_t most) {
     return json + "]";
 }
 
-std::string lookup(StreetLookup::State state, const std::vector<std::string>& names, size_t most) {
+std::string lookup(const std::string& query, StreetLookup::State state,
+                   const std::vector<std::string>& names, size_t most) {
     return JsonObject()
+        .add_text("query", query)
         .add("searching", state == StreetLookup::State::kSearching)
         .add("failed", state == StreetLookup::State::kFailed)
         .add("names", json_list(names, most))
@@ -224,7 +226,7 @@ WebResponse WebSetup::post(const std::string& target, const Entries& entries) {
             return json(JsonObject().add_text("problem", describe(problem, text())).finish());
         }
         if (!address || !StreetLookup::covers(country)) {
-            return json(lookup(StreetLookup::State::kIdle, {}, 0));
+            return json(lookup("", StreetLookup::State::kIdle, {}, 0));
         }
         const std::string format = format_zip(*find_country(country), zip);
         if (target == "/places") {
@@ -346,12 +348,12 @@ std::string WebSetup::countries() const {
 
 std::string WebSetup::places() const {
     const StreetLookup& found = setup_.street_lookup();
-    return lookup(found.places_state(), found.places(), kMostPlaces);
+    return lookup(found.places_query(), found.places_state(), found.places(), kMostPlaces);
 }
 
 std::string WebSetup::streets() const {
     const StreetLookup& found = setup_.street_lookup();
-    return lookup(found.streets_state(), found.streets(), kMostStreets);
+    return lookup(found.streets_query(), found.streets_state(), found.streets(), kMostStreets);
 }
 
 }  // namespace tonnenticker

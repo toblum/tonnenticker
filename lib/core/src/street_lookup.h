@@ -35,6 +35,11 @@ public:
     // Different whenever anything below has changed.
     uint32_t revision() const { return revision_; }
 
+    // What the results belong to. The lookup is shared, so somebody else may have asked for something
+    // else since.
+    std::string places_query() const { return country_ + " " + zip_; }
+    std::string streets_query() const { return places_query() + " " + place_ + ", " + beginning_; }
+
     void find_places(const std::string& country, const std::string& zip);
     State places_state() const { return places_.state; }
     // By name. Empty after kDone if the postal code is unknown.

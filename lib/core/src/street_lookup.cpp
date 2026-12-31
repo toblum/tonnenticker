@@ -114,6 +114,9 @@ void StreetLookup::set_postal_code(const std::string& country, const std::string
     zip_ = zip;
     reset(places_);
     reset(streets_);
+    place_.clear();
+    beginning_.clear();
+    match_streets();
 }
 
 void StreetLookup::stop() {

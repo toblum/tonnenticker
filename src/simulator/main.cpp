@@ -96,6 +96,7 @@ PcPlatform::Answer answer_request(const HttpRequest& request) {
     const auto asks = [&](const char* part) { return request.url.find(part) != std::string::npos; };
     if (request.json.find("Fehler") != std::string::npos) return {{400}};
     if (request.json.find("Leer") != std::string::npos) return {{404}};
+    if (asks("postalCode=21465") && asks("/Localities?")) return {{200}, R"([{"name":"Reinbek"}])"};
     const char* file = asks("/Localities?") ? "openplz_de_places_28195.json"
                        : !asks("/Streets?") ? "binable_bremen_town_hall.json"
                        : asks("&name=")     ? "openplz_de_streets_28195_am.json"

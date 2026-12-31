@@ -21,6 +21,7 @@ namespace tonnenticker {
 //
 // Every POST takes a flat JSON object with strings. All but the suggestions answer with the state,
 // together with a "problem" if an entry was refused, or "accepted" if an address is being checked.
+// Suggestions name the "query" they belong to, because another phone may have asked since.
 // The state names the "session" the page belongs to and the latest "attempt". What does not fit to the current step, for
 // example from an old page, changes nothing.
 class WebSetup {

@@ -433,11 +433,25 @@ static void test_the_phone_gets_suggestions() {
 
     assert_contains(app.post("/places", R"({"country":"DE","zip":"28195"})"), "\"searching\":true");
     app.run_for(1500);
-    TEST_ASSERT_EQUAL_STRING(R"({"searching":false,"failed":false,"names":["Bremen"]})",
+    TEST_ASSERT_EQUAL_STRING(
+        R"({"query":"DE 28195","searching":false,"failed":false,"names":["Bremen"]})",
                              app.get("/places").c_str());
     app.post("/streets", R"({"country":"DE","zip":"28195","city":"Bremen","street":"am m"})");
     app.run_for(2000);
     assert_contains(app.get("/streets"), "\"Am Markt\"");
+
+    // Suggestions tell what they belong to, because another phone may ask in between.
+    const std::string first = app.value(app.get("/streets"), "query");
+    app.post("/places", R"({"country":"DE","zip":"21465"})");
+    app.run_for(1500);
+    const std::string other = app.get("/streets");
+    TEST_ASSERT_TRUE(app.value(other, "query") != first);
+    assert_contains(other, "\"names\":[]");
+    assert_contains(app.get("/places"), "\"query\":\"DE 21465\"");
+    // Also if the first postal code is back, but not the question
+    app.post("/places", R"({"country":"DE","zip":"28195"})");
+    TEST_ASSERT_TRUE(app.value(app.get("/streets"), "query") != first);
+
     // No suggestions elsewhere, and none is needed.
     assert_contains(app.post("/places", R"({"country":"FR","zip":"75001"})"), "\"names\":[]");
 }

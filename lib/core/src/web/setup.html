@@ -126,10 +126,13 @@ async function request(path, data, patience = 6000) {
     const response = await fetch(path, {
       signal: stop.signal,
       cache: "no-store",
+      redirect: "error",
       ...(data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
     });
-    if (response.status === 400) return { ...state, problem: texts.invalid_entry };
-    if (!response.ok) throw new Error(response.status);
+    if (data && response.status === 400) return { problem: texts.invalid_entry };
+    if (response.status !== 200 || !/^application\/json\b/.test(response.headers.get("Content-Type"))) {
+      throw new Error("no answer of the device");
+    }
     return await response.json();
   } finally {
     clearTimeout(alarm);
@@ -148,7 +151,7 @@ async function recognise(patience) {
   let next;
   try {
     next = await request("/state", undefined, patience);
-    if (!next.session) throw new Error("another server");
+    if (!/^[0-9a-f]{32}$/.test(next?.session)) throw new Error("another server");
   } catch (error) {
     // The radio of the device may be on another channel for a moment.
     if (++missed > 1) setLost(true);
@@ -205,6 +208,7 @@ async function follow() {
 async function send(path, data = {}) {
   try {
     const answer = await post(path, data);
+    if (answer.problem && !answer.session) return answer; // not even understood
     if (answer.session !== session) return null;
     await show(answer);
     return answer;
@@ -215,6 +219,8 @@ async function send(path, data = {}) {
     timer = setTimeout(follow, 1000);
   }
 }
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function option(value, text) {
   const element = document.createElement("option");
@@ -407,13 +413,25 @@ function suggester(path, show) {
     wait = setTimeout(async () => {
       try {
         const { country, zip, city, street } = entries();
-        let answer = await post(path, { country, zip, city, street });
-        while (mine === latest) {
-          show(answer);
-          if (!answer.searching) return;
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          answer = await request(path);
+        for (let tries = 5; tries; --tries) {
+          let answer = await post(path, { country, zip, city, street });
+          const { query } = answer;
+          while (mine === latest && answer.query === query) {
+            show(answer);
+            if (!answer.searching) return;
+            await sleep(500);
+            answer = await request(path);
+          }
+          // Another phone has asked for something else. It gets its answer first, or both would
+          // disturb each other forever.
+          while (mine === latest && answer.searching) {
+            await sleep(500);
+            answer = await request(path);
+          }
+          await sleep(700 + 1000 * Math.random());
+          if (mine !== latest) return;
         }
+        show({ failed: true });
       } catch {}
     }, 300);
   };
