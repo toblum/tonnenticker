@@ -245,6 +245,8 @@ async function twoBrowsers(page, picture, device) {
   const other = await page.context().browser().newPage({ viewport: page.viewportSize(), locale: "de-DE" });
   other.setDefaultTimeout(8000);
   await other.goto(home);
+  // Logged in, but then the contact is lost for a moment. The PIN is used up by now.
+  await other.route("**/settings", (route) => route.abort(), { times: 1 });
   await logIn(other, device);
   const check = async (on, number) => {
     await on.getByLabel("Straße").fill("Leer");
@@ -258,8 +260,13 @@ async function twoBrowsers(page, picture, device) {
   await page.locator("#address").getByText("Inzwischen wurde etwas anderes geprüft").waitFor();
   assert.equal(await page.locator("#address-done").textContent(), "");
   await picture("outdated");
+  assert.ok(await other.locator("#here li").count() > 0);
+  await other.getByLabel("Papier: ").fill("#aa00aa");
   await other.getByRole("button", { name: "Trotzdem speichern" }).click();
   await saved(other, "address");
+  // No dates there, so no bins of its own. What has not been saved yet stays.
+  assert.equal(await other.locator("#here li").count(), 0);
+  assert.equal(await other.locator('#others input[aria-label^="Papier: "]').inputValue(), "#aa00aa");
 
   // One address is refused, but before its page learns that, the other one removes the key.
   await page.route("**/state", async (route) => {
