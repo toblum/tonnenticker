@@ -79,8 +79,15 @@ bool is_utf8(std::string_view text) {
                          : lead >= 0xF0 && lead < 0xF5 ? 3
                                                        : -1;
         if (more < 0) return false;
+        // The second byte tells overlong forms, surrogates and values beyond U+10FFFF.
+        uint8_t low = lead == 0xE0 ? 0xA0 : lead == 0xF0 ? 0x90 : 0x80;
+        uint8_t high = lead == 0xED ? 0x9F : lead == 0xF4 ? 0x8F : 0xBF;
         for (int k = 0; k < more; ++k, ++i) {
-            if (i == text.size() || (text[i] & 0xC0) != 0x80) return false;
+            if (i == text.size()) return false;
+            const auto next = static_cast<uint8_t>(text[i]);
+            if (next < low || next > high) return false;
+            low = 0x80;
+            high = 0xBF;
         }
     }
     return true;
