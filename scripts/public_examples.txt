@@ -1,0 +1,7 @@
+# Values the privacy check accepts, one per line, upper and lower case are the same.
+# Public places only, for example town halls. Never add a private address here.
+
+# Bremen town hall
+Am Markt 21
+Am Markt
+28195
