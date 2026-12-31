@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import board as board_tool  # noqa: E402
+from esptool.reset import UnixTightReset  # noqa: E402
 from setup_test import BACK, SetupFailed, User, wait_for_secret  # noqa: E402
 
 # See partitions.csv
@@ -100,14 +101,8 @@ class Tester(User):
 
     def stop_chip(self):
         """Pulls the reset line at once, like a power cut, and leaves the chip in its boot loader."""
-        self.port.dtr = False
-        self.port.rts = True
+        UnixTightReset(self.port)()  # switches both lines at once, otherwise the firmware starts
         time.sleep(0.1)
-        self.port.dtr = True
-        self.port.rts = False
-        time.sleep(0.05)
-        self.port.dtr = False
-        time.sleep(0.3)
 
     def read_flash(self, *areas):
         """Returns the content of each area. The firmware does not run in between."""
@@ -126,7 +121,7 @@ class Tester(User):
                 if result.returncode == 0:
                     return path.read_bytes()  # esptool has compared the checksum
                 reason = board_tool.MAC_ADDRESS.sub("(hidden)", result.stdout + result.stderr)
-                done(f"reading at {baud} baud failed: {reason.strip().splitlines()[-1]}")
+                done(f"reading at {baud} baud failed: {reason.partition('fatal error')[2][:200]!r}")
             finally:
                 self.port.open()
         raise SetupFailed("The flash could not be read.")
