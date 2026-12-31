@@ -17,11 +17,28 @@ constexpr int kDnsPort = 53;
 // A task that keeps a core busy for this long is stuck, and the board restarts. The default of 5 s is
 // about what it takes to check certificates with elliptic curves, like those of OpenPLZ.
 constexpr uint32_t kLongestWorkMs = 20000;
+// After so long without an answer from the touch chip the finger counts as lifted.
+constexpr uint32_t kLongestSilenceMs = 20000;
+
+// Neither the settings nor the language can be read at this moment, and LVGL does not run yet.
+void show_storage_failure(Display& display) {
+    display.init();
+    display.setRotation(Display::kLandscape);
+    display.setBrightness(255);
+    display.setTextDatum(textdatum_t::middle_center);
+    display.setTextSize(2);
+    int y = 60;
+    for (const char* line : {"Speicher nicht lesbar", "Bitte Stecker ziehen", "und neu einstecken", "",
+                             "Memory not readable", "Please unplug the", "device and try again"}) {
+        display.drawString(line, kScreenWidth / 2, y);
+        y += 22;
+    }
+}
 
 }  // namespace
 
 void DevicePlatform::begin() {
-    carry_out_factory_reset();
+    carry_out_factory_reset([this] { show_storage_failure(display_); });
     const esp_task_wdt_config_t watchdog{kLongestWorkMs, /*idle_core_mask=*/1 << 0,
                                          /*trigger_panic=*/true};
     esp_task_wdt_reconfigure(&watchdog);
@@ -115,13 +132,21 @@ std::optional<Point> DevicePlatform::touch() {
     int32_t x = 0;
     int32_t y = 0;
     const bool touched = display_.getTouch(&x, &y);
+    if (!touched) {
+        // The driver also says so when it could not ask. Only an answer means that the finger has
+        // left, unless the chip has been silent for long.
+        const bool unknown = last_touch_ && millis() - touched_at_ms_ < kLongestSilenceMs &&
+                             !display_.touch_chip_id();
+        if (!unknown) last_touch_.reset();
+        return last_touch_;
+    }
 #ifdef TONNENTICKER_DEV
-    if (report_touches_ && touched && !was_touched_) Serial.printf("Touch: %ld %ld\n", x, y);
-    was_touched_ = touched;
+    if (report_touches_ && !last_touch_) Serial.printf("Touch: %ld %ld\n", x, y);
 #endif
-    if (!touched) return std::nullopt;
-    return Point{constrain(static_cast<int>(x), 0, kScreenWidth - 1),
-                 constrain(static_cast<int>(y), 0, kScreenHeight - 1)};
+    touched_at_ms_ = millis();
+    last_touch_ = Point{constrain(static_cast<int>(x), 0, kScreenWidth - 1),
+                        constrain(static_cast<int>(y), 0, kScreenHeight - 1)};
+    return last_touch_;
 }
 
 void DevicePlatform::draw(const Area& area, const uint16_t* pixels) {

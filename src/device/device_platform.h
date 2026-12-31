@@ -89,6 +89,8 @@ private:
     bool hotspot_ = false;
     std::unique_ptr<WebServer> web_server_;
     std::unique_ptr<HotspotDns> dns_;
+    std::optional<Point> last_touch_;  // until the finger has left
+    uint32_t touched_at_ms_ = 0;
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
     uint32_t skipped_ms_ = 0;
@@ -96,7 +98,6 @@ private:
     std::unique_ptr<WebServer> other_web_server_;
     std::unique_ptr<HotspotDns> other_dns_;
     std::optional<Point> simulated_touch_;
-    bool was_touched_ = false;
     bool report_touches_ = false;
 #endif
 };
