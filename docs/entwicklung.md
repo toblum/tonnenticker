@@ -200,6 +200,21 @@ python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa drei Minuten
 
 Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerversion gibt. Weder PIN noch Adressen erscheinen in der Ausgabe. Die langsamen Browser schicken je 20 Anfragen im Voraus, was echte nie tun und allein etwa 8 KB kostet. Der knappste Moment dauert nur Millisekunden, wenn das Zertifikat des Servers eintrifft, und schwankt deshalb um mehr als 10 KB. Ein einzelner Durchlauf sagt also wenig. Adresse und Einstellungen löscht es am Ende.
 
+### Update über das WLAN
+
+`test/update_test.py` lädt echte Firmware hoch, wie es der Browser tut: gute in beide Bereiche, falsche, beschädigte und abgebrochene Dateien, Neustarts in jedem Abschnitt und Firmware, die abstürzt oder hängt. Zuletzt misst es den Speicher, während Abruf, Update und ein langsamer Browser zusammentreffen:
+
+```sh
+pio run -e dev
+python3 test/update_test.py SSID_DATEI PASSWORT_DATEI            # alles, etwa 20 Minuten
+python3 test/update_test.py SSID_DATEI PASSWORT_DATEI refused    # nur ein Teil: good refused cuts crash hang memory
+```
+
+- Alle Dateien sind Kopien der gebauten Entwicklerversion mit einer anderen Versionsnummer. Ein einzelnes Byte darin schaltet einen Fehler ein, zum Beispiel einen Absturz vor `setup()`, siehe `src/device/test_fault.h`. In der veröffentlichten Firmware fehlt das.
+- Der Teil `hang` dauert lange, weil das Gerät einer hängenden Firmware zwei Minuten lässt.
+- Ein Neustart per USB unterbricht den Prozessor, der Flash behält dabei Strom. Echte Stromausfälle prüft die [Abnahme](abnahme.md).
+- Welcher Bereich läuft, zeigt `board.py info` unter `slot`. `board.py flash` startet immer den ersten.
+
 ### WLAN über USB
 
 `test/flasher_test.py` prüft Improv, das der Web-Flasher nach dem Flashen spricht, mit beiden Varianten: `--running` lässt die Firmware, wie sie ist. Ohne die Angabe flasht es die fertige Seite, siehe [Release](release.md).
@@ -253,6 +268,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/web_settings.h` | Einstellungen als Webseite im Heimnetz |
 | `lib/core/src/web_login.h` | PIN, Wartezeiten und Anmeldungen |
 | `lib/core/src/web_answers.h` | was beide Webseiten gemeinsam haben, auch die Prüfung der Herkunft |
+| `lib/core/src/firmware_update.h` | Update: Prüfung der Datei, Ablauf und Probezeit |
 | `lib/core/src/web` | die Seiten selbst |
 | `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache, WLAN und Handy, Bausteine in `setup_pages.h` |
 | `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
@@ -275,6 +291,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `src/device/network_clock.cpp` | Uhrzeit aus dem Internet (NTP) |
 | `src/device/wifi_connection.cpp` | WLANs suchen, ausprobieren, verbinden, Zugangsdaten |
 | `src/device/factory_reset.cpp` | Marke und Löschen im Flash für das Zurücksetzen |
+| `src/device/firmware_slot.cpp` | die beiden Firmware-Bereiche, Rückkehr zur vorherigen |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
 | `web` | Seite des Web-Flashers, zusammengestellt von `scripts/build_flasher.py` |
@@ -295,6 +312,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
 - `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
 - Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
+- Dateien (`application/octet-stream`) nimmt der Webserver an jeder Größe stückweise an und reicht sie an einen `WebReceiver` weiter, höchstens 4 KB je Durchlauf. So bleiben Display und LED bedienbar, während der Flash löscht und schreibt. Nach zehn Sekunden Stille oder fünf Minuten gibt er auf. Die Antwort auf eine abgelehnte Datei kommt erst, wenn der Browser fertig gesendet hat, sonst meldete er nur eine abgebrochene Verbindung.
 - Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
 - Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
