@@ -50,6 +50,7 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS
           if-no-files-found: error
+          retention-days: 1  # only passes the files on to the draft
 
   draft:
     name: Release-Entwurf anlegen
