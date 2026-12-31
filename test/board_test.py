@@ -195,6 +195,12 @@ class BoardTest(unittest.TestCase):
         with self.assertRaises(board_tool.BoardError):
             self.board.touch(320, 0)
 
+    def test_rejects_rows_outside_the_screen(self):
+        for first, rows in ((-1, 1), (240, 1), (233, 8), (2**31 - 1, 8), (0, 9)):
+            with self.assertRaisesRegex(board_tool.BoardError, "out of range"):
+                self.board.request(f"pixels {first} {rows}")
+        self.assertTrue(self.board.request("pixels 232 8"))
+
 
 if __name__ == "__main__":
     unittest.main()

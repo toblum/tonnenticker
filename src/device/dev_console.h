@@ -59,7 +59,8 @@ private:
     std::optional<MainScreen> main_screen_;
     uint32_t last_update_ms_ = 0;
     uint32_t longest_pause_ms_ = 0;  // of the app since the latest request or info
-    std::vector<uint8_t> test_roots_;
+    std::vector<uint8_t> test_roots_;  // in use, so they must not move
+    std::vector<uint8_t> uploaded_roots_;
 };
 
 }  // namespace tonnenticker
