@@ -299,7 +299,7 @@ class NetworkTest(unittest.TestCase):
         time.sleep(15)  # at least one failed attempt
         self.assertEqual("0", self.board.info()["online"])
         self.board.simulate_outage(False)
-        self.board.wait_until_online(30)
+        self.board.wait_until_online()
 
         # A start without network: no time either, until the network is back
         for _ in range(10):
@@ -314,7 +314,7 @@ class NetworkTest(unittest.TestCase):
         self.assertEqual("0", info["online"])
         self.assertLess(int(info["time"]), 1000)
         self.board.simulate_outage(False)
-        self.board.wait_until_online(30)
+        self.board.wait_until_online()
         self.assert_time_is_right()
 
     def assert_time_is_right(self):

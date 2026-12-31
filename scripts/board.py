@@ -140,7 +140,8 @@ class Board:
         point = self.request(f"locate-text {encode(text.encode())}")
         return tuple(int(value) for value in point.split()) or None
 
-    def wait_until_online(self, seconds=20):
+    def wait_until_online(self, seconds=60):
+        """The router may reject the first attempts to join. The next one comes after ten seconds."""
         deadline = time.monotonic() + seconds
         while self.info()["online"] != "1":
             if time.monotonic() > deadline:

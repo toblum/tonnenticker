@@ -173,7 +173,7 @@ def change_wifi(tester):
     tester.wait_for("WLAN wählen")
     tester.tap(BACK)
     tester.assert_dates()
-    board.wait_until_online(40)
+    board.wait_until_online()
     done("wrong password, then back: connected with the old one again")
 
     board.request("watch-memory")
@@ -277,7 +277,7 @@ def lowest_of_each(tester, server, lowest):
             tester.wait_for("WLAN wählen")
             tester.tap(BACK)
             tester.assert_dates()
-            board.wait_until_online(40)
+            board.wait_until_online()
             lowest.setdefault(moment, []).append(free)
             done(f"request while {moment}: {free} bytes free at worst")
 

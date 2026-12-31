@@ -131,11 +131,11 @@ class Device:
             log_in(self.user, self.browser)
 
     def connect(self):
-        self.board.wait_until_online(30)
+        self.board.wait_until_online()
         self.browser = Browser(self.board.request("relay"))
         self.wait_for_page()
 
-    def wait_for_page(self, seconds=30):
+    def wait_for_page(self, seconds=60):
         deadline = time.monotonic() + seconds
         while True:
             # 403 while the board is still finding out whether its name is free
@@ -189,7 +189,7 @@ class Device:
         """Like a power cut, but the flash chip keeps its power."""
         board_tool.reset(self.board.port)
 
-    def wait_for_version(self, version, trial=False, returned=False, seconds=40):
+    def wait_for_version(self, version, trial=False, returned=False, seconds=70):
         """Until that is running. The answers before the restart do not count."""
         expected = {"version": version, "trial": trial, "returned": returned}
         deadline = time.monotonic() + seconds
@@ -242,7 +242,7 @@ def test_good(device):
         expect(device.slot() == expected, "The wrong slot is running.")
         device.assert_kept()
         expect(device.upload(small_image()).get("problem"), "Another update during the trial.")
-        device.wait_for_version(version, seconds=45)
+        device.wait_for_version(version, seconds=75)
         done(f"{version} running in {expected}, back after {back:.1f} s, everything is still there")
         device.reset()
         device.connect()
@@ -340,12 +340,12 @@ def test_cuts(device):
         if number == 0:  # nothing had started yet, so this is the first start
             device.wait_for_version(new, trial=True)
             device.reset()
-        device.board.wait_until_online(60)
+        device.board.wait_until_online()
         hello = device.wait_for_page()
         if hello["trial"]:  # the reset came before the boot loader had noted the start
             done(f"reset {moment}: starts the new one again")
             device.reset()
-        device.wait_for_version(version, returned=True, seconds=60)
+        device.wait_for_version(version, returned=True, seconds=90)
         expect(device.slot() == before, "The wrong slot is running.")
         device.assert_kept()
         done(f"reset {moment}: {version} is running again, everything is still there")
