@@ -252,6 +252,8 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
 - Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens drei Verbindungen, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
+- Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
+- Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
 - Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft er ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.

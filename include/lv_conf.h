@@ -53,12 +53,6 @@
 #define LV_USE_TABVIEW 0
 #define LV_USE_TILEVIEW 0
 #define LV_USE_WIN 0
-// The innermost loops of drawing run from RAM that nothing else can use. From the flash their speed
-// depends on where the linker happens to put them, which took up to 100 ms more for a full screen.
-#ifdef ARDUINO
-#include <esp_attr.h>
-#define LV_ATTRIBUTE_FAST_MEM IRAM_ATTR
-#endif
 #define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED 0
 #define LV_DRAW_SW_SUPPORT_RGB565A8 0
 #define LV_DRAW_SW_SUPPORT_RGB888 0

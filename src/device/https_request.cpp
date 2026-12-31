@@ -37,6 +37,7 @@ auto comparable(const mbedtls_x509_time& time) {
 // Called for each certificate of the server. The framework is built without a check of the dates.
 int verify_issuer_and_dates(void* context, mbedtls_x509_crt* certificate, int depth,
                             uint32_t* flags) {
+    vTaskDelay(1);  // the checks take seconds, others may have been waiting on this core
     const int error = verify_issuer(context, certificate, depth, flags);
     if (error != 0) return error;
     const std::optional<std::time_t> now = NetworkClock::utc_time();

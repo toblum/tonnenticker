@@ -1,6 +1,7 @@
 #include "device_platform.h"
 
 #include <Arduino.h>
+#include <esp_task_wdt.h>
 
 #include <string>
 
@@ -11,10 +12,16 @@ namespace {
 constexpr int kLedFrequency = 5000;
 constexpr int kWebPort = 80;
 constexpr int kDnsPort = 53;
+// A task that keeps a core busy for this long is stuck, and the board restarts. The default of 5 s is
+// about what it takes to check certificates with elliptic curves, like those of OpenPLZ.
+constexpr uint32_t kLongestWorkMs = 20000;
 
 }  // namespace
 
 void DevicePlatform::begin() {
+    const esp_task_wdt_config_t watchdog{kLongestWorkMs, /*idle_core_mask=*/1 << 0,
+                                         /*trigger_panic=*/true};
+    esp_task_wdt_reconfigure(&watchdog);
     for (const int pin : {kLedRedPin, kLedGreenPin, kLedBluePin}) {
         ledcAttach(pin, kLedFrequency, 8);
         ledcOutputInvert(pin, kLedActiveLow);

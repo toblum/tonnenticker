@@ -37,7 +37,9 @@ RELAY_PORT = 8443
 ADDRESS = '{"street":"Am Markt","houseNumber":"21","zip":"28195","city":"Bremen","country":"DE"}'
 # For a second server, a larger record or a longer list of networks
 MEMORY_RESERVE = 20 * 1024
-LONGEST_PAUSE_MS = 500  # of the app, while it redraws the whole screen during a request
+# Of the app, while it redraws the whole screen during a request. How fast it draws varies by up to
+# 100 ms with every build, depending on where the linker puts the code in the flash.
+LONGEST_PAUSE_MS = 550
 
 
 class Chain:
