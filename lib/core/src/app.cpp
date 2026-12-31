@@ -13,6 +13,7 @@
 #include "bin_view.h"
 #include "binable.h"
 #include "dates_updater.h"
+#include "firmware_update.h"
 #include "http_client.h"
 #include "improv.h"
 #include "led_signal.h"
@@ -23,6 +24,7 @@
 #include "settings_screen.h"
 #include "setup.h"
 #include "setup_screen.h"
+#include "update_screen.h"
 #include "web_login.h"
 #include "web_settings.h"
 
@@ -70,8 +72,11 @@ struct App::State {
     Improv improv;
     PhoneSetup phone;
     WebLogin login;
+    FirmwareUpdate update;
+    FirmwareTrial trial;
     WebSettings web;
-    // Only one of these three is on the display.
+    // Only one of these four is on the display.
+    std::optional<UpdateScreen> update_screen;  // while a new firmware arrives
     std::optional<SetupScreen> setup_screen;  // while there are no dates or the WiFi is changed
     std::optional<SettingsScreen> settings_screen;
     std::optional<MainScreen> main_screen;  // hidden while there is another one
@@ -99,7 +104,8 @@ struct App::State {
     explicit State(Platform& platform)
         : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
-          phone(platform, setup), login(platform), web(platform, setup, login, settings),
+          phone(platform, setup), login(platform), update(platform, http, login), trial(platform),
+          web(platform, setup, login, settings, update),
           backlight(platform) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
@@ -132,6 +138,7 @@ struct App::State {
     ~State() {
         setup_screen.reset();
         settings_screen.reset();
+        update_screen.reset();
         lv_deinit();
     }
 
@@ -147,11 +154,20 @@ struct App::State {
 
     // The page for the network at home. The hotspot has its own, see PhoneSetup.
     void serve_home() {
-        if (phone.on()) return;
-        platform.serve_web([this](const WebRequest& request) {
+        if (phone.on()) {
+            http.hold(false);
+            return trial.update(true);
+        }
+        const bool served = platform.serve_web([this](const WebRequest& request) {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
-                                        updater->key_rejected()});
+                                        updater->key_rejected(),
+                                        settings_screen && !settings_screen->shows_list(),
+                                        http.running() || (http.wanted() && !update.active())});
         });
+        update.update();
+        // An HTTPS request and long answers to slow browsers do not fit into the memory together.
+        http.hold(update.active() || platform.sends_much());
+        trial.update(served || !platform.online());
         if (!web.take_change()) return;
         rotate();
         use();
@@ -159,6 +175,25 @@ struct App::State {
         // So that the change can be seen at once, unless somebody is about to erase everything.
         if (settings_screen && settings_screen->shows_list()) settings_screen.reset();
         main_screen->configure(setup.language(), settings);
+    }
+
+    // While a new firmware arrives, instead of all other screens. False if there is none.
+    bool show_update() {
+        if (!update.active()) {
+            if (update_screen) {
+                update_screen.reset();
+                if (!main_screen) open_setup();
+            }
+            return false;
+        }
+        if (!update_screen) {
+            settings_screen.reset();
+            setup_screen.reset();
+            if (main_screen) main_screen->hide();
+            update_screen.emplace(lv_screen_active(), update, texts(setup.language()));
+        }
+        update_screen->show();
+        return true;
     }
 
     void open_setup() {
@@ -178,6 +213,7 @@ struct App::State {
     void show_screen(std::optional<std::time_t> utc_time) {
         watch_wifi();
         close_when_idle();
+        const bool updating = show_update();
         if (settings_screen) {
             settings_screen->show();
             if (settings_screen->wifi_wanted()) {
@@ -198,7 +234,7 @@ struct App::State {
                 if (setup_screen->settings_wanted()) open_settings();
             }
         }
-        if (setup_screen || settings_screen) {
+        if (setup_screen || settings_screen || updating) {
             // The LED reminds all the same.
             if (main_screen && main_screen->follow(utc_time)) {
                 choose_led_colors(main_screen->reminder());
@@ -275,6 +311,8 @@ struct App::State {
 
     void update_light(std::optional<std::time_t> utc_time) {
         if (setup.connecting() || setup.checking() || phone.being_filled_in()) use();
+        // Whoever sends a new firmware has to see that the plug must stay in.
+        if (update.active()) used_at_ms = last_uptime_ms;
         // Reading a PIN or looking for a password takes longer than a glance. The settings close by
         // themselves. The last page of the setup may stay for days, until there are dates.
         const bool setting_up = settings_screen ||
@@ -358,7 +396,7 @@ void App::update() {
 
     state_->http.update();
     state_->setup.update();
-    state_->improv.update();
+    state_->improv.update(state_->update.active());
     state_->phone.update();
     state_->login.update();
     state_->serve_home();

@@ -1,18 +1,21 @@
 // Tests the settings page for the network at home with the simulator as the device, in a narrow
 // headless Chromium.
 //
-//   pio run -e simulator && node test/settings_page_test.mjs
+//   pio run -e simulator && node test/settings_page_test.mjs [NAME...]    the names are at the end
 //
 // Needs playwright-core and its Chromium, see docs/entwicklung.md. Pictures:
 // .pio/screenshots/settings-page-*.png
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import net from "node:net";
 import { finish, heading, keyboardOf, run, sleep, startSimulator } from "./support/page_driver.mjs";
 
 const home = "http://tonnenticker.local";
 
-async function open(name, scenario, port) {
-  const device = await startSimulator(["--language", "de"], port);
+async function open(name, scenario, port, between = (device) => device) {
+  if (process.argv.length > 2 && !process.argv.includes(name)) return;
+  const device = await between(await startSimulator(["--language", "de"], port));
   await run(name, scenario,
     { prefix: "settings-page", device, own: /^http:\/\/tonnenticker\.local\//, url: home });
 }
@@ -370,5 +373,153 @@ async function restart(page, picture, device) {
   }
 }
 
-await finish(open("de", keyboard), open("en", changes), open("elsewhere", elsewhere),
+// As esptool builds it. The simulator checks it like the device.
+function firmwareFile(version, project = "tonnenticker-2432S024C") {
+  const description = Buffer.alloc(256);
+  description.writeUInt32LE(0xabcd5432);
+  description.write(version, 16);
+  description.write(project, 48);
+  const segment = Buffer.alloc(8);
+  const code = Buffer.alloc(1_500_000, "code");
+  const head = Buffer.alloc(24);
+  head.set([0xe9, 2]);
+  head[23] = 1;
+  const parts = [head];
+  let checksum = 0xef;
+  for (const data of [description, code]) {
+    segment.writeUInt32LE(data.length, 4);
+    parts.push(Buffer.from(segment), data);
+    for (const byte of data) checksum ^= byte;
+  }
+  const size = Buffer.concat(parts).length;
+  parts.push(Buffer.alloc(15 - size % 16), Buffer.from([checksum]));
+  const image = Buffer.concat(parts);
+  return Buffer.concat([image, createHash("sha256").update(image).digest()]);
+}
+
+async function update(page, picture, device) {
+  const form = page.locator("#update");
+  const status = page.locator("#firmware");
+  const send = async (name, buffer) => {
+    await page.getByLabel("Firmware-Datei").setInputFiles({ name, buffer, mimeType: "application/octet-stream" });
+    await form.getByRole("button", { name: "Installieren" }).click();
+  };
+  await page.locator("#login").getByText("Version unreleased").waitFor();
+  assert.ok(await status.isHidden());
+  await logIn(page, device);
+  await form.getByText("Version unreleased").waitFor();
+  const good = firmwareFile("1.4.0");
+  await send("tonnenticker-1.4.0-flasher.zip", Buffer.concat([Buffer.from("PK\x03\x04"), good]));
+  await form.getByText("keine Firmware-Datei").waitFor();
+  await picture("wrong-file");
+  await send("other.bin", firmwareFile("1.4.0", "arduino-lib-builder"));
+  await form.getByText("anderes Gerät oder Projekt").waitFor();
+  await send("large.bin", Buffer.alloc(3_000_000, 1));
+  await form.getByText("zu groß").waitFor();
+  await send("short.bin", good.subarray(0, 1_000_000));
+  await form.getByText("beschädigt oder unvollständig").waitFor();
+  await page.route("**/update", (route) => route.abort(), { times: 1 });
+  await send("good.bin", good);
+  await form.getByText("Übertragung ist abgebrochen").waitFor();
+  assert.ok(await form.getByRole("button", { name: "Installieren" }).isEnabled());
+
+  await page.locator("#reminder_start").fill("16:00");
+  await page.locator("#reminder").getByRole("button").click();
+  await saved(page, "reminder");
+  await send("tonnenticker-1.4.0.bin", good);
+  await form.getByText("Bitte nicht ausstecken").waitFor();
+  await picture("sending");
+  await form.getByText("Neustart").waitFor();
+  assert.ok(await page.locator("#lost").isHidden());
+  await shows(device, "Neustart");
+  // The page comes back by itself, together with the device.
+  await page.locator("#login").getByText("Version 1.4.0").waitFor({ timeout: 20000 });
+  await status.getByText("prüft diese Version noch").waitFor();
+  await picture("trial");
+  await logIn(page, device);
+  assert.equal(await page.locator("#reminder_start").inputValue(), "16:00");
+  await status.getByText("Version 1.4.0. Das Update ist fertig.").waitFor({ timeout: 40000 });
+  await picture("done");
+  await page.getByRole("button", { name: "English" }).click();
+  await status.getByText("The update is done.").waitFor();
+  await page.reload();
+  await page.locator("#settings").waitFor();
+  assert.ok(await status.isHidden());
+
+  // This one is cut off from the power before it has proven itself.
+  await page.getByRole("button", { name: "Deutsch" }).click();
+  await send("tonnenticker-1.5.0.bin", firmwareFile("1.5.0"));
+  await page.locator("#login").getByText("Version 1.5.0").waitFor({ timeout: 20000 });
+  await device.powerCycle();
+  await status.getByText("Version 1.4.0. Die neue Firmware ist nicht richtig gestartet.").waitFor();
+  await picture("returned");
+}
+
+// Between browser and device, so that an answer can get lost: with `drop` those to uploads.
+// Browsers send one again by themselves if its connection has been in use before.
+async function withLosses(device) {
+  const between = { ...device, drop: false };
+  const server = net.createServer((browser) => {
+    const onward = net.connect(device.page, "127.0.0.1");
+    let lose = false;
+    browser.on("data", (data) => {
+      if (between.drop && data.includes("POST /update")) lose = true;
+      onward.write(data);
+    });
+    onward.on("data", (data) => (lose ? browser.destroy() : browser.write(data)));
+    for (const [one, other] of [[browser, onward], [onward, browser]]) {
+      one.on("error", () => {});
+      one.on("close", () => other.destroy());
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  between.page = server.address().port;
+  return between;
+}
+
+async function unclear(page, picture, device) {
+  const form = page.locator("#update");
+  const status = page.locator("#firmware");
+  const send = async (buffer) => {
+    await page.getByLabel("Firmware-Datei").setInputFiles({ name: "new.bin", buffer, mimeType: "application/octet-stream" });
+    await form.getByRole("button", { name: "Installieren" }).click();
+  };
+  const good = firmwareFile("1.6.0");
+  await logIn(page, device);
+
+  // The device has refused the file, but nobody hears it.
+  device.drop = true;
+  await send(good.subarray(0, 1_000_000));
+  await form.getByText("Die bisherige Firmware läuft weiter.").waitFor();
+  assert.ok(await status.isHidden());
+
+  // It has accepted the file, and nobody hears that either.
+  await send(good);
+  await form.getByText("noch nicht bekannt").waitFor();
+  await picture("unclear");
+  device.drop = false;
+  await page.locator("#login").getByText("Version 1.6.0").waitFor({ timeout: 20000 });
+  await status.getByText("prüft diese Version noch").waitFor();
+  await logIn(page, device);
+  await status.getByText("Version 1.6.0. Das Update ist fertig.").waitFor({ timeout: 40000 });
+
+  // The same version once more. Before the restart a new page must not take the old one for it.
+  await send(good);
+  await form.getByText("Neustart").waitFor();
+  await page.reload();
+  await status.getByText("noch nicht bekannt").waitFor();
+  await picture("reloaded");
+  await page.locator("#login").waitFor({ timeout: 20000 });
+  await status.getByText("prüft diese Version noch").waitFor();
+  await device.powerCycle();
+  await status.getByText("Version 1.6.0. Die neue Firmware ist nicht richtig gestartet.").waitFor({ timeout: 20000 });
+
+  await logIn(page, device);
+  const problem = "Die Anmeldung ist zu Ende.";
+  await page.route("**/update", (route) => route.fulfill({ json: { problem, logged_out: true } }), { times: 1 });
+  await send(good);
+  await page.locator("#login").getByText(problem).waitFor();
+}
+
+await finish(open("update", update), open("unclear", unclear, 0, withLosses), open("de", keyboard), open("en", changes), open("elsewhere", elsewhere),
   open("two", twoBrowsers), open("display", display), open("restart", restart, port));

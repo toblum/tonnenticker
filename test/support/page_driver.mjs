@@ -37,6 +37,8 @@ export async function startSimulator(options, port = 0) {
     // The light behind the display, 0 to 255
     backlight: async () => Number((await (await fetch(`${screen}/revision`)).text()).split(" ")[1]),
     picture: async () => Buffer.from(await (await fetch(`${screen}/screen.png`)).arrayBuffer()),
+    // Out of the socket and in again
+    powerCycle: () => fetch(`${screen}/power-cycle`, { method: "POST" }),
     stop: async () => {
       simulator.kill();
       await stopped;

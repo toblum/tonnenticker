@@ -2,16 +2,9 @@
 
 #include <string_view>
 
-// Set when a release is built.
-#ifndef TONNENTICKER_VERSION
-#define TONNENTICKER_VERSION ""
-#endif
-
 namespace tonnenticker {
 
 namespace {
-
-constexpr std::string_view kVersion{TONNENTICKER_VERSION};
 
 constexpr std::string_view kHeader{"IMPROV\x01"};
 // Header, type, length, data, checksum
@@ -45,7 +38,8 @@ std::optional<std::string> take_string(std::string_view& data) {
 
 }  // namespace
 
-void Improv::update() {
+void Improv::update(bool updating) {
+    updating_ = updating;
     const std::string input = platform_.read_usb();
     if (!input.empty()) {
         // The rest of a damaged packet must not swallow the next one.
@@ -102,8 +96,7 @@ void Improv::execute(int command, const std::string& data) {
             break;
         case kAskInfo:
             // The web flasher compares name and version with its own.
-            send_result(command, {"Tonnenticker",
-                                  std::string(kVersion.empty() ? "unreleased" : kVersion), "ESP32",
+            send_result(command, {"Tonnenticker", platform_.firmware().version, "ESP32",
                                   "Tonnenticker"});
             break;
         case kAskNetworks:
@@ -124,7 +117,7 @@ void Improv::connect(const std::string& data) {
         return;
     }
     // While somebody connects at the display, the browser has to wait.
-    if (setup_.connecting() || setup_.connect(*ssid, *password) != InputProblem::kNone) {
+    if (updating_ || setup_.connecting() || setup_.connect(*ssid, *password) != InputProblem::kNone) {
         send_error(kUnableToConnect);
         return;
     }
@@ -133,6 +126,10 @@ void Improv::connect(const std::string& data) {
 }
 
 void Improv::ask_for_networks() {
+    if (updating_) {
+        send_error(kUnableToConnect);
+        return;
+    }
     const bool same_list = networks_sent_at_ms_ && !setup_.networks().empty() &&
                            platform_.uptime_ms() - *networks_sent_at_ms_ < kSameListMs;
     // Each search clears the list on the display.

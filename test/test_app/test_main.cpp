@@ -15,6 +15,7 @@ void run_phone_tests();
 void run_web_server_tests();
 void run_settings_tests();
 void run_brightness_tests();
+void run_update_tests();
 void run_wifi_and_reset_tests();
 void run_pending_reset_tests();
 
@@ -29,6 +30,7 @@ int main(int argc, char** argv) {
                    {"phone", run_phone_tests},
                    {"web_server", run_web_server_tests},
                    {"settings", run_settings_tests},
+                   {"update", run_update_tests},
                    {"main_screen", run_main_screen_tests},
                    {"reminder", run_reminder_tests},
                    {"fetch", run_fetch_tests},

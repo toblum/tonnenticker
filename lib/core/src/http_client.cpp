@@ -5,6 +5,7 @@
 namespace tonnenticker {
 
 void HttpClient::update() {
+    refused_before_ = std::exchange(refused_, false);
     if (!running_) return;
     std::optional<HttpResult> result = platform_.poll_http([this](std::string_view piece) {
         if (caller_) caller_->receiver_(piece);
@@ -16,7 +17,12 @@ void HttpClient::update() {
 }
 
 bool HttpCall::start(const HttpRequest& request, Platform::Receiver receiver) {
-    if (running() || client_.running_ || !client_.platform_.start_http(request)) return false;
+    if (running() || client_.running_) return false;
+    if (client_.held_) {
+        client_.refused_ = true;
+        return false;
+    }
+    if (!client_.platform_.start_http(request)) return false;
     receiver_ = std::move(receiver);
     client_.running_ = true;
     client_.caller_ = this;

@@ -6,6 +6,7 @@
 #include "dev_console.h"
 #include "device_platform.h"
 #include "memory_probe.h"
+#include "test_fault.h"
 
 namespace {
 
@@ -28,6 +29,9 @@ void report_memory() {
 
 void setup() {
     Serial.begin(115200);
+#ifdef TONNENTICKER_DEV
+    tonnenticker::fail_in_setup();
+#endif
     platform.begin();
     app = std::make_unique<tonnenticker::App>(platform);
 }
@@ -36,6 +40,7 @@ void loop() {
     platform.wifi().update();
     app->update();
 #ifdef TONNENTICKER_DEV
+    tonnenticker::fail_in_loop();
     console.update();
     report_memory();
 #endif

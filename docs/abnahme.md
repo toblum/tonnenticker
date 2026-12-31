@@ -71,6 +71,16 @@ Mit einem eingerichteten Gerät und einem Handy oder Rechner im selben WLAN:
 - [ ] Mit VoiceOver oder TalkBack sind Felder und Meldungen verständlich.
 - [ ] Mit einem zweiten Gerät im Netz: Eines heißt `tonnenticker-2.local`, beide sind erreichbar.
 
+## Update über das WLAN
+
+Mit den Dateien aus zwei Releases oder Release-Entwürfen:
+
+- [ ] Die `.bin`-Datei lässt sich am Handy und am Rechner auswählen und installieren. Beide Anzeigen laufen gleichmäßig mit.
+- [ ] Danach findet die Seite das Gerät von selbst wieder und nennt die neue Version. Einstellungen und Termine sind da.
+- [ ] Den Stecker mitten in der Übertragung ziehen: Das Gerät startet mit der bisherigen Version.
+- [ ] Den Stecker ziehen, sobald nach dem Neustart wieder etwas zu sehen ist: Nach dem Einstecken läuft die vorherige Version, und die Seite sagt das.
+- [ ] Die ZIP-Datei des Flashers wird mit einer verständlichen Meldung abgelehnt.
+
 ## LED
 
 - [ ] `python3 scripts/board.py led 255 0 0` leuchtet rot, `led 0 255 0` grün, `led 0 0 255` blau.

@@ -37,11 +37,33 @@ sockaddr_in local(int port) {
     return address;
 }
 
+// Takes files, up to a certain size.
+struct Receiver : WebReceiver {
+    std::string file = {};
+    size_t limit = SIZE_MAX;
+    bool busy = false;
+    int finished = 0;
+    int cancelled = 0;
+
+    bool ready() override { return !busy; }
+    bool write(std::string_view piece) override {
+        file += piece;
+        return file.size() <= limit;
+    }
+    WebResponse finish() override {
+        ++finished;
+        return {200, "", file.size() <= limit ? "all there" : "enough"};
+    }
+    void cancel() override { ++cancelled; }
+};
+
 struct Server {
+    Receiver receiver;  // for POST /file, lives longer than the server
     std::unique_ptr<WebServer> server = WebServer::open("127.0.0.1", 0);
     uint32_t now_ms = 0;
     std::vector<WebRequest> requests;
     std::string body = "hello";
+    bool later = false;  // for GET /long
 
     Server() { TEST_ASSERT_NOT_NULL(server.get()); }
 
@@ -51,6 +73,16 @@ struct Server {
             usleep(50);
             server->poll(now_ms, [this](const WebRequest& request) {
                 requests.push_back(request);
+                if (request.target == "/file" && request.file_size) {
+                    WebResponse response;
+                    response.receiver = &receiver;
+                    return response;
+                }
+                if (request.target == "/long" && later) {
+                    WebResponse response;
+                    response.later = true;
+                    return response;
+                }
                 if (request.target == "/file") {
                     return WebResponse{200, "Content-Type: text/plain\r\n", "", kFile};
                 }
@@ -375,6 +407,164 @@ static void test_an_answer_ends_although_somebody_takes_it_slowly() {
     assert_contains(newcomer.receive(), "hello");
 }
 
+static std::string file_head(const std::string& target, size_t size) {
+    return "POST " + target + " HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\n"
+           "Content-Length: " + std::to_string(size) + "\r\n\r\n";
+}
+
+// Sends all of it without waiting for the answer, as browsers do.
+static std::string upload(Client& client, const std::string& data) {
+    for (size_t sent = 0; sent < data.size();) {
+        const ssize_t size = send(client.fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
+        if (size > 0) sent += size;
+        client.server.run(1);
+        if (size < 0 && errno != EAGAIN) return "broken connection";
+    }
+    return client.receive();
+}
+
+static std::string some_file(size_t size) {
+    std::string file;
+    for (size_t i = 0; i < size; ++i) file += static_cast<char>(i * 7 + i / 251);
+    return file;
+}
+
+static void test_a_file_arrives_in_pieces() {
+    Server server;
+    for (const size_t size : {0u, 1u, 700u, 300'000u}) {
+        server.receiver.file.clear();
+        const std::string file = some_file(size);
+        Client client(server);
+        assert_contains(upload(client, file_head("/file", size) + file), "all there");
+        TEST_ASSERT_TRUE(server.receiver.file == file);
+        TEST_ASSERT_TRUE(*server.requests.back().file_size == size);
+        TEST_ASSERT_EQUAL_STRING("", server.requests.back().body.c_str());
+    }
+    TEST_ASSERT_EQUAL(4, server.receiver.finished);
+    TEST_ASSERT_EQUAL(0, server.receiver.cancelled);
+}
+
+static void test_who_sends_an_unwanted_file_gets_the_answer_all_the_same() {
+    Server server;
+    const std::string file = some_file(500'000);
+    Client client(server);
+    assert_contains(upload(client, file_head("/", file.size()) + file), "hello");
+    server.receiver.limit = 1000;
+    Client other(server);
+    assert_contains(upload(other, file_head("/file", file.size()) + file), "enough");
+    TEST_ASSERT_LESS_THAN(2000, server.receiver.file.size());
+    TEST_ASSERT_EQUAL(1, server.receiver.finished);
+    TEST_ASSERT_EQUAL(0, server.receiver.cancelled);
+
+    // The rest may take a while, or the browser would never learn why.
+    server.receiver.file.clear();
+    Client slow(server);
+    slow.send(file_head("/file", 6000) + file.substr(0, 1500));
+    for (int i = 0; i < 4; ++i) {
+        server.now_ms += 5000;
+        slow.send(file.substr(0, 1000));
+    }
+    TEST_ASSERT_EQUAL_STRING("", slow.receive().c_str());
+    slow.send(file.substr(0, 500));
+    assert_contains(slow.receive(), "enough");
+}
+
+static void test_a_file_that_stops_arriving_is_given_up() {
+    Server server;
+    {
+        Client gone(server);
+        gone.send(file_head("/file", 1000) + "abc");
+    }
+    server.run();
+    TEST_ASSERT_EQUAL(1, server.receiver.cancelled);
+
+    Client silent(server);
+    silent.send(file_head("/file", 1000) + "abc");
+    server.now_ms += 9000;
+    silent.send("d");
+    server.now_ms += 9000;
+    server.run();
+    TEST_ASSERT_EQUAL(1, server.receiver.cancelled);
+    server.now_ms += 2000;
+    server.run();
+    TEST_ASSERT_EQUAL(2, server.receiver.cancelled);
+
+    // Byte by byte, but not for ever
+    Client slow(server);
+    slow.send(file_head("/file", 1000));
+    int seconds = 0;
+    for (; server.receiver.cancelled < 3 && seconds < 900; seconds += 5) {
+        slow.send("a");
+        server.now_ms += 5000;
+        server.run();
+    }
+    TEST_ASSERT_TRUE(seconds > 200 && seconds < 400);
+
+    Client last(server);
+    last.send(file_head("/file", 1000) + "abc");
+    server.server.reset();
+    TEST_ASSERT_EQUAL(4, server.receiver.cancelled);
+    TEST_ASSERT_EQUAL(0, server.receiver.finished);
+}
+
+static void test_a_file_waits_until_it_is_wanted_and_others_are_served_meanwhile() {
+    Server server;
+    server.receiver.busy = true;
+    Client client(server);
+    client.send(file_head("/file", 3) + "ab");
+    for (int second = 0; second < 30; ++second) {
+        server.now_ms += 1000;
+        auto other = std::make_unique<Client>(server);
+        Client waiting(server);  // for the same place
+        assert_contains(other->ask(kGet), "hello");
+        other.reset();
+        assert_contains(waiting.ask(kGet), "hello");
+    }
+    TEST_ASSERT_EQUAL_STRING("", server.receiver.file.c_str());
+    server.receiver.busy = false;
+    client.send("c");
+    assert_contains(client.receive(), "all there");
+    TEST_ASSERT_EQUAL_STRING("abc", server.receiver.file.c_str());
+}
+
+static void test_who_waits_for_an_answer_is_not_in_the_way() {
+    const std::string kLong = "GET /long HTTP/1.1\r\nHost: test\r\n\r\n";
+    Server server;
+    server.later = true;
+    Client first(server), second(server);
+    first.send(kLong + kGet);  // does not get the second answer first
+    second.send(kLong);
+    TEST_ASSERT_FALSE(server.server->sends_much());
+    for (int second = 0; second < 30; ++second) {
+        server.now_ms += 1000;
+        Client other(server);
+        assert_contains(other.ask(kGet), "hello");
+    }
+    TEST_ASSERT_EQUAL_STRING("", first.receive().c_str());
+    {
+        Client gone(server);
+        gone.send(kLong);
+    }
+    server.run();
+    server.now_ms += 1000;
+    server.run();
+    TEST_ASSERT_EQUAL(2, server.server->connections());
+    server.later = false;
+    server.body = "here it is";
+    const std::string both = first.receive();
+    TEST_ASSERT_TRUE(both.find("here it is") != both.rfind("here it is"));
+    assert_contains(second.receive(), "here it is");
+
+    server.later = true;
+    server.now_ms += 2000;  // the others have to make room
+    Client forever(server);
+    forever.send(kLong);
+    server.now_ms += 41000;
+    server.run();
+    TEST_ASSERT_EQUAL_STRING("", forever.receive().c_str());
+    TEST_ASSERT_TRUE(forever.closed);
+}
+
 static void test_random_requests_do_no_harm() {
     std::mt19937 random(1);
     Server server;
@@ -633,6 +823,11 @@ void run_web_server_tests() {
     RUN_TEST(test_places_rotate_while_somebody_waits);
     RUN_TEST(test_requests_sent_ahead_do_not_keep_a_place);
     RUN_TEST(test_an_answer_ends_although_somebody_takes_it_slowly);
+    RUN_TEST(test_a_file_arrives_in_pieces);
+    RUN_TEST(test_who_sends_an_unwanted_file_gets_the_answer_all_the_same);
+    RUN_TEST(test_a_file_that_stops_arriving_is_given_up);
+    RUN_TEST(test_a_file_waits_until_it_is_wanted_and_others_are_served_meanwhile);
+    RUN_TEST(test_who_waits_for_an_answer_is_not_in_the_way);
     RUN_TEST(test_random_requests_do_no_harm);
     RUN_TEST(test_every_name_leads_to_the_device);
     RUN_TEST(test_other_questions_get_an_empty_answer);

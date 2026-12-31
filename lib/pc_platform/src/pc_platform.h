@@ -32,7 +32,7 @@ public:
     void store_wifi(const std::string& ssid) { stored_ssid_ = ssid; }
     // From now on nothing can be stored, as with a full or worn-out flash.
     void set_storage_broken(bool broken) { storage_broken_ = broken; }
-    // The first `writes` still work, then none does until the next restart(), as if the power had gone.
+    // The first `writes` still work, then none does until the next power_cycle(), as if the power had gone.
     void cut_power_after(int writes) { writes_left_ = writes; }
     // How often something has been stored
     int writes() const { return writes_; }
@@ -61,12 +61,23 @@ public:
     void set_random(uint32_t number) { random_ = number; }
     // Whether the app has erased everything since the last call. Then it has to be restarted.
     bool take_reset() { return std::exchange(reset_, false); }
-    // What a restart does to the platform: a running request and the hotspot are lost.
-    void restart() {
+    // What a restart does to the platform: a running request and the hotspot are lost. Also what the boot
+    // loader does: it starts a new firmware once, and again only if that has proven itself.
+    void power_cycle() {
         writes_left_.reset();
         answer_.reset();
         stop_hotspot();
+        start_firmware_slot();
     }
+
+    // Whether the app wants to restart, once. The caller has to do it.
+    bool take_restart() { return std::exchange(restart_wanted_, false); }
+    // The flash of the free slot does not work from this byte on.
+    void break_slot_after(size_t bytes) { slot_works_until_ = bytes; }
+    // What arrives there is stored wrongly after the first bytes, as in a worn-out flash.
+    void damage_slot(bool on) { slot_damages_ = on; }
+    // What has been written to the free slot so far
+    const std::string& free_slot() const { return free_slot_; }
 
     // The phone in the hotspot, or a browser in the network at home. Its request waits until the app
     // takes it, which it does only while there is one of both.
@@ -74,13 +85,20 @@ public:
         std::string ssid;
         std::string password;
     };
-    // Lets the start of the hotspot or of its servers fail from now on.
+    // Lets the start of the hotspot or of any server fail from now on.
     void set_hotspot_works(bool network, bool servers) {
         hotspot_works_ = network;
         servers_work_ = servers;
     }
     const std::optional<Hotspot>& hotspot() const { return hotspot_; }
+    // Another browser takes a long answer slowly.
+    void set_sends_much(bool on) { sends_much_ = on; }
     void send_web(WebRequest request) { web_request_ = std::move(request); }
+    // A browser at home sends a file. It goes on as long as the device takes it, up to `stop_after`
+    // bytes, and then the browser vanishes with hang_up().
+    void send_file(WebRequest request, std::string file, size_t stop_after = SIZE_MAX);
+    void hang_up();
+    size_t file_sent() const { return file_sent_; }
     std::optional<WebResponse> receive_web() { return std::exchange(web_response_, std::nullopt); }
 
     Color led() const { return led_; }
@@ -127,6 +145,7 @@ public:
         web_request_.reset();
     }
     bool serve_web(const WebHandler& handler) override;
+    bool sends_much() override { return sends_much_; }
     std::optional<HomeAddress> home_address() override {
         if (!online()) return std::nullopt;
         return HomeAddress{"tonnenticker.local", "192.0.2.17"};
@@ -135,6 +154,14 @@ public:
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
     Touch touch() override { return {touch_.finger, on_glass(touch_.point)}; }
     void draw(const Area& area, const uint16_t* pixels) override;
+    Firmware firmware() override { return firmware_; }
+    void confirm_firmware() override { firmware_.state = Firmware::State::kProven; }
+    size_t firmware_limit() override { return 0x1F0000; }
+    bool start_firmware(size_t size) override;
+    bool write_firmware(std::string_view piece) override;
+    FirmwareResult finish_firmware() override;
+    void cancel_firmware() override { slot_open_ = false; }
+    void restart() override { restart_wanted_ = true; }
     std::string read_usb() override { return std::exchange(usb_input_, {}); }
     void write_usb(std::string_view data) override { usb_output_ += data; }
 
@@ -143,6 +170,8 @@ private:
     static constexpr uint32_t kConnectMs = 2000;
 
     const PcNetwork* find_network(const std::string& ssid) const;
+    void start_firmware_slot();
+    void pass_file_on();
 
     // 64 bits, so that everything measured with it survives the wrap of uptime_ms()
     uint64_t uptime_ms_ = 0;
@@ -169,6 +198,20 @@ private:
     std::optional<Hotspot> hotspot_;
     bool hotspot_works_ = true;
     bool servers_work_ = true;
+    bool sends_much_ = false;
+    Firmware firmware_{"unreleased", Firmware::State::kProven};
+    std::string proven_version_ = firmware_.version;
+    std::string free_slot_;
+    bool slot_open_ = false;
+    bool switched_ = false;  // the free slot is the one to start next
+    std::optional<size_t> slot_works_until_;
+    bool slot_damages_ = false;
+    bool restart_wanted_ = false;
+    bool file_announced_ = false;  // by the request that waits for the app
+    std::string file_;  // from the browser
+    size_t file_sent_ = 0;
+    size_t file_stop_ = 0;
+    WebReceiver* file_receiver_ = nullptr;
     std::optional<WebRequest> web_request_;
     std::optional<WebResponse> web_response_;
     Touch touch_;

@@ -133,12 +133,22 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 
 Zugang:
 
-- Ohne PIN verrät die Seite nichts über den Haushalt, auch nicht Adresse, Termine oder Sprache. Nur dass hier ein Tonnenticker steht, ist zu erkennen.
+- Ohne PIN verrät die Seite nichts über den Haushalt, auch nicht Adresse, Termine oder Sprache. Nur dass hier ein Tonnenticker steht, welche Version läuft und ob ein Update gescheitert ist, ist zu erkennen.
 - Die PIN hat sechs zufällige Ziffern und steht nur am Display. Jeder Besuch der Einstellungen bringt eine neue. Sie gilt für eine einzige Anmeldung und höchstens zehn Minuten.
 - Nach einer falschen PIN muss dieser Rechner 2 Sekunden warten, dann 4, 8, 16, 32 und immer 60, auch mit neuen Verbindungen. Andere dürfen weiter. Nach Fehlversuchen von 32 Rechnern hilft nur noch eine neue PIN, das steht dann auch dort. Eine neue PIN am Display hebt alle Wartezeiten auf, niemand sperrt sich also aus.
 - Die Anmeldung gilt eine Stunde in diesem Browser-Tab, für höchstens zwei Geräte gleichzeitig, und endet mit einem Neustart.
 - Fremde Webseiten können nichts lesen oder ändern: Das Gerät antwortet nur unter seinem eigenen Namen oder seiner IP-Adresse, prüft die Herkunft jeder Anfrage und verwendet keine Cookies. Es nimmt nur Anfragen aus dem eigenen Netz an.
 - **Die Verbindung ist nicht verschlüsselt.** Für ein Gerät im Heimnetz gibt es kein Zertifikat, dem Browser ohne Warnung vertrauen. Wer im selben WLAN den Funkverkehr mitlesen oder umleiten kann, sieht auch Adresse, PIN und einen gerade eingetippten API-Key und könnte eine laufende Anmeldung mitbenutzen. Das WLAN-Passwort geht hier nie über die Leitung. Die Seite rät deshalb zu einem WLAN, dem man vertraut.
+
+Update:
+
+- Eine neue Firmware kommt als Datei `tonnenticker-….bin` aus dem Release über die Weboberfläche ins Gerät. Dafür gelten Anmeldung und Prüfung der Herkunft wie bei jeder anderen Änderung. Endet die Anmeldung während der Übertragung, durch Abmelden oder nach einer Stunde, bricht das Update mit einer Meldung ab.
+- Browser und Display zeigen den Fortschritt. Danach startet das Gerät neu. Die Seite findet es von selbst wieder und sagt, welche Version läuft. Geht die Antwort des Geräts verloren, sagt sie, dass das Ergebnis noch offen ist, und urteilt erst nach dem Neustart. Die Version steht auch auf der Anmeldeseite und am Display in den Einstellungen.
+- WLAN, Einstellungen, Termine und „erledigt“ bleiben erhalten. Auch eine ältere Version lässt sich installieren, siehe [Release](release.md#ältere-versionen).
+- Angenommen wird nur eine vollständige Firmware des Tonnentickers für genau dieses Board. Falsche Dateien erkennt das Gerät am Anfang, bevor es etwas schreibt. Zuletzt prüft es die ganze Datei so, wie sie im Flash steht. Bis dahin ändert sich an der laufenden Firmware nichts, auch nicht bei einem Abbruch oder Stromausfall.
+- **Die Dateien sind nicht signiert.** Die Prüfungen schützen vor Versehen und Übertragungsfehlern, nicht vor Absicht: Wer die PIN vom Display oder das USB-Kabel hat, kann jede Firmware installieren, auch eine manipulierte. Dateien deshalb nur aus dem Release auf GitHub nehmen.
+- Eine neue Firmware läuft zuerst auf Probe, siehe [ADR 0004](adr/0004-neue-firmware-auf-probe.md). Stürzt sie in der ersten halben Minute ab, hängt sie oder fehlt die Weboberfläche, läuft wieder die vorherige. Auch wer in dieser Zeit den Stecker zieht, bekommt sie zurück.
+- Während eines Updates nimmt das Gerät keine anderen Änderungen an, auch kein anderes WLAN über USB, und ruft nichts ab. Läuft gerade ein Abruf, wartet die Datei. Ist am Display die Frage nach den Werkseinstellungen offen, beginnt kein Update.
 
 Name im Netz:
 

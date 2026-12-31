@@ -6,6 +6,7 @@
 #include <string>
 
 #include "factory_reset.h"
+#include "test_fault.h"
 
 namespace tonnenticker {
 
@@ -48,6 +49,7 @@ void DevicePlatform::begin() {
     }
     set_led({0, 0, 0});
     storage_.begin("tonnenticker");
+    firmware_.begin();
 
     display_.init();
     display_.setBrightness(0);  // the app turns it on, at night not brighter than necessary
@@ -83,6 +85,8 @@ bool DevicePlatform::factory_reset() {
     if (!request_factory_reset()) return false;
     esp_restart();
 }
+
+void DevicePlatform::restart() { esp_restart(); }
 
 bool DevicePlatform::start_hotspot(const std::string& ssid, const std::string& password) {
     hotspot_ = wifi_.start_hotspot(ssid, password);
@@ -128,6 +132,9 @@ void DevicePlatform::open_servers() {
 }
 
 bool DevicePlatform::serve_web(const WebHandler& handler) {
+#ifdef TONNENTICKER_DEV
+    if (has_fault(Fault::kNoWebServer)) return false;
+#endif
     open_servers();
     if (web_server_) web_server_->poll(millis(), handler);
     if (dns_) dns_->poll();

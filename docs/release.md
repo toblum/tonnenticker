@@ -48,7 +48,15 @@ Diese Schritte macht nur der Maintainer von Hand:
 2. Den Entwurf auf der Release-Seite veröffentlichen.
 3. Unter _Actions → Web-Flasher veröffentlichen → Run workflow_ die Version eintragen. Der Workflow nimmt nur ein veröffentlichtes Release und prüft dessen Prüfsummen.
 
-Zurück auf eine ältere Version geht es mit Schritt 3 und deren Nummer. Offline geht die Seite unter _Settings → Pages → Unpublish site_.
+Zurück auf eine ältere Version geht es für die Flasher-Seite mit Schritt 3 und deren Nummer. Offline geht die Seite unter _Settings → Pages → Unpublish site_.
+
+## Ältere Versionen
+
+Nutzer dürfen in der Weboberfläche und im Flasher auch eine ältere Version installieren, zum Beispiel wenn eine neue Fehler hat. Eine Sperre hätte keinen Nutzen, solange Dateien nicht signiert sind. Dafür muss jede Version mit den Daten einer neueren zurechtkommen:
+
+- Unbekannte Einstellungen überspringt das Gerät. Was es nicht lesen kann, gilt als nicht gespeichert.
+- Wer die Form gespeicherter Daten ändert, nimmt dafür einen neuen Schlüssel oder eine neue Zeile und lässt den Sinn der alten unverändert.
+- Ändern sich Board oder `partitions.csv`, braucht `kFirmwareProject` in `firmware_update.h` einen anderen Namen. Ein Update über das WLAN lässt die Aufteilung des Flashs, wie sie ist. Solche Versionen passen deshalb nur noch per USB.
 
 ## Seite lokal ansehen
 

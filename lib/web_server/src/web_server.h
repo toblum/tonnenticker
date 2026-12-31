@@ -28,6 +28,7 @@ public:
 
     int connections() const { return static_cast<int>(connections_.size()); }
     int answering() const;  // of these, still sending
+    bool sends_much() const;  // something that takes kilobytes, see Platform
 
     // `now_ms` as in Platform::uptime_ms()
     void poll(uint32_t now_ms, const WebHandler& handler);
@@ -40,6 +41,12 @@ private:
         uint32_t active_at_ms;  // beginning of the current request or answer, or end of the latest
         std::string received = {};  // not used yet: the beginning of the next request
         RequestParser parser = {};
+        // While a file arrives
+        size_t file_left = 0;
+        WebReceiver* receiver = nullptr;  // null if nobody wants it (any more)
+        uint32_t file_since_ms = 0;
+        bool file_refused = false;  // after its beginning
+        bool waiting = false;  // for an answer that may only come later
         // While answering
         bool answering = false;
         WebResponse response = {};
@@ -54,8 +61,13 @@ private:
     // False when the connection is over.
     bool serve(Connection& connection, uint32_t now_ms, const WebHandler& handler);
     bool receive(Connection& connection, uint32_t now_ms);
+    bool full() const;
     bool somebody_waits() const;
     void answer(Connection& connection, uint32_t now_ms, const WebHandler& handler);
+    // False when the connection is over.
+    bool receive_file(Connection& connection, uint32_t now_ms);
+    void start_sending(Connection& connection, uint32_t now_ms);
+    static void hang_up(Connection& connection);
     bool send(Connection& connection, uint32_t now_ms);
 
     const int listener_;

@@ -126,13 +126,19 @@ void RequestParser::read_header() {
         }
         has_length_ = true;
         const auto result = std::from_chars(value.data(), value.data() + value.size(), body_size_);
-        if (result.ec != std::errc{} || body_size_ > kLongestBody) fail(413);
+        if (result.ec != std::errc{}) fail(413);
     }
 }
 
 void RequestParser::end_head() {
     if (!has_host_) return fail(400);
     if (request_.method == "POST" && !has_length_) return fail(411);
+    if (request_.method == "POST" && request_.content_type == "application/octet-stream") {
+        request_.file_size = body_size_;
+        state_ = State::kComplete;
+        return;
+    }
+    if (body_size_ > kLongestBody) return fail(413);
     state_ = body_size_ == 0 ? State::kComplete : State::kBody;
 }
 

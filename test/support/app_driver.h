@@ -59,7 +59,7 @@ public:
     // Only what the platform has stored survives. The clock keeps running.
     void restart() {
         app_.reset();
-        platform.restart();
+        platform.power_cycle();
         app_ = std::make_unique<App>(platform);
         run_for(200);
     }
@@ -229,7 +229,7 @@ private:
 
     void update() {
         app_->update();
-        if (platform.take_reset()) restart();
+        if (platform.take_reset() || platform.take_restart()) restart();
     }
 
     void type_character(const std::string& character) {

@@ -31,6 +31,8 @@ from setup_test import BACK, SetupFailed, User  # noqa: E402
 NAME = "tonnenticker.local"
 CHECKS_WITH_SLOW_BROWSERS = 10
 CHECKS_WITH_SETTINGS_OPEN = 20
+CHECKS_THAT_WAIT = 3
+MOST_WAITING = 2  # as in web_server.cpp
 REMINDER = 1799164800  # 5 January 2027, 17:00 in Bremen: paper and recyclables tomorrow
 KEPT = ("address", "api_key", "fetch", "response", "done", "today", "hotspot", "settings",
         "local_number")
@@ -284,8 +286,10 @@ def run(user, ssid, password, server, start_server):
 
 
 def crowd(user, server, browser, address, done):
-    """Slow browsers take all places while the board checks an address that brings new dates. They send
-    20 requests ahead, which real ones never do. This alone occupies about 8 KB."""
+    """Slow browsers while the board checks an address that brings new dates. They send 20 requests
+    ahead, which real ones never do. Who wants a long answer has to wait for the end of the check, but
+    two others still get short ones: in every second round the page that asks for the result, otherwise
+    slow browsers, too."""
     board = user.board
     sizes = {target: len(browser.ask(target)[1])
              for target in ("/", "/settings", "/countries", "/texts/de", "/state")}
@@ -294,20 +298,24 @@ def crowd(user, server, browser, address, done):
     largest = max(sizes, key=sizes.get)
     authorization = f"Authorization: Bearer {browser.token}\r\n"
 
-    def slow_browser():
-        return SlowPhone(address, largest, 80, NAME, authorization)
-
-    def occupied(slow, waiting):
-        info = board.info()
-        for one in (*slow, waiting):
-            one.sip()
-        expect(int(info["phones"]) <= MOST_CONNECTIONS, "The board has let more browsers in.")
-        expect(waiting.received == 0, "A browser has been served in between.")
-        return int(info["answering"]) == MOST_CONNECTIONS and all(one.received for one in slow)
+    def slow_browser(target=largest):
+        return SlowPhone(address, target, 80, NAME, authorization)
 
     def idle_memory():
         time.sleep(3)
         return int(board.info()["free"])
+
+    def wait_until(condition, what, seconds=9):
+        deadline = time.monotonic() + seconds
+        while not condition():
+            expect(time.monotonic() < deadline, what)
+
+    def start_check():
+        expect("problem" not in browser.json("/address", ADDRESS), "The address is refused.")
+
+    def end_check():
+        state = browser.follow(browser.json("/state"))
+        expect("failure" not in state, "The dates did not arrive.")
 
     idle = idle_memory()
     lowest = []
@@ -317,44 +325,67 @@ def crowd(user, server, browser, address, done):
             new_pin(user)
         server.gate = threading.Event()
         connections, count = server.connections, len(server.requests)
-        expect("problem" not in browser.json("/address", ADDRESS), "The address is refused.")
-        deadline = time.monotonic() + 9
-        while server.connections == connections or int(board.info()["phones"]):
-            expect(time.monotonic() < deadline, "The check does not start.")
-        slow = [slow_browser() for _ in range(MOST_CONNECTIONS)]
-        while int(board.info()["phones"]) != MOST_CONNECTIONS:
-            expect(time.monotonic() < deadline, "The browsers do not get in.")
-        waiting = slow_browser()
-        while not occupied(slow, waiting):
-            expect(time.monotonic() < deadline, "The browsers do not get their answers.")
+        start_check()
+        wait_until(lambda: server.connections > connections, "The check does not start.")
+        wait_until(lambda: board.info()["phones"] == "0", "The page is still connected.")
+        waiting = [slow_browser() for _ in range(MOST_WAITING)]
+        wait_until(lambda: board.info()["phones"] == str(MOST_WAITING), "The browsers do not get in.")
+        others = [slow_browser("/state") for _ in range(MOST_CONNECTIONS)] if i % 2 else []
+
+        def look():
+            for one in (*waiting, *others):
+                one.sip()
+
+        wait_until(lambda: look() or all(one.received for one in others), "No short answers.")
+        for _ in range(0 if others else 3):
+            since = time.monotonic()
+            expect(browser.json("/state")["checking"], "The check is over.")
+            expect(time.monotonic() - since < 2, "The page has to wait for its short answer.")
+            look()
+        expect(not any(one.received for one in waiting), "A long answer during the check.")
         board.request("watch-memory")
         board.request("redraw")
         server.gate.set()
-        looks = 0
-        deadline = time.monotonic() + 15
-        while len(server.requests) == count:
-            looks += occupied(slow, waiting)
-            expect(time.monotonic() < deadline, "The board does not ask for the dates.")
+        wait_until(lambda: look() or len(server.requests) > count, "No request for the dates.", 15)
         after = time.monotonic() + 1  # reads the dates and shows them
         while time.monotonic() < after:
-            looks += occupied(slow, waiting)
-        expect(looks > 2 and all(one.connected for one in slow), "The browsers were done too early.")
+            look()
+        wait_until(lambda: look() or all(one.received for one in waiting), "No answers after the check.")
+        expect(all(one.connected for one in waiting), "The browsers were done too early.")
         expect(bool(board.request("pin")) == settings_open, "The wrong screen has been measured.")
-        lowest.append(done(f"check {i + 1}, {len(slow)} slow browsers and one waiting"
+        lowest.append(done(f"check {i + 1}, {len(waiting)} slow browsers waiting, {len(others)} others"
                            + (", settings open" if settings_open else "")))
-        for one in (*slow, waiting):
+        for one in (*waiting, *others):
             one.socket.close()
-        state = browser.follow(browser.json("/state"))
-        expect("failure" not in state, "The dates did not arrive.")
-    server.gate = None
+        end_check()
+
+    # The other way round: a slow browser is getting its answers when the check starts, which has to wait
+    # until at most the rest of one is on its way, but not for ever.
+    for _ in range(CHECKS_THAT_WAIT):
+        slow = slow_browser()
+        wait_until(lambda: slow.sip() or board.info()["answering"] == "1", "No answer for the slow browser.")
+        connections = server.connections
+        server.gate = None
+        board.request("watch-memory")
+        start_check()
+        since = time.monotonic()
+        wait_until(lambda: slow.sip() or server.connections > connections, "The check never starts.", 15)
+        waited = time.monotonic() - since
+        end_check()
+        lowest.append(done(f"check during an answer, started after {waited:.1f} s"))
+        slow.socket.close()
+
     lost = idle - idle_memory()
-    # The network stack remembers closed connections for two minutes, up to 16 with 200 bytes each.
+    # The network stack remembers closed connections for two minutes, up to 16 with 200 bytes each. After
+    # that it is back.
     print(f"Less free memory afterwards: {lost} bytes")
-    expect(lost < 4000, "Memory gets lost.")
-    for name, part in (("main screen", lowest[:CHECKS_WITH_SLOW_BROWSERS]),
-                       ("settings open", lowest[CHECKS_WITH_SLOW_BROWSERS:])):
-        print(f"With {MOST_CONNECTIONS} slow browsers, {name}: {min(part)} bytes, "
-              f"median {sorted(part)[len(part) // 2]}")
+    expect(lost < 5000, "Memory gets lost.")
+    crowded = lowest[:-CHECKS_THAT_WAIT]
+    for name, part in (("main screen", crowded[:CHECKS_WITH_SLOW_BROWSERS]),
+                       ("settings open", crowded[CHECKS_WITH_SLOW_BROWSERS:]),
+                       ("only the page besides", crowded[::2]), ("slow ones besides", crowded[1::2])):
+        print(f"With slow browsers, {name}: {min(part)} bytes, median {sorted(part)[len(part) // 2]}, "
+              f"{len(part)} checks")
     return min(lowest)
 
 

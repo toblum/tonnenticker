@@ -121,7 +121,11 @@ void SettingsScreen::build() {
 
 void SettingsScreen::build_list() {
     const Texts& text = texts(setup_.language());
-    add_header(root_, text.settings);
+    add_text(root_, area(kIconButtonSize + 4, 0, 150, kHeaderHeight), {text.settings},
+             {&font_condensed_22}, kInk);
+    add_text(root_, area(204, 0, kScreenWidth - 204 - 12, kHeaderHeight),
+             {(text.version + (" " + platform_.firmware().version)).c_str()},
+             {&font_condensed_17, &font_condensed_14}, kSoftInk, LV_TEXT_ALIGN_RIGHT);
     add_header_button(root_, 0, kIconBack, kClose);
     lv_obj_t* list = add_list(root_);
     int top = kMargin;

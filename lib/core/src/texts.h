@@ -196,6 +196,26 @@ struct Texts {
     const char* check_outdated;
     const char* no_encryption;
     const char* no_contact_home_hint;
+    // Updates, at the display and on the web page
+    const char* choose_file;
+    const char* version;
+    const char* update_title;
+    const char* update_hint;
+    const char* install;
+    const char* installing;
+    const char* checking_update;
+    const char* keep_plugged_in;
+    const char* restarting;
+    const char* update_no_firmware;
+    const char* update_other_firmware;
+    const char* update_too_large;
+    const char* update_damaged;
+    const char* update_interrupted;
+    const char* update_logged_out;
+    const char* update_unclear;
+    const char* update_trial;
+    const char* update_done;
+    const char* update_returned;
 
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name
 };

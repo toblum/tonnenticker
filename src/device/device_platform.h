@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "board.h"
+#include "firmware_slot.h"
 #include "hotspot_dns.h"
 #include "https_request.h"
 #include "local_name.h"
@@ -40,12 +41,21 @@ public:
     bool start_hotspot(const std::string& ssid, const std::string& password) override;
     void stop_hotspot() override;
     bool serve_web(const WebHandler& handler) override;
+    bool sends_much() override { return web_server_ && web_server_->sends_much(); }
     std::optional<HomeAddress> home_address() override;
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {
         return http_.poll(receiver);
     }
     Touch touch() override;
+    Firmware firmware() override { return firmware_.running(); }
+    void confirm_firmware() override { firmware_.confirm(); }
+    size_t firmware_limit() override { return firmware_.limit(); }
+    bool start_firmware(size_t size) override { return firmware_.start(size); }
+    bool write_firmware(std::string_view piece) override { return firmware_.write(piece); }
+    FirmwareResult finish_firmware() override { return firmware_.finish(); }
+    void cancel_firmware() override { firmware_.cancel(); }
+    void restart() override;
     void draw(const Area& area, const uint16_t* pixels) override;
     void set_rotated(bool rotated) override;
     void set_led(Color color) override;
@@ -94,6 +104,7 @@ private:
     void close_servers();
 
     Display display_;
+    FirmwareSlot firmware_;
     Preferences storage_;
     WifiConnection wifi_;
     HttpsRequest http_;

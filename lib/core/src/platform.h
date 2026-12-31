@@ -82,6 +82,8 @@ struct WebRequest {
     std::string body = {};
     std::string authorization = {};
     uint32_t peer = 0;  // the IPv4 address of the client
+    // Of a file ("application/octet-stream"), which is still to come: too large for the memory.
+    std::optional<size_t> file_size = {};
 };
 
 // Where browsers in the network at home find the device.
@@ -92,11 +94,49 @@ struct HomeAddress {
     bool operator==(const HomeAddress& other) const { return name == other.name && ip == other.ip; }
 };
 
+struct WebResponse;
+
+// Takes a file from a browser piece by piece.
+class WebReceiver {
+public:
+    virtual ~WebReceiver() = default;
+    // Whether it can take something right now. The client waits as long as it cannot.
+    virtual bool ready() = 0;
+    // False if it wants no more. The rest is thrown away then.
+    virtual bool write(std::string_view piece) = 0;
+    // The whole file has arrived, or as much as it wanted. This is the answer to the request.
+    virtual WebResponse finish() = 0;
+    // Instead of finish(): the client has gone or takes too long.
+    virtual void cancel() = 0;
+};
+
 struct WebResponse {
     int status = 200;
     std::string_view headers = {};  // constant, each line with "\r\n" at the end
     std::string body = {};
     std::string_view file = {};  // constant, sent instead of the body
+    // Only for a request with `file_size`, and then instead of all the rest: gets the file. Has to
+    // live as long as the web server.
+    WebReceiver* receiver = nullptr;
+    // Instead of all the rest: no answer yet. The web server asks again with the same request.
+    bool later = false;
+};
+
+// The firmware that is running right now.
+struct Firmware {
+    enum class State {
+        kProven,
+        kOnTrial,   // new; without confirm_firmware() the next restart leads back to the one before
+        kReturned,  // the one before a newer one that has not proven itself
+    };
+    std::string version;  // "1.2.3" or "unreleased"
+    State state;
+};
+
+enum class FirmwareResult {
+    kInstalled,  // starts next
+    kDamaged,
+    kNotStored,  // the flash does not work
 };
 
 using WebHandler = std::function<WebResponse(const WebRequest&)>;
@@ -165,6 +205,9 @@ public:
     // is on, only devices in it can reach the server, otherwise only those in the network at home.
     // False while web or name server do not run; just after the start that may take a moment.
     virtual bool serve_web(const WebHandler& handler) = 0;
+    // Whether an answer that takes much memory is on its way. That ends after some seconds, however
+    // slow the client is.
+    virtual bool sends_much() = 0;
 
     // Nothing without a connection. The name works while serve_web() is being called.
     virtual std::optional<HomeAddress> home_address() = 0;
@@ -195,6 +238,21 @@ public:
     // What the light sensor sees, from 0 to 4095. A smaller number means more light: in the dark it is
     // several thousand, in daylight exactly 0.
     virtual int light() = 0;
+
+    virtual Firmware firmware() = 0;
+    virtual void confirm_firmware() = 0;
+
+    // Writes a new firmware into the slot that is not running, at most of this size. Until
+    // finish_firmware() has returned kInstalled, the running one stays in charge, whatever happens. That
+    // checks the whole image as it is in the flash with the hash inside, and that nothing follows it.
+    // It may block for some seconds.
+    virtual size_t firmware_limit() = 0;
+    virtual bool start_firmware(size_t size) = 0;
+    virtual bool write_firmware(std::string_view piece) = 0;
+    virtual FirmwareResult finish_firmware() = 0;
+    virtual void cancel_firmware() = 0;  // also if nothing has been started
+
+    virtual void restart() = 0;
 
     // The serial line over USB: what has arrived since the last call, and what to send. Both can
     // carry anything, not only text. Others write their logs there, too.
