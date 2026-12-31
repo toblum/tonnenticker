@@ -37,7 +37,7 @@ RELAY_PORT = 8443
 ADDRESS = '{"street":"Am Markt","houseNumber":"21","zip":"28195","city":"Bremen","country":"DE"}'
 # For a second server, a larger record or a longer list of networks
 MEMORY_RESERVE = 20 * 1024
-LONGEST_EXTRA_PAUSE_MS = 100  # compared with redrawing the screen without a request
+LONGEST_PAUSE_MS = 500  # of the app, while it redraws the whole screen during a request
 
 
 class Chain:
@@ -259,7 +259,7 @@ class NetworkTest(unittest.TestCase):
         # Closed TCP connections stay in memory for two minutes, also those of relay and web server.
         self.assertGreater(int(after["free"]), int(before["free"]) - 8 * 1024, "memory is lost")
         self.assertGreater(lowest["low_free"], MEMORY_RESERVE)
-        self.assertLess(longest["pause_ms"], int(before["pause_ms"]) + LONGEST_EXTRA_PAUSE_MS)
+        self.assertLess(longest["pause_ms"], LONGEST_PAUSE_MS)
 
     def assert_refused(self, url):
         connections = self.server.connections

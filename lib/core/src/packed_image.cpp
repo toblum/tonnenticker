@@ -36,27 +36,37 @@ struct Unpacker {
         picture.data_size = image.header.w;
     }
 
-    bool unpack_row() {
-        const int width = picture.header.w;
-        for (int x = 0; x < width;) {
+    // Passes over this many values, and writes them if there is somewhere to. False at the end.
+    bool take(int size, uint8_t* target) {
+        while (size > 0) {
             if (left == 0) {
                 if (repeats) ++next;
                 if (end - next < 2) return false;
                 repeats = *next < 128;
                 left = *next++ & 127;
             }
-            const int count = std::min(left, width - x);
-            if (repeats) {
-                std::memset(row + x, *next, count);
-            } else {
-                if (end - next < count) return false;
-                std::memcpy(row + x, next, count);
-                next += count;
+            const int count = std::min(left, size);
+            if (!repeats && end - next < count) return false;
+            if (target) {
+                if (repeats) {
+                    std::memset(target, *next, count);
+                } else {
+                    std::memcpy(target, next, count);
+                }
+                target += count;
             }
+            if (!repeats) next += count;
             left -= count;
-            x += count;
+            size -= count;
         }
-        ++next_row;
+        return true;
+    }
+
+    // Images are drawn in strips, each from the first row on. So those above have to pass quickly.
+    bool unpack_row(int wanted) {
+        const int width = picture.header.w;
+        if (!take((wanted - next_row) * width, nullptr) || !take(width, row)) return false;
+        next_row = wanted + 1;
         return true;
     }
 };
@@ -84,9 +94,7 @@ lv_result_t read_row(lv_image_decoder_t*, lv_image_decoder_dsc_t* source, const 
     const bool first = delivered->y1 == LV_COORD_MIN;
     const int row = first ? wanted->y1 : delivered->y1 + 1;
     if (row > wanted->y2) return LV_RESULT_INVALID;
-    while (unpacker->next_row <= row) {
-        if (!unpacker->unpack_row()) return LV_RESULT_INVALID;
-    }
+    if (!unpacker->unpack_row(row)) return LV_RESULT_INVALID;
     lv_area_set(delivered, 0, row, unpacker->picture.header.w - 1, row);
     source->decoded = &unpacker->picture;
     return LV_RESULT_OK;
