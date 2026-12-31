@@ -192,7 +192,7 @@ python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei
 
 ### Einstellungen im Heimnetz
 
-`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zehnmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während das Gerät neue Termine abruft und anzeigt, zwei langsame Browser auf lange Antworten warten und entweder die Seite das Ergebnis abfragt oder zwei weitere langsame Browser kurze Antworten holen. Bei drei weiteren Prüfungen bekommt schon vorher ein langsamer Browser seine Antwort:
+`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zwanzigmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während das Gerät neue Termine abruft und anzeigt, zwei langsame Browser auf lange Antworten warten und entweder die Seite das Ergebnis abfragt oder zwei weitere langsame Browser kurze Antworten holen. Bei der Hauptansicht speichert dabei auch jemand eine Änderung. Bei drei weiteren Prüfungen bekommt schon vorher ein langsamer Browser seine Antwort:
 
 ```sh
 python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa drei Minuten
