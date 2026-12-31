@@ -60,19 +60,21 @@ private:
 };
 
 // A new firmware has to prove itself, or the next restart leads back to the one before. It has done so
-// as soon as the app has been running for a while and can be updated again.
+// as soon as the app has been running and could be updated again for a while.
 class FirmwareTrial {
 public:
     explicit FirmwareTrial(Platform& platform)
         : platform_(platform), since_ms_(platform.uptime_ms()),
           running_(platform.firmware().state == Firmware::State::kOnTrial) {}
 
-    // Call continuously. `web_works`: the page can be reached, or there is no network anyway.
+    // Call continuously. `web_works`: the page can be reached, or there is no network anyway. This must
+    // hold all the time. A single moment is not enough: without a page the device restarts at last, and
+    // then the network is the first to go, while the app is still running.
     void update(bool web_works);
 
 private:
     Platform& platform_;
-    const uint32_t since_ms_;
+    uint32_t since_ms_;
     bool running_;
 };
 

@@ -274,6 +274,10 @@ static void test_a_firmware_without_a_working_page_does_not_stay() {
     app.install("1.4.0");
     app.platform.set_hotspot_works(true, false);
     app.run_for(60 * 1000);
+    // The WiFi goes away for a moment, as it does in the middle of every restart.
+    app.platform.set_online(false);
+    app.run_for(50);
+    app.platform.set_online(true);
     app.platform.set_hotspot_works(true, true);
     app.restart();
     assert_contains(app.state(), "\"returned\":true");

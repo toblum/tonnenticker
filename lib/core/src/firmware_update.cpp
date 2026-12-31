@@ -120,7 +120,9 @@ void FirmwareUpdate::update() {
 }
 
 void FirmwareTrial::update(bool web_works) {
-    if (!running_ || !web_works || platform_.uptime_ms() - since_ms_ < kTrialMs) return;
+    const uint32_t now_ms = platform_.uptime_ms();
+    if (!web_works) since_ms_ = now_ms;
+    if (!running_ || now_ms - since_ms_ < kTrialMs) return;
     platform_.confirm_firmware();
     running_ = false;
 }
