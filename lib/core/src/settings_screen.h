@@ -2,7 +2,6 @@
 
 #include <lvgl.h>
 
-#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -12,41 +11,60 @@
 
 namespace tonnenticker {
 
-// The settings at the display: a list of what there is to know and to do. Most of it is done in the
-// browser, so it says where to find the page and shows the PIN for it.
+// The settings at the display: a plain list of what there is to know and to do. Most of it is done in
+// the browser, so it says where to find the page and shows the PIN for it.
 class SettingsScreen {
 public:
     SettingsScreen(lv_obj_t* parent, Setup& setup, WebLogin& login, Platform& platform);
-    ~SettingsScreen() { lv_obj_delete(root_); }
+    ~SettingsScreen();
     SettingsScreen(const SettingsScreen&) = delete;
     SettingsScreen& operator=(const SettingsScreen&) = delete;
 
-    // Cheap when nothing visible changes, so it can be called continuously.
+    // Call continuously.
     void show();
 
-    // Left by the user or untouched for a while, or the PIN has been used or has expired.
+    // Whether the user has left the list, or its PIN has been used or has expired.
     bool closed() const { return closed_; }
+    // Not the question whether to erase everything.
+    bool shows_list() const { return page_ == Page::kList; }
+    // Whether they want another network. The setup is at that step then.
+    bool wifi_wanted() const { return wifi_wanted_; }
 
 private:
-    // What a button does.
-    enum Action : int {
-        kBack = 1,
+    enum class Page { kList, kReset, kResetFailed };
+    struct Hold {
+        uint32_t since_ms;
+        uint32_t seen_ms;  // latest
+        bool is_long_enough() const;
     };
+    enum Action : int { kClose = 1, kChangeWifi, kAskReset, kBackToList };
 
+    void execute(int action);
     void build();
-    void add_info(const char* name, const std::string& value);
+    void build_list();
+    void add_info(lv_obj_t* list, int top, const char* name, const std::string& value);
+    void build_reset();
+    // The finger on the button that erases everything. It has to stay long enough and then be lifted
+    // there.
+    static void follow_finger(lv_event_t* event);
+    void show_reset_progress();
 
     Setup& setup_;
     WebLogin& login_;
     Platform& platform_;
     lv_obj_t* const root_;
-    lv_obj_t* list_ = nullptr;
-    int top_ = 0;  // where the next row of the list goes
     int tapped_ = 0;  // since the last call of show()
     bool closed_ = false;
-    uint32_t touched_at_ms_;
-    std::optional<HomeAddress> shown_address_;
-    bool built_ = false;
+    bool wifi_wanted_ = false;
+    Page page_ = Page::kList;
+    std::optional<Page> shown_;
+    std::optional<HomeAddress> shown_address_;  // in the list
+    lv_obj_t* reset_button_ = nullptr;  // on the page kReset
+    lv_obj_t* reset_progress_ = nullptr;
+    lv_obj_t* hold_text_ = nullptr;
+    lv_obj_t* let_go_text_ = nullptr;
+    std::optional<Hold> hold_;
+    bool reset_confirmed_ = false;
 };
 
 }  // namespace tonnenticker

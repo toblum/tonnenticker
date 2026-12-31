@@ -42,6 +42,14 @@ bool PcPlatform::save(const char* key, std::string_view value) {
     return true;
 }
 
+bool PcPlatform::factory_reset() {
+    if (storage_broken_) return false;
+    stored_.clear();
+    stored_ssid_.clear();
+    reset_ = true;
+    return true;
+}
+
 const PcNetwork* PcPlatform::find_network(const std::string& ssid) const {
     for (const PcNetwork& network : networks_) {
         if (network.ssid == ssid) return &network;
@@ -79,11 +87,13 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
 }
 
 bool PcPlatform::serve_web(const WebHandler& handler) {
-    if (hotspot_ ? !servers_work_ : !online()) return false;
+    if (!servers_work_ || (!hotspot_ && !online())) return false;
     if (web_request_) {
         web_response_ = handler(*web_request_);
-        if (!file_.empty()) file_receiver_ = std::exchange(web_response_->receiver, nullptr);
-        if (file_receiver_) web_response_.reset();
+        if (std::exchange(file_announced_, false) && web_response_->receiver) {
+            file_receiver_ = web_response_->receiver;
+            web_response_.reset();
+        }
     }
     web_request_.reset();
     pass_file_on();
@@ -92,6 +102,7 @@ bool PcPlatform::serve_web(const WebHandler& handler) {
 
 void PcPlatform::send_file(WebRequest request, std::string file, size_t stop_after) {
     request.file_size = file.size();
+    file_announced_ = true;
     file_ = std::move(file);
     file_sent_ = 0;
     file_stop_ = stop_after;

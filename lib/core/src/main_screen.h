@@ -26,28 +26,31 @@ public:
 
     // Cheap when nothing visible changes, so it can be called continuously.
     // Returns whether anything did, including reminder(). `outdated_since` is the last update if
-    // it was so long ago that the user should know.
+    // it was so long ago that the user should know, `offline` whether the same is true of the WiFi.
     bool show(std::optional<std::time_t> utc_time,
-              std::optional<std::time_t> outdated_since = std::nullopt);
+              std::optional<std::time_t> outdated_since = std::nullopt, bool offline = false);
 
     // Call this instead while something else is on the screen, so that reminder() stays right. Returns
     // whether anything has changed.
     bool follow(std::optional<std::time_t> utc_time);
 
-    const Schedule& schedule() const { return schedule_; }
-    void set_schedule(Schedule schedule);
+    // Makes room for another screen until the next call of show(). The dates remain.
+    void hide();
+
+    // Shows other settings or the other language from now on.
+    void configure(Language language, const Settings& settings);
+    void set_language(Language language);
 
     // Forgets the dates and what is done, for another address.
     void start_over();
 
-    // Shows other settings or the other language from now on.
-    void configure(Language language, const Settings& settings);
+    // What the user has asked for since the last call by tapping where nothing else happens, or on
+    // the notice about the WiFi.
+    enum class Wish { kNone, kSettings, kChangeWifi };
+    Wish take_wish() { return std::exchange(wish_, Wish::kNone); }
 
-    // Whether somebody has tapped on a free spot, once. That leads to the settings.
-    bool take_settings_tap() { return std::exchange(settings_tapped_, false); }
-
-    // Frees what is on the screen, so that something else can be there. The next show() brings it back.
-    void hide();
+    const Schedule& schedule() const { return schedule_; }
+    void set_schedule(Schedule schedule);
 
     // The collection to be put out now, or null.
     const Collection* reminder() const {
@@ -65,6 +68,7 @@ private:
     void add_headline(const Agenda::Entry& entry);
     void add_done_button(const Agenda::Entry& entry);
     std::string notice() const;
+    void add_wifi_notice(const lv_area_t& area);
     void add_card(int index, const Agenda::Entry& entry);
 
     lv_obj_t* parent_;
@@ -78,10 +82,12 @@ private:
     std::optional<std::time_t> minute_;
     std::optional<Day> today_;
     std::optional<Day> outdated_since_;
+    bool offline_ = false;
+    lv_obj_t* wifi_notice_ = nullptr;
+    Wish wish_ = Wish::kNone;
     Agenda agenda_;
-    bool settings_tapped_ = false;
     std::optional<Day> toggled_;  // tapped since the last call of show()
-    std::optional<uint32_t> toggled_at_ms_;
+    std::optional<uint32_t> toggled_at_ms_;  // latest
 };
 
 }  // namespace tonnenticker

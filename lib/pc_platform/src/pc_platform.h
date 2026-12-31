@@ -52,6 +52,8 @@ public:
     void set_online(bool online) { online_ = online; }
     // Comes next, then others.
     void set_random(uint32_t number) { random_ = number; }
+    // Whether the app has erased everything since the last call. Then it has to be restarted.
+    bool take_reset() { return std::exchange(reset_, false); }
     // What a restart does to the platform: a running request and the hotspot are lost. Also what the boot
     // loader does: it starts a new firmware once, and again only if that has proven itself.
     void power_cycle() {
@@ -76,7 +78,7 @@ public:
         std::string ssid;
         std::string password;
     };
-    // Lets the start of the hotspot or of its servers fail from now on.
+    // Lets the start of the hotspot or of any server fail from now on.
     void set_hotspot_works(bool network, bool servers) {
         hotspot_works_ = network;
         servers_work_ = servers;
@@ -107,6 +109,7 @@ public:
     std::optional<std::time_t> utc_time() override;
     bool load(const char* key, const Receiver& receiver) override;
     bool save(const char* key, std::string_view value) override;
+    bool factory_reset() override;
     void set_led(Color color) override { led_ = color; }
     uint32_t random() override { return std::exchange(random_, random_ * 1664525 + 1013904223); }
     bool online() override { return online_.value_or(find_network(stored_ssid_) != nullptr); }
@@ -157,6 +160,7 @@ private:
     std::optional<std::time_t> time_;
     std::map<std::string, std::string> stored_;
     bool storage_broken_ = false;
+    bool reset_ = false;
     std::optional<int> writes_left_;
     int failing_write_ = -1;
     std::vector<PcNetwork> networks_;
@@ -182,6 +186,7 @@ private:
     std::optional<size_t> slot_works_until_;
     bool slot_damages_ = false;
     bool restart_wanted_ = false;
+    bool file_announced_ = false;  // by the request that waits for the app
     std::string file_;  // from the browser
     size_t file_sent_ = 0;
     size_t file_stop_ = 0;

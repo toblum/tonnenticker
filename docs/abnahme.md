@@ -50,6 +50,15 @@ Ein Handy konnte bisher niemand testen, nur Seite und Ablauf mit einem Browser a
 - [ ] Mit VoiceOver oder TalkBack ist die Seite verständlich, auch Meldungen werden vorgelesen.
 - [ ] An einem Windows-Laptop oder in Firefox öffnet sich die Seite ebenfalls.
 
+## Einstellungen und Zurücksetzen
+
+Mit eingerichtetem Gerät:
+
+- [ ] Antippen einer freien Stelle öffnet die Einstellungen. Beim normalen Bedienen passiert das nicht ungewollt, auch nicht neben „Abholung erledigt“.
+- [ ] „WLAN ändern“ und zurück: Termine und Verbindung sind noch da.
+- [ ] Router für eine Viertelstunde ausschalten: „WLAN getrennt“ erscheint neben den Terminen und verschwindet von selbst, wenn der Router wieder läuft.
+- [ ] Ganz zuletzt: Beim Zurücksetzen lässt sich der rote Button gut drei Sekunden halten und füllt sich dabei sichtbar. Dann steht dort „Jetzt loslassen“. Wegziehen löscht nichts, Loslassen schon: Das Gerät fragt nach der Sprache.
+
 ## Einstellungen im Heimnetz
 
 Mit einem eingerichteten Gerät und einem Handy oder Rechner im selben WLAN:

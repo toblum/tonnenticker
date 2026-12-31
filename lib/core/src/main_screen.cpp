@@ -33,15 +33,14 @@ std::optional<Day> load_today(Platform& platform) {
 constexpr uint32_t kSky = 0xDCE9F1;
 constexpr uint32_t kHouses = 0x9DB7C6;
 
+constexpr uint32_t kDoubleTapMs = 1000;
+
 constexpr int kStreetTop = 115;
 constexpr int kCardTop = 150;
 constexpr int kCardWidth = (kScreenWidth - 4 * kMargin) / 3;
 constexpr int kCardHeight = kScreenHeight - 3 - kCardTop;
-constexpr size_t kCards = 3;
+constexpr int kCards = 3;
 constexpr size_t kMaxCardRows = 4;
-
-// The second tap of a double tap may hit a free spot of the new picture.
-constexpr uint32_t kDoubleTapMs = 1000;
 
 constexpr int card_x(int index) { return kMargin + index * (kCardWidth + kMargin); }
 
@@ -64,13 +63,15 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
         [](lv_event_t* event) {
             // The tapped object must not vanish during the event, so show() does the rest.
             auto* self = static_cast<MainScreen*>(lv_event_get_user_data(event));
-            if (!self->built_) return;  // the tap belongs to what is shown instead
-            if (const std::optional<Day> day = toggled_day(event)) {
+            if (!self->built_) return;  // meant for the screen shown instead
+            if (lv_event_get_target_obj(event) == self->wifi_notice_) {
+                self->wish_ = Wish::kChangeWifi;
+            } else if (const std::optional<Day> day = toggled_day(event)) {
                 self->toggled_ = day;
                 self->toggled_at_ms_ = lv_tick_get();
             } else if (!self->toggled_at_ms_ ||
                        lv_tick_elaps(*self->toggled_at_ms_) > kDoubleTapMs) {
-                self->settings_tapped_ = true;
+                self->wish_ = Wish::kSettings;
             }
         },
         LV_EVENT_CLICKED, this);
@@ -101,6 +102,13 @@ void MainScreen::color_bins() {
 
 void MainScreen::hide() {
     lv_obj_clean(parent_);
+    wifi_notice_ = nullptr;
+    built_ = false;
+}
+
+void MainScreen::set_language(Language language) {
+    if (text_ == &texts(language)) return;
+    text_ = &texts(language);
     built_ = false;
 }
 
@@ -115,13 +123,13 @@ bool MainScreen::follow(std::optional<std::time_t> utc_time) {
 }
 
 bool MainScreen::show(std::optional<std::time_t> utc_time,
-                      std::optional<std::time_t> outdated_since) {
+                      std::optional<std::time_t> outdated_since, bool offline) {
     std::optional<Day> outdated_day;
     if (outdated_since) outdated_day = local_time(*outdated_since).day;
-    if (built_ && is_planned(utc_time) && outdated_day == outdated_since_) return false;
     const bool changed = !is_planned(utc_time) && plan_again(utc_time);
-    if (built_ && !changed && outdated_day == outdated_since_) return false;
+    if (built_ && !changed && outdated_day == outdated_since_ && offline == offline_) return false;
     outdated_since_ = outdated_day;
+    offline_ = offline;
     built_ = true;
     rebuild();
     return true;
@@ -170,6 +178,7 @@ void MainScreen::toggle(Day day) {
 
 void MainScreen::rebuild() {
     lv_obj_clean(parent_);
+    wifi_notice_ = nullptr;
     const std::vector<Agenda::Entry>& entries = agenda_.entries;
     if (agenda_.reminding) {
         build_reminder(parent_, agenda_, *today_, *text_);
@@ -185,24 +194,42 @@ void MainScreen::rebuild() {
         } else {
             add_message(notice.c_str(), "");
         }
+        if (offline_) add_wifi_notice(area(60, 194, kScreenWidth - 120, 42));
         return;
     }
     add_headline(entries[0]);
     add_bins(parent_, entries[0].collection.bins, kStreetTop, kLargeBinSize, 47, *text_);
-    // A notice takes the place of the last card.
-    const size_t cards = notice.empty() ? kCards : kCards - 1;
-    for (size_t i = 1; i < entries.size() && i <= cards; ++i) add_card(i - 1, entries[i]);
+    // Each notice takes the place of a card, starting with the last one.
+    int cards = kCards;
+    const auto next_place = [&cards] {
+        return area(card_x(--cards), kCardTop, kCardWidth, kCardHeight);
+    };
+    if (offline_) add_wifi_notice(next_place());
     if (!notice.empty()) {
-        add_text(parent_, area(card_x(kCards - 1), kCardTop, kCardWidth, kCardHeight),
-                 {notice.c_str()}, {&font_condensed_17, &font_condensed_14}, kSoftOnStreet,
-                 LV_TEXT_ALIGN_CENTER);
+        add_text(parent_, next_place(), {notice.c_str()}, {&font_condensed_17, &font_condensed_14},
+                 kSoftOnStreet, LV_TEXT_ALIGN_CENTER);
+    }
+    for (int i = 1; i < static_cast<int>(entries.size()) && i <= cards; ++i) {
+        add_card(i - 1, entries[i]);
     }
     if (entries.size() == 1) {
-        const int right = notice.empty() ? kScreenWidth : card_x(kCards - 1);
-        add_text(parent_, area(20, kCardTop, right - 40, kCardHeight),
-                 {text_->no_further_dates}, {&font_condensed_17}, kSoftOnStreet,
+        const int right = cards == kCards ? kScreenWidth : card_x(cards);
+        const int margin = cards == 1 ? 6 : 20;
+        add_text(parent_, area(margin, kCardTop, right - 2 * margin, kCardHeight),
+                 {text_->no_further_dates}, {&font_condensed_17, &font_condensed_14}, kSoftOnStreet,
                  LV_TEXT_ALIGN_CENTER);
     }
+}
+
+// Leads to the setup, without which only a restart would help after a change of the router.
+void MainScreen::add_wifi_notice(const lv_area_t& box) {
+    wifi_notice_ = add_button(parent_, box, kCard);
+    const int width = lv_area_get_width(&box) - 8;
+    const int half = lv_area_get_height(&box) / 2;
+    add_text(wifi_notice_, area(4, 0, width, half), {text_->wifi_offline},
+             {&font_condensed_17, &font_condensed_14}, kInk, LV_TEXT_ALIGN_CENTER);
+    add_text(wifi_notice_, area(4, half, width, half - 2), {text_->tap_to_change},
+             {&font_condensed_14}, kSoftInk, LV_TEXT_ALIGN_CENTER);
 }
 
 void MainScreen::add_scenery() {
@@ -213,10 +240,11 @@ void MainScreen::add_scenery() {
 
 void MainScreen::add_message(const char* message, const char* hint) {
     add_silhouette(parent_, cat_image, 224, kStreetTop - 1, kInk);
-    add_text(parent_, area(20, kStreetTop, kScreenWidth - 40, 76), {message},
+    const int middle = offline_ ? 168 : 190;  // the notice about the WiFi needs the rest
+    add_text(parent_, area(20, kStreetTop, kScreenWidth - 40, middle - kStreetTop), {message},
              {&font_condensed_22, &font_condensed_17}, kOnStreet, LV_TEXT_ALIGN_CENTER);
     if (*hint) {
-        add_text(parent_, area(20, 190, kScreenWidth - 40, 40), {hint},
+        add_text(parent_, area(20, middle, kScreenWidth - 40, offline_ ? 25 : 40), {hint},
                  {&font_condensed_17, &font_condensed_14}, kSoftOnStreet, LV_TEXT_ALIGN_CENTER);
     }
 }

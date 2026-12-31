@@ -246,6 +246,7 @@ static void test_a_double_tap_marks_as_done_only_once() {
     AppDriver app(utc(2027, 1, 5, 18, 0), bremen());
     app.tap(Point{160, 199});
     app.tap(Point{160, 199});
+    app.tap(Point{160, 20});  // or whatever is there now
     ASSERT_SHOWS(app, "Erledigt");
 }
 

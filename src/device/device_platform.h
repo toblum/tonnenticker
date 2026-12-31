@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "board.h"
+#include "firmware_slot.h"
 #include "hotspot_dns.h"
 #include "https_request.h"
 #include "local_name.h"
@@ -27,6 +28,7 @@ public:
     std::optional<std::time_t> utc_time() override { return NetworkClock::utc_time(); }
     bool load(const char* key, const Receiver& receiver) override;
     bool save(const char* key, std::string_view value) override;
+    bool factory_reset() override;
     uint32_t random() override { return esp_random(); }
     bool online() override { return wifi_.online(); }
     void start_wifi_scan() override { wifi_.start_scan(); }
@@ -45,6 +47,14 @@ public:
         return http_.poll(receiver);
     }
     std::optional<Point> touch() override;
+    Firmware firmware() override { return firmware_.running(); }
+    void confirm_firmware() override { firmware_.confirm(); }
+    size_t firmware_limit() override { return firmware_.limit(); }
+    bool start_firmware(size_t size) override { return firmware_.start(size); }
+    bool write_firmware(std::string_view piece) override { return firmware_.write(piece); }
+    FirmwareResult finish_firmware() override { return firmware_.finish(); }
+    void cancel_firmware() override { firmware_.cancel(); }
+    void restart() override;
     void draw(const Area& area, const uint16_t* pixels) override;
     void set_led(Color color) override;
     std::string read_usb() override;
@@ -77,6 +87,8 @@ public:
     const WebServer* web_server() const { return web_server_.get(); }
     // From now on another server gets all requests, for example "https://127.0.0.1:8443".
     void set_stand_in(const std::string& server) { stand_in_ = server; }
+    // To the app it looks as if so much time had passed.
+    void skip_time(uint32_t ms) { skipped_ms_ += ms; }
     // Replaces the real touch until called with nothing.
     void simulate_touch(std::optional<Point> point) { simulated_touch_ = point; }
 #endif
@@ -86,22 +98,25 @@ private:
     void close_servers();
 
     Display display_;
+    FirmwareSlot firmware_;
     Preferences storage_;
     WifiConnection wifi_;
     HttpsRequest http_;
     bool hotspot_ = false;
     std::string web_address_;  // where the servers below are, empty if there are none
     std::unique_ptr<WebServer> web_server_;
-    std::unique_ptr<HotspotDns> dns_;       // in the hotspot
+    std::unique_ptr<HotspotDns> dns_;        // in the hotspot
     std::unique_ptr<LocalName> local_name_;  // at home
-    int local_number_ = 0;                  // stored
+    int local_number_ = 0;                   // stored
+    std::optional<Point> last_touch_;        // until the finger has left
+    uint32_t touched_at_ms_ = 0;
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
+    uint32_t skipped_ms_ = 0;
     std::string stand_in_;
     std::unique_ptr<WebServer> other_web_server_;
     std::unique_ptr<HotspotDns> other_dns_;
     std::optional<Point> simulated_touch_;
-    bool was_touched_ = false;
     bool report_touches_ = false;
 #endif
 };

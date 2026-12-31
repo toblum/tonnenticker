@@ -68,11 +68,12 @@ lv_obj_t* add_list(lv_obj_t* root) {
     return list;
 }
 
-lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, int text_left) {
+lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, int text_left,
+                       int text_right) {
     lv_obj_t* row = add_action_button(
         list, area(kMargin, top, kScreenWidth - 3 * kMargin, kRowHeight - kMargin), action,
         nullptr);
-    add_text(row, area(text_left, 0, 272 - text_left, kRowHeight - kMargin), {text},
+    add_text(row, area(text_left, 0, text_right - text_left, kRowHeight - kMargin), {text},
              {&font_condensed_17, &font_condensed_14}, kInk);
     return row;
 }

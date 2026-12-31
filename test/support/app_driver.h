@@ -78,15 +78,27 @@ public:
     void run_for(uint32_t ms) {
         for (uint32_t passed = 0; passed < ms; passed += 5) {
             platform.advance(5);
-            app_->update();
+            update();
         }
+    }
+
+    // The app does not run for so long.
+    void stall(uint32_t ms) { platform.advance(ms); }
+
+    // The same in larger steps, for some minutes.
+    void pass_seconds(int seconds) {
+        for (int i = 0; i < seconds * 4; ++i) {
+            platform.advance(250);
+            update();
+        }
+        run_for(200);
     }
 
     // For long periods: the app only runs every ten seconds.
     void pass_hours(double hours) {
         for (int i = 0; i < hours * 360; ++i) {
             platform.advance(10000);
-            app_->update();
+            update();
         }
         run_for(200);
     }
@@ -126,6 +138,7 @@ public:
             if (!is_drawn(label)) return "not on the screen: " + text;
             const lv_area_t area = coords(label);
             const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+            if (has_missing_character(text, font)) return "not in the font: " + text;
             lv_point_t needed;
             lv_text_get_size(&needed, text.c_str(), font, 0, 0, lv_area_get_width(&area),
                              LV_TEXT_FLAG_NONE);
@@ -175,6 +188,22 @@ public:
         run_for(1000);
     }
 
+    // Leaves the finger there. Returns where that is.
+    Point press(const std::string& text) {
+        const std::optional<lv_point_t> found = locate(text);
+        TEST_ASSERT_TRUE_MESSAGE(found, ("Nothing to press: " + text).c_str());
+        const Point point{found->x, found->y};
+        platform.press(point);
+        return point;
+    }
+
+    void hold(const std::string& text, uint32_t ms) {
+        press(text);
+        run_for(ms);
+        platform.release();
+        run_for(300);
+    }
+
     // Finds each character on the pages of the keyboard.
     void type(const std::string& text) {
         for (size_t i = 0; i < text.size();) {
@@ -194,6 +223,11 @@ public:
 
 private:
     static inline std::unique_ptr<App> app_;
+
+    void update() {
+        app_->update();
+        if (platform.take_reset() || platform.take_restart()) restart();
+    }
 
     void type_character(const std::string& character) {
         if (!locate(character) && locate("abc")) tap("abc");
@@ -238,6 +272,20 @@ private:
         return nullptr;
     }
 
+    static bool has_missing_character(const std::string& text, const lv_font_t* font) {
+        for (size_t i = 0; i < text.size();) {
+            const auto lead = static_cast<uint8_t>(text[i++]);
+            uint32_t letter = lead < 0x80 ? lead : lead < 0xE0 ? lead & 0x1F : lead & 0x0F;
+            while (i < text.size() && (text[i] & 0xC0) == 0x80) letter = letter << 6 | (text[i++] & 0x3F);
+            lv_font_glyph_dsc_t glyph;
+            if (letter >= ' ' && (!lv_font_get_glyph_dsc(font, &glyph, letter, 0) ||
+                                  glyph.is_placeholder)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Outside of a list, or cut by its edge
     static bool is_scrolled_away(lv_obj_t* label) {
         for (lv_obj_t* list = lv_obj_get_parent(label); list; list = lv_obj_get_parent(list)) {
@@ -266,6 +314,6 @@ private:
 }  // namespace tonnenticker
 
 #define ASSERT_SHOWS(driver, text) \
-    TEST_ASSERT_TRUE_MESSAGE((driver).shows(text), "Not on the screen: " text)
+    TEST_ASSERT_TRUE_MESSAGE((driver).shows(text), (std::string("Not on the screen: ") + (text)).c_str())
 #define ASSERT_SHOWS_NOT(driver, text) \
-    TEST_ASSERT_FALSE_MESSAGE((driver).shows(text), "Unexpectedly on the screen: " text)
+    TEST_ASSERT_FALSE_MESSAGE((driver).shows(text), (std::string("Unexpectedly on the screen: ") + (text)).c_str())

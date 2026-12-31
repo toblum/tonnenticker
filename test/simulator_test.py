@@ -40,19 +40,22 @@ def decode_png(data):
 
 class SimulatorTest(unittest.TestCase):
     def setUp(self):
+        self.start("--response", "")
+
+    def start(self, *options):
         self.process = subprocess.Popen(
-            # Without dates it asks for the language.
-            [SIMULATOR, "--port", "0", "--time", "2027-03-08T14:59", "--response", ""],
+            [SIMULATOR, "--port", "0", "--time", "2027-03-08T14:59", *options],
             stdout=subprocess.PIPE,
             text=True,
+            cwd=ROOT,
         )
-        self.addCleanup(self.stop)
         self.port = int(re.search(r"http://localhost:(\d+)", self.process.stdout.readline())[1])
+        self.addCleanup(self.stop, self.process)
 
-    def stop(self):
-        self.process.terminate()
-        self.process.wait(5)
-        self.process.stdout.close()
+    def stop(self, process):
+        process.terminate()
+        process.wait(5)
+        process.stdout.close()
 
     def request(self, method, path):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -92,6 +95,21 @@ class SimulatorTest(unittest.TestCase):
             self.request("POST", "/release")
         time.sleep(0.7)
         self.assertTrue(before != self.screen())
+
+    def test_starts_again_like_a_new_device_after_a_reset(self):
+        time.sleep(0.5)
+        new = self.screen()
+        self.start()
+        time.sleep(0.5)
+        dates = self.screen()
+        # a free spot, "Auf Werkseinstellungen zurücksetzen", and the red button for three seconds
+        for x, y, seconds in ((160, 20, 0.2), (160, 215, 0.2), (240, 200, 3.3)):
+            self.request("POST", f"/touch?x={x}&y={y}")
+            time.sleep(seconds)
+            self.request("POST", "/release")
+            time.sleep(0.5)
+        self.assertTrue(new != dates)
+        self.assertTrue(new == self.screen())
 
     def test_an_idle_connection_does_not_block_others(self):
         idle = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

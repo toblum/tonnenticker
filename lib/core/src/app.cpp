@@ -2,12 +2,14 @@
 
 #include <lvgl.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "bin_view.h"
 #include "binable.h"
 #include "dates_updater.h"
 #include "firmware_update.h"
@@ -18,8 +20,8 @@
 #include "main_screen.h"
 #include "packed_image.h"
 #include "phone_setup.h"
-#include "setup.h"
 #include "settings_screen.h"
+#include "setup.h"
 #include "setup_screen.h"
 #include "update_screen.h"
 #include "web_login.h"
@@ -31,6 +33,13 @@ namespace {
 
 // Drawing takes a little longer with fewer, but the setup needs the memory.
 constexpr int kDrawBufferLines = 12;
+
+// A router needs some minutes to start, which is no reason to worry anybody.
+constexpr uint32_t kOfflineNoticeMs = 10 * 60 * 1000;
+// Without any touch the dates come back by themselves, or a reminder might be missed. Looking for
+// the password of the router takes longer.
+constexpr uint32_t kSettingsIdleMs = 2 * 60 * 1000;
+constexpr uint32_t kSetupIdleMs = 5 * 60 * 1000;
 
 void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
@@ -61,12 +70,18 @@ struct App::State {
     FirmwareUpdate update;
     FirmwareTrial trial;
     WebSettings web;
-    // Exactly one of these is on the screen.
-    std::optional<SetupScreen> setup_screen;  // while there are no dates
-    std::optional<Schedule> checked_dates;  // from the setup, until the time is known
-    std::optional<MainScreen> main_screen;  // from then on, hidden while there are the settings
+    // Only one of these four is on the display.
+    std::optional<UpdateScreen> update_screen;  // while a new firmware arrives
+    std::optional<SetupScreen> setup_screen;  // while there are no dates or the WiFi is changed
     std::optional<SettingsScreen> settings_screen;
-    std::optional<UpdateScreen> update_screen;
+    std::optional<MainScreen> main_screen;  // hidden while there is another one
+    // A finger that is there at the start has just reset the device and means none of the buttons.
+    bool ignore_touch = true;
+    uint32_t busy_at_ms = 0;  // something else than a touch kept the setup open, latest
+    uint32_t online_at_ms = last_uptime_ms;  // latest
+    bool offline = false;  // for so long that the user should know
+    std::optional<Schedule> checked_dates;  // from the setup, until the time is known
+    std::optional<Schedule> first_dates;    // from anywhere, until the settings are closed
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
     std::optional<Color> led;
@@ -75,8 +90,8 @@ struct App::State {
     explicit State(Platform& platform)
         : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
-          phone(platform, setup), login(platform),
-          update(platform, http), trial(platform), web(platform, setup, login, settings, update) {
+          phone(platform, setup), login(platform), update(platform, http), trial(platform),
+          web(platform, setup, login, settings, update) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -100,7 +115,7 @@ struct App::State {
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
             show_dates(std::move(*schedule));
         } else {
-            setup_screen.emplace(lv_screen_active(), setup, phone, platform);
+            open_setup();
         }
     }
 
@@ -116,6 +131,10 @@ struct App::State {
             main_screen->set_schedule(std::move(schedule));
             return;
         }
+        if (settings_screen) {  // must not vanish under the finger
+            first_dates = std::move(schedule);
+            return;
+        }
         setup_screen.reset();
         main_screen.emplace(lv_screen_active(), std::move(schedule), setup.language(), platform,
                             settings);
@@ -126,22 +145,24 @@ struct App::State {
         if (phone.on()) return trial.update(true);
         const bool served = platform.serve_web([this](const WebRequest& request) {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
-                                        updater->key_rejected(), /*resetting=*/false});
+                                        updater->key_rejected(),
+                                        settings_screen && !settings_screen->shows_list()});
         });
         update.update();
         http.hold(update.active());
         trial.update(served || !platform.online());
         if (!web.take_change() || !main_screen) return;
-        settings_screen.reset();  // so that the change can be seen at once
+        // So that the change can be seen at once, unless somebody is about to erase everything.
+        if (settings_screen && settings_screen->shows_list()) settings_screen.reset();
         main_screen->configure(setup.language(), settings);
     }
 
     // While a new firmware arrives, instead of all other screens. False if there is none.
-    bool show_update(std::optional<std::time_t> utc_time) {
+    bool show_update() {
         if (!update.active()) {
             if (update_screen) {
                 update_screen.reset();
-                if (!main_screen) setup_screen.emplace(lv_screen_active(), setup, phone, platform);
+                if (!main_screen) open_setup();
             }
             return false;
         }
@@ -152,9 +173,91 @@ struct App::State {
             update_screen.emplace(lv_screen_active(), update, texts(setup.language()));
         }
         update_screen->show();
-        // The LED reminds all the same.
-        if (main_screen && main_screen->follow(utc_time)) choose_led_colors(main_screen->reminder());
         return true;
+    }
+
+    void open_setup() {
+        settings_screen.reset();
+        if (main_screen) main_screen->hide();
+        setup_screen.emplace(lv_screen_active(), setup, phone, platform);
+        busy_at_ms = last_uptime_ms;
+    }
+
+    void open_settings() {
+        setup_screen.reset();
+        if (main_screen) main_screen->hide();
+        settings_screen.emplace(lv_screen_active(), setup, login, platform);
+        busy_at_ms = last_uptime_ms;
+    }
+
+    void show_screen(std::optional<std::time_t> utc_time) {
+        watch_wifi();
+        close_when_idle();
+        const bool updating = show_update();
+        if (settings_screen) {
+            settings_screen->show();
+            if (settings_screen->wifi_wanted()) {
+                open_setup();
+            } else if (settings_screen->closed()) {
+                settings_screen.reset();
+                if (!main_screen) open_setup();
+            }
+        }
+        if (setup_screen) {
+            // Without a stored network the way back leads to the language.
+            const bool left = setup.step() == Setup::Step::kFinished ||
+                              setup.step() == Setup::Step::kLanguage;
+            if (main_screen && left) {
+                setup_screen.reset();
+            } else {
+                setup_screen->show();
+                if (setup_screen->settings_wanted()) open_settings();
+            }
+        }
+        if (setup_screen || settings_screen || updating) {
+            // The LED reminds all the same.
+            if (main_screen && main_screen->follow(utc_time)) {
+                choose_led_colors(main_screen->reminder());
+            }
+            return;
+        }
+        main_screen->set_language(setup.language());
+        if (main_screen->show(utc_time, updater->outdated_since(utc_time), offline)) {
+            choose_led_colors(main_screen->reminder());
+        }
+        switch (main_screen->take_wish()) {
+            case MainScreen::Wish::kNone: break;
+            case MainScreen::Wish::kSettings: open_settings(); break;
+            case MainScreen::Wish::kChangeWifi:
+                setup.change_wifi();
+                open_setup();
+                break;
+        }
+    }
+
+    void watch_wifi() {
+        if (platform.online() || platform.wifi_ssid().empty()) {
+            online_at_ms = last_uptime_ms;
+            offline = false;
+        } else if (last_uptime_ms - online_at_ms > kOfflineNoticeMs) {
+            offline = true;  // remains, although the uptime wraps some day
+        }
+    }
+
+    void close_when_idle() {
+        if (!settings_screen && !(setup_screen && main_screen)) return;
+        if (setup.connecting() || setup.checking() || phone.in_use()) busy_at_ms = last_uptime_ms;
+        const uint32_t idle_ms = std::min(lv_display_get_inactive_time(nullptr),
+                                          last_uptime_ms - busy_at_ms);
+        if (settings_screen) {
+            if (idle_ms > kSettingsIdleMs) {
+                settings_screen.reset();
+                if (!main_screen) open_setup();
+            }
+        } else if (idle_ms > kSetupIdleMs && setup.step() == Setup::Step::kWifi) {
+            phone.stop();
+            setup.go_back();  // to the stored network
+        }
     }
 
     void choose_led_colors(const Collection* reminder) {
@@ -191,7 +294,9 @@ struct App::State {
 
     static void read_touch(lv_indev_t* indev, lv_indev_data_t* data) {
         auto* state = static_cast<State*>(lv_indev_get_user_data(indev));
-        const std::optional<Point> point = state->platform.touch();
+        std::optional<Point> point = state->platform.touch();
+        if (!point) state->ignore_touch = false;
+        if (state->ignore_touch) point.reset();
         data->state = point ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         if (point) {
             data->point.x = point->x;
@@ -224,6 +329,7 @@ void App::update() {
     }
     if (state_->setup.take_other_address()) {
         state_->checked_dates.reset();
+        state_->first_dates.reset();
         if (main_screen) main_screen->start_over();
     }
     if (std::optional<Schedule> dates = state_->setup.take_dates()) {
@@ -232,42 +338,25 @@ void App::update() {
     // The first dates must not replace the setup while somebody uses it.
     const bool ready = !state_->update.active() &&
                        (!state_->setup_screen || state_->setup.step() == Setup::Step::kFinished);
+    std::optional<Schedule>& first_dates = state_->first_dates;
+    const Schedule* known = main_screen   ? &main_screen->schedule()
+                            : first_dates ? &*first_dates
+                                          : nullptr;
     if (ready && state_->checked_dates && utc_time) {
         std::optional<Schedule> dates =
-            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time,
-                                   main_screen ? &main_screen->schedule() : nullptr);
+            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time, known);
         if (dates) state_->show_dates(std::move(*dates));
         state_->checked_dates.reset();
     }
     if (ready) {
-        if (std::optional<Schedule> schedule = state_->updater->update(
-                utc_time, main_screen ? &main_screen->schedule() : nullptr)) {
+        known = main_screen ? &main_screen->schedule() : first_dates ? &*first_dates : nullptr;
+        if (std::optional<Schedule> schedule = state_->updater->update(utc_time, known)) {
             state_->show_dates(std::move(*schedule));
+        } else if (first_dates && !state_->settings_screen) {
+            state_->show_dates(*std::exchange(first_dates, std::nullopt));
         }
     }
-    if (!state_->show_update(utc_time)) {
-        if (main_screen && main_screen->take_settings_tap()) {
-            main_screen->hide();
-            state_->settings_screen.emplace(lv_screen_active(), state_->setup, state_->login,
-                                            state_->platform);
-        }
-        if (state_->settings_screen) {
-            state_->settings_screen->show();
-            if (state_->settings_screen->closed()) state_->settings_screen.reset();
-        }
-        if (state_->settings_screen) {
-            // The LED reminds all the same.
-            if (main_screen && main_screen->follow(utc_time)) {
-                state_->choose_led_colors(main_screen->reminder());
-            }
-        } else if (main_screen) {
-            if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
-                state_->choose_led_colors(main_screen->reminder());
-            }
-        } else {
-            state_->setup_screen->show();
-        }
-    }
+    state_->show_screen(utc_time);
     state_->update_led();
     lv_timer_handler();
 }

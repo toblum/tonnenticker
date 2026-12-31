@@ -33,7 +33,8 @@ void add_header_button(lv_obj_t* root, int x, const char* icon, int action);
 
 // Scrolls. Its rows start at kMargin, one every kRowHeight.
 lv_obj_t* add_list(lv_obj_t* root);
-lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, int text_left);
+lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, int text_left,
+                       int text_right = 272);
 
 void add_scenery(lv_obj_t* root);
 // Headline, subject and explanation in front of the houses.

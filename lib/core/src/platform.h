@@ -158,6 +158,11 @@ public:
     // failed; then the earlier value is still there.
     virtual bool save(const char* key, std::string_view value) = 0;
 
+    // Erases everything ever stored, the WiFi credentials included, so that nothing can be read out
+    // of the memory either. Then the device starts again like a new one. Once begun, it is carried
+    // through even if the power fails in between. False if it could not begin.
+    virtual bool factory_reset() = 0;
+
     // A random number that differs between devices and with each call. Good enough for passwords.
     virtual uint32_t random() = 0;
 

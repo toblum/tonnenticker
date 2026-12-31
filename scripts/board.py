@@ -190,6 +190,11 @@ class Board:
             time.sleep(1)
         raise BoardError("The WiFi driver stays busy.")
 
+    def skip_time(self, seconds):
+        """To the app it looks as if so much time had passed. The clock does not change."""
+        self.id += 1
+        self.request(f"skip-time {self.id} {seconds}")
+
     def set_time(self, unix_seconds):
         self.request(f"time {unix_seconds}")
 
