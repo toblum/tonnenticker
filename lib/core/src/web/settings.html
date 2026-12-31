@@ -192,7 +192,9 @@ function sendFile(file, version) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const since = performance.now();
-    request.open("POST", "/update");
+    // Tells the device whether this is the same upload again, which browsers may send by themselves.
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join("");
+    request.open("POST", `/update?${id}`);
     request.setRequestHeader("Authorization", `Bearer ${token}`);
     request.setRequestHeader("Content-Type", "application/octet-stream");
     request.responseType = "json";
@@ -328,11 +330,7 @@ async function submit(form, action) {
   }
 }
 
-async function change(data) {
-  const answer = await send("/settings", data);
-  if (!answer.problem) settings = answer;
-  return answer.problem;
-}
+const change = async (data) => (await send("/settings", data)).problem;
 
 // Starts a check and waits for the result. Whatever happens to the connection, it goes on.
 async function check(form, path, data) {
@@ -423,6 +421,7 @@ for (const code of ["de", "en"]) {
     try {
       const problem = token && await change({ language: code });
       if (problem) return ($("language-problem").textContent = problem);
+      if (token) settings = await read("/settings"); // with the names of the bins
       await translateTo(language = code, `/texts/${code}`);
       showFirmware();
       if (!token) return;

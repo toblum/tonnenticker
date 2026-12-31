@@ -25,6 +25,8 @@ public:
     bool on() const { return on_; }
     // The hotspot is wanted but does not work. Until start() or stop().
     bool failed() const { return failed_; }
+    // Whether the page can really be reached there.
+    bool serving() const { return serving_; }
 
     // Call continuously.
     void update();
@@ -45,6 +47,7 @@ private:
     WebSetup web_;
     bool on_ = false;
     bool failed_ = false;
+    bool serving_ = false;
     uint32_t served_at_ms_ = 0;  // latest time at which the servers ran, or the start
     std::string password_;
     std::optional<uint32_t> asked_at_ms_;     // by the page, latest

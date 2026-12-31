@@ -475,6 +475,34 @@ static void test_the_rest_of_an_unwanted_file_may_take_a_while() {
     }
 }
 
+static void test_unwanted_files_are_not_in_the_way() {
+    const std::string file = some_file(100'000);
+    const std::string head = file_head("/", 2'000'000);
+    Server server;
+    {
+        Client first(server), second(server);
+        first.send(head + file.substr(0, 1000));
+        second.send(head + file.substr(0, 1000));
+        // Only one at a time may go on, the other one gets its answer now.
+        assert_contains(second.receive(), "hello");
+        TEST_ASSERT_EQUAL_STRING("", first.receive().c_str());
+        for (int i = 0; i < 3; ++i) {
+            Client other(server);
+            assert_contains(other.ask(kGet), "hello");
+            first.send(file.substr(0, 1000));
+            Client again(server);
+            again.send(head + file.substr(0, 1000));
+        }
+    }
+    // The same if the device has wanted them at first.
+    server.receiver.limit = 1000;
+    Client first(server), second(server);
+    for (Client* client : {&first, &second}) client->send(file_head("/file", 2'000'000) + file.substr(0, 2000));
+    Client other(server);
+    assert_contains(other.ask(kGet), "hello");
+    TEST_ASSERT_EQUAL(0, server.now_ms);
+}
+
 static void test_a_file_that_stops_arriving_is_given_up() {
     Server server;
     {
@@ -832,6 +860,7 @@ void run_web_server_tests() {
     RUN_TEST(test_a_file_arrives_in_pieces);
     RUN_TEST(test_who_sends_an_unwanted_file_gets_the_answer_all_the_same);
     RUN_TEST(test_the_rest_of_an_unwanted_file_may_take_a_while);
+    RUN_TEST(test_unwanted_files_are_not_in_the_way);
     RUN_TEST(test_a_file_that_stops_arriving_is_given_up);
     RUN_TEST(test_a_file_waits_until_it_is_wanted_and_others_are_served_meanwhile);
     RUN_TEST(test_who_waits_for_an_answer_is_not_in_the_way);

@@ -41,6 +41,7 @@ void PhoneSetup::start() {
     if (password_.empty()) password_ = load_password(platform_);
     web_.start_session();
     on_ = true;
+    serving_ = false;
     failed_ = !platform_.start_hotspot(kHotspotName, password_);
     served_at_ms_ = platform_.uptime_ms();
     asked_at_ms_.reset();
@@ -52,14 +53,15 @@ void PhoneSetup::start() {
 void PhoneSetup::stop() {
     if (!on_) return;
     if (!failed_) platform_.stop_hotspot();
-    on_ = failed_ = false;
+    on_ = failed_ = serving_ = false;
 }
 
 void PhoneSetup::update() {
     if (!on_) return;
     const uint32_t now_ms = platform_.uptime_ms();
     if (!failed_) {
-        if (platform_.serve_web([this](const WebRequest& request) { return answer(request); })) {
+        serving_ = platform_.serve_web([this](const WebRequest& request) { return answer(request); });
+        if (serving_) {
             served_at_ms_ = now_ms;
         } else if (now_ms - served_at_ms_ > kServersStartMs) {
             platform_.stop_hotspot();  // nobody shall join a network that leads nowhere

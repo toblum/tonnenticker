@@ -253,6 +253,9 @@ static void test_long_answers_and_requests_to_other_servers_take_turns() {
         assert_contains(app.get("/state"), "\"checking\":true");
         assert_contains(app.get("/hello"), "session");
     }
+    // A change works at once, so its answer has to be short.
+    TEST_ASSERT_EQUAL_STRING("{}", app.post("/settings", "{\"led_brightness\":\"40\"}").c_str());
+    assert_contains(app.get("/state"), "\"checking\":true");
     TEST_ASSERT_FALSE(ask("/settings").has_value());
     app.run_for(5000);
     assert_contains(app.platform.receive_web()->body, "Hauptplatz");

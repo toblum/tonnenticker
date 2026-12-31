@@ -7,7 +7,7 @@ Parts, all of them without a choice:
   refused      wrong, damaged, cut and interrupted files (one and a half minutes)
   cuts         the board is reset in the middle and around the first start (three minutes)
   crash        firmware that crashes: before setup(), in it and later (three minutes)
-  hang         firmware that hangs or cannot be updated any more (nine minutes: the board waits for two
+  hang         firmware that hangs or cannot be updated any more (twelve minutes: the board waits for two
                minutes each time)
   reset        reset to factory settings during the trial and in the second slot (four minutes)
   memory       free memory while a file arrives together with a request for the dates (three minutes)
@@ -22,6 +22,7 @@ import contextlib
 import hashlib
 import http.client
 import json
+import secrets
 import socket
 import struct
 import sys
@@ -162,7 +163,7 @@ class Device:
         authorization = f"Authorization: Bearer {token}\r\n" if token else ""
         link = socket.create_connection((self.browser.address, 80), timeout=20)
         link.sendall(
-            f"POST /update HTTP/1.1\r\nHost: {NAME}\r\nOrigin: {origin}\r\n"
+            f"POST /update?{secrets.token_hex(16)} HTTP/1.1\r\nHost: {NAME}\r\nOrigin: {origin}\r\n"
             f"{authorization}Content-Type: application/octet-stream\r\n"
             f"Content-Length: {len(data)}\r\n\r\n".encode()
         )
@@ -231,6 +232,7 @@ def test_good(device):
             time.sleep(0.3)
         sent = time.monotonic() - since
         expect(result[0].get("version") == version, f"Refused: {result[0]}")
+        expect(device.upload(small_image()).get("problem"), "Another file gets the answer to the first one.")
         device.browser.token = ""
         info = device.board.info()
         done(f"{len(image)} bytes sent and checked in {sent:.1f} s, memory: {info['low_free']} at worst, "
@@ -259,6 +261,15 @@ def test_refused(device):
         device.upload(good, token=login, origin=origin, status=status)
         device.assert_untouched(before, name)
         done(f"refused: {name}")
+    for number in range(3):  # two that nobody wants must not keep others out
+        links = [device.upload(good, 100_000, token="", origin=foreign) for _ in range(2)]
+        since = time.monotonic()
+        device.assert_untouched(before, "refused twice")
+        waited = time.monotonic() - since
+        expect(waited < 4, f"The page comes only after {waited:.1f} s.")
+        for link in links:
+            link.close()
+    done(f"refused: two at the same time, the page comes after {waited:.1f} s")
     link = device.upload(good, 300_000)
     device.user.wait_for("Update", seconds=5)
     device.browser.json("/logout", {})
@@ -340,13 +351,20 @@ def test_cuts(device):
         done(f"reset {moment}: {version} is running again, everything is still there")
 
 
-def fail(device, faults):
+def fail(device, faults, phone=False):
     before, version = device.slot(), device.browser.json("/hello")["version"]
     for fault, name in faults:
         device.install(f"7.3.{fault}-test", fault)
         time.sleep(7)  # until the restart
         since = time.monotonic()
         time.sleep(3)
+        if phone:  # a hotspot whose page does not work proves nothing
+            device.board.tap(160, 60)
+            device.user.wait_for("WLAN ändern", seconds=10)
+            device.user.tap("WLAN ändern")
+            device.user.wait_for("Per Handy einrichten", seconds=10)
+            device.user.tap("Per Handy einrichten")
+            device.user.wait_for("Kein Hotspot", seconds=10)
         device.wait_for_version(version, returned=True, seconds=170)
         expect(device.slot() == before, "The wrong slot is running.")
         done(f"{name}: {version} is running again after {time.monotonic() - since:.0f} s")
@@ -359,6 +377,7 @@ def test_crash(device):
 
 def test_hang(device):
     fail(device, ((3, "sleeps in setup()"), (4, "busy for ever"), (6, "no web server")))
+    fail(device, ((6, "no web server, setup with a phone"),), phone=True)
 
 
 def test_reset(device, areas=(RESET, SETTINGS)):

@@ -45,6 +45,7 @@ private:
         size_t file_left = 0;
         WebReceiver* receiver = nullptr;  // null if nobody wants it (any more)
         uint32_t file_since_ms = 0;
+        bool given_up = false;  // the client may still be sending it
         bool waiting = false;  // for an answer that may only come later
         // While answering
         bool answering = false;
@@ -62,6 +63,7 @@ private:
     bool receive(Connection& connection, uint32_t now_ms);
     bool full() const;
     bool somebody_waits() const;
+    bool in_the_way(const Connection& connection) const;
     void answer(Connection& connection, uint32_t now_ms, const WebHandler& handler);
     // False when the connection is over.
     bool receive_file(Connection& connection, uint32_t now_ms);

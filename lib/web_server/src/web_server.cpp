@@ -139,6 +139,15 @@ bool WebServer::full() const {
 
 bool WebServer::somebody_waits() const { return full() && is_ready(listener_, false); }
 
+// Reading the rest of an unwanted file is only a courtesy. Nobody needs a login for that, so only one at a
+// time gets it, and only while there is room for others.
+bool WebServer::in_the_way(const Connection& connection) const {
+    const auto first = std::find_if(connections_.begin(), connections_.end(), [](const Connection& other) {
+        return other.file_left && !other.receiver;
+    });
+    return &*first != &connection || somebody_waits();
+}
+
 void WebServer::accept_new(uint32_t now_ms) {
     if (full()) {
         // Browsers keep connections open just in case. The oldest of these makes room, but only if
@@ -172,6 +181,7 @@ void WebServer::accept_new(uint32_t now_ms) {
 
 bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler& handler) {
     if (connection.closing) {
+        if (connection.given_up && somebody_waits()) return false;
         // Hanging up earlier could cost the client the end of the answer.
         char unwanted[64];
         const ssize_t size = recv(connection.socket, unwanted, sizeof unwanted, MSG_DONTWAIT);
@@ -198,6 +208,10 @@ bool WebServer::serve(Connection& connection, uint32_t now_ms, const WebHandler&
     }
     if (connection.receiver || connection.file_left) {
         if (!receive_file(connection, now_ms)) return false;
+        if (!connection.receiver && connection.file_left && in_the_way(connection)) {
+            connection.file_left = 0;
+            connection.given_up = true;
+        }
         if (connection.receiver || connection.file_left) return true;
         start_sending(connection, now_ms);
     }
@@ -251,6 +265,7 @@ bool WebServer::receive_file(Connection& connection, uint32_t now_ms) {
         // The unwanted rest of something huge. Maybe the browser notices the answer all the same.
         if (connection.receiver) return false;
         connection.file_left = 0;
+        connection.given_up = true;
     }
     for (size_t i = 0; i < kPiecesAtOnce && connection.file_left > 0; ++i) {
         if (connection.receiver && !connection.receiver->ready()) {

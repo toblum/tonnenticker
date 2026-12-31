@@ -350,7 +350,7 @@ async function update(page, picture, device) {
   await form.getByText("zu groß").waitFor();
   await send("short.bin", good.subarray(0, 1_000_000));
   await form.getByText("beschädigt oder unvollständig").waitFor();
-  await page.route("**/update", (route) => route.abort(), { times: 1 });
+  await page.route("**/update?*", (route) => route.abort(), { times: 1 });
   await send("good.bin", good);
   await form.getByText("Übertragung ist abgebrochen").waitFor();
   assert.ok(await form.getByRole("button", { name: "Installieren" }).isEnabled());
@@ -448,7 +448,7 @@ async function unclear(page, picture, device) {
 
   await logIn(page, device);
   const problem = "Die Anmeldung ist zu Ende.";
-  await page.route("**/update", (route) => route.fulfill({ json: { problem, logged_out: true } }), { times: 1 });
+  await page.route("**/update?*", (route) => route.fulfill({ json: { problem, logged_out: true } }), { times: 1 });
   await send(good);
   await page.locator("#login").getByText(problem).waitFor();
 }

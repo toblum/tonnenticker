@@ -140,7 +140,7 @@ struct App::State {
     void serve_home() {
         if (phone.on()) {
             http.hold(false);
-            return trial.update(true);
+            return trial.update(phone.serving());
         }
         const bool served = platform.serve_web([this](const WebRequest& request) {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,

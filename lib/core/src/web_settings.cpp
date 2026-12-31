@@ -80,6 +80,8 @@ constexpr WebText kPageTexts[] = {
     {"zip", &Texts::zip},
 };
 
+// These wait while the device asks another server. Answers to POST cannot wait, as the change has already
+// happened then. They have to be short.
 bool is_long(std::string_view target) {
     return target == "/" || target.substr(0, 7) == "/texts/" || target == "/settings" ||
            target == "/countries";
@@ -171,9 +173,7 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
         return login_.allows(request.authorization) ? get(request.target, status) : WebResponse{401};
     }
     if (request.target != "/login" && !login_.allows(request.authorization)) return {401};
-    if (request.file_size) {
-        return request.target == "/update" ? receive_firmware(request, status) : WebResponse{404};
-    }
+    if (request.file_size) return receive_firmware(request, status);
     const std::optional<WebEntries> entries = WebEntries::read(request.body);
     if (!entries) return {400};
     if (request.target == "/login") return log_in(request, *entries);
@@ -212,9 +212,14 @@ bool WebSettings::idle() const {
 }
 
 WebResponse WebSettings::receive_firmware(const WebRequest& request, const Status& status) {
-    if (update_.installed_for(request.authorization)) return update_.installed_answer();
-    const char* problem = idle() && !status.resetting ? update_.start(*request.file_size, text(), request.authorization)
-                                                      : text().device_busy;
+    // The page adds an id: "/update?0123abcd"
+    const std::string path = request.target.substr(0, request.target.find('?'));
+    if (path != "/update") return {404};
+    const std::string id = request.target.substr(std::min(path.size() + 1, request.target.size()));
+    if (update_.installed_for(request.authorization, id)) return update_.installed_answer();
+    const char* problem = idle() && !status.resetting
+                              ? update_.start(*request.file_size, text(), request.authorization, id)
+                              : text().device_busy;
     if (problem) return json(JsonObject().add_text("problem", problem).finish());
     WebResponse response;
     response.receiver = &update_;
@@ -228,8 +233,8 @@ WebResponse WebSettings::post(const std::string& target, const WebEntries& entri
     if (target == "/places" || target == "/streets") return address_.look_up(target, entries, idle);
     if (target == "/settings") {
         const std::string problem = change(entries);
-        if (problem.empty()) return json(settings(status));
-        return json(JsonObject().add_text("problem", problem).finish());
+        // Never all settings: that is long, and there may be a request right now, see is_long().
+        return json(problem.empty() ? "{}" : JsonObject().add_text("problem", problem).finish());
     }
     const bool address = target == "/address";
     const bool key = target == "/api-key";

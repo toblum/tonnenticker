@@ -24,16 +24,17 @@ public:
 
     // Prepares for a file of this size. Returns the problem, or null: then the file may come. The texts
     // have to last until the end. The update ends together with the login it belongs to, see
-    // WebLogin::allows().
-    const char* start(size_t size, const Texts& text, const std::string& authorization);
+    // WebLogin::allows(). `id` is what the page calls this upload.
+    const char* start(size_t size, const Texts& text, const std::string& authorization, const std::string& id);
 
     // From start() until the restart or the failure
     bool active() const { return state_ != State::kIdle; }
     // The device is about to restart with the new firmware.
     bool installed() const { return state_ == State::kInstalled; }
-    // The same browser may ask again, even by itself, if the answer has got lost.
-    bool installed_for(const std::string& authorization) const {
-        return installed() && authorization == authorization_;
+    // The same browser may send it again, even by itself, if the answer has got lost. Another file from there
+    // has another id.
+    bool installed_for(const std::string& authorization, const std::string& id) const {
+        return installed() && authorization == authorization_ && !id.empty() && id == id_;
     }
     WebResponse installed_answer() const;
     int percent() const { return static_cast<int>(written_ * uint64_t{100} / size_); }
@@ -60,6 +61,7 @@ private:
     const WebLogin& login_;
     const Texts* text_ = nullptr;
     std::string authorization_;
+    std::string id_;
     State state_ = State::kIdle;
     size_t size_ = 1;
     size_t written_ = 0;  // to the slot
