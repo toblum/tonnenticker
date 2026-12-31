@@ -81,6 +81,16 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Nach einem Fehlschlag steht da, ob das Passwort vermutlich falsch, das Netz nicht erreichbar oder die Verbindung aus anderem Grund gescheitert ist. Das eingegebene Passwort bleibt zum Korrigieren stehen.
 - Beim Wechsel des WLANs bleibt das alte gespeichert, bis das neue funktioniert.
 
+### Hotspot
+
+- „Per Handy einrichten“ steht oben in der Liste der WLANs. Das Gerät öffnet dann das WLAN `Tonnenticker` (WPA2) und zeigt QR-Code, Passwort und die Adresse der Seite.
+- Das Passwort hat zehn zufällige Zeichen ohne verwechselbare wie `l` und `1`. Jedes Gerät würfelt sein eigenes und behält es.
+- Die Seite öffnet sich über die Hotspot-Erkennung des Handys, sonst unter `http://4.3.2.1`. Sie kommt auf Deutsch und Englisch ohne Inhalte aus dem Internet aus.
+- `4.3.2.1` ist absichtlich keine private Adresse: Manche Android-Geräte bieten die Seite eines Hotspots sonst nicht an. Solange der Hotspot läuft, erreicht das Gerät die Rechner im Internet mit solchen Adressen nicht.
+- Beim Verbinden mit dem WLAN kann der Hotspot den Kanal wechseln und das Handy kurz trennen. Das Display zeigt deshalb jeden Schritt und jedes Ergebnis mit, die Seite findet von selbst zurück.
+- Am Display lässt sich jederzeit weitermachen, das schließt den Hotspot. Nach der Einrichtung schaltet er sich ab, sobald die Seite das Ergebnis kennt, spätestens nach einer Minute.
+- Die Seite ist nur im Hotspot erreichbar, nicht aus dem Heimnetz. Andere Webseiten können nichts ändern: Das Gerät prüft Host, Herkunft und Art jeder Anfrage.
+
 ### Adresse
 
 - Möglich sind alle Länder, die binable unterstützt.

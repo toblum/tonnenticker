@@ -29,6 +29,8 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 
 `--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`. Als Adresse passt zum Beispiel Postleitzahl 28195, Am Markt 21. Die Antworten sind gespeichert, der Straßenname „Fehler“ führt zu einer unbekannten Adresse.
 
+Nach „Per Handy einrichten“ gibt es die Seite für das Handy unter <http://localhost:8081>, also am nächsten Port.
+
 Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und `GET /screen.png`.
 
 ## Tests
@@ -60,6 +62,19 @@ pio test -e test --without-testing && python3 test/pc_tests.py $PLATFORMIO_BUILD
 ```
 
 LVGL gibt es nur einmal pro Programm, deshalb darf ein Test nie zwei `AppDriver` gleichzeitig haben.
+
+### Seite für das Handy
+
+Die Seite steht in `lib/core/src/web/setup.html`. Nach jeder Änderung packt `python3 scripts/generate_web_page.py` sie für die Firmware, die CI prüft das. Sichtbare Texte gehören nach `texts.cpp`, die Seite fragt sie beim Gerät ab.
+
+`test/phone_page_test.mjs` bedient sie in einem schmalen Chromium mit dem Simulator als Gerät, einmal nur mit der Tastatur. Die Bilder liegen danach in `.pio/screenshots/page-*.png`:
+
+```sh
+npm install --no-save --prefix /tmp/browser playwright-core@1.66.1
+npx --prefix /tmp/browser playwright-core install chromium
+export PLAYWRIGHT=/tmp/browser/node_modules/playwright-core
+pio run -e simulator && node test/phone_page_test.mjs     # etwa 20 Sekunden
+```
 
 Automatische Tests rufen weder binable noch OpenPLZ auf.
 
@@ -143,6 +158,19 @@ python3 test/address_test.py [ORDNER_FÜR_BILDER]     # etwa eine Minute
 
 Das WLAN bleibt gespeichert, die Adresse löscht es am Ende wieder.
 
+### Einrichtung per Handy
+
+`test/phone_test.py` spielt die Einrichtung über die Seite für das Handy durch, vom vergessenen WLAN bis zu den Terminen, und misst dabei den Speicher:
+
+```sh
+python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minuten
+```
+
+- Der Rechner tritt dem Hotspot nicht bei. Stattdessen reicht das Board Anfragen an eine zweite Instanz derselben Server weiter: WLAN-Daten nur über USB, alles andere danach über das Heimnetz. Diesen Weg (`HotspotRelay`) gibt es nur in der Entwicklerversion.
+- Für binable und OpenPLZ antwortet der Rechner, siehe unten. Während jeder von zwölf Prüfungen der Adresse lädt ein Client ständig die Seite neu und ein zweiter fragt den Zustand ab.
+- Mit `--serve` hält der Test bei der Adresse an, dann lässt sich die Seite des Boards im Browser öffnen.
+- Ob Handys den Hotspot finden und die Seite von selbst öffnen, prüft nur die [Abnahme](abnahme.md).
+
 ### WLAN über USB
 
 `test/flasher_test.py` prüft Improv, das der Web-Flasher nach dem Flashen spricht, mit beiden Varianten: `--running` lässt die Firmware, wie sie ist. Ohne die Angabe flasht es die fertige Seite, siehe [Release](release.md).
@@ -163,7 +191,7 @@ python3 test/network_test.py        # etwa fünf Minuten, löscht die Adresse au
 
 - Statt binable antwortet der Rechner mit einer gespeicherten Antwort, verschlüsselt und mit einer gleich langen Zertifikatskette. Die Schlüssel entstehen bei jedem Lauf neu.
 - Der Rechner verbindet sich zum Board, nicht umgekehrt. So stört keine Firewall, zum Beispiel die von WSL. Diese Weiterleitung (`src/device/test_relay.cpp`) und das Vertrauen in das Testzertifikat gibt es nur in der Entwicklerversion und nur bis zum Neustart.
-- Der Fall „Hotspot, Webserver, Tastatur“ steht für den ungünstigsten Moment der Einrichtung.
+- Den ungünstigsten Moment der Einrichtung misst `test/phone_test.py`.
 
 Speicherregeln für neue Funktionen:
 
@@ -190,7 +218,10 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/http_client.h` | besitzt die eine laufende Anfrage, auch wenn ihr Auftraggeber verschwindet |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
 | `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
-| `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache und WLAN, Bausteine in `setup_pages.h` |
+| `lib/core/src/phone_setup.h` | Einrichtung per Handy: Hotspot öffnen, Anfragen annehmen, wieder schließen |
+| `lib/core/src/web_setup.h` | Einrichtung als Webseite: Anfragen, Antworten und Schutz vor fremden Seiten |
+| `lib/core/src/web/setup.html` | die Seite selbst |
+| `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache, WLAN und Handy, Bausteine in `setup_pages.h` |
 | `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
 | `lib/core/src/tiles.cpp` | lange Listen als ein einziges Objekt, spart Speicher |
 | `lib/core/src/countries.cpp` | Länder mit Zeitzonen und Form der Postleitzahl |
@@ -202,6 +233,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/led_signal.cpp` | Farbe und Pulsieren der LED |
 | `lib/core/src/packed_image.cpp` | zeichnet die komprimierten Bilder zeilenweise |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
+| `lib/web_server` | Webserver und Namensdienst des Hotspots, für Board und PC dieselben |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
 | `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
@@ -214,11 +246,12 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 
 - Der Kern bekommt die Uhrzeit in UTC und rechnet selbst in lokale Zeit um.
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
-- Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige, Web-Flasher und spätere Wege wie das Handy rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
+- Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige, Web-Flasher und die Seite für das Handy rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
 - WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
+- Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens vier Verbindungen, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
 - Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft er ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.

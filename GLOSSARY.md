@@ -24,6 +24,10 @@ _Avoid_: Alarm, Erinnerungszeit
 Zustand einer **Abholung**, für die nach Angabe der Nutzer nichts mehr zu tun ist. Ob die **Tonnen** nur draußen oder schon wieder drinnen sind, wird nicht unterschieden.
 _Avoid_: Steht draußen, quittiert, bestätigt
 
+**Hotspot** (Hotspot):
+Das eigene WLAN des Geräts, über das ein Handy die Einrichtung öffnet.
+_Avoid_: Access Point, AP
+
 **Datenquelle** (Provider):
 Ein Dienst, der für eine Adresse die **Abholungen** liefert, zum Beispiel binable.
 _Avoid_: Backend, Entsorger

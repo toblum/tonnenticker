@@ -47,6 +47,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
+      - run: python3 scripts/generate_web_page.py --check
       - run: pio test -e test
       - run: python3 test/pc_tests.py
       - run: pio run -e simulator

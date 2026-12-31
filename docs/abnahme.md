@@ -34,6 +34,21 @@ Für die Bildschirmtastatur `python3 scripts/board.py forget-wifi` und `python3 
 - [ ] Das Zeichen über dem Finger ist beim Tippen zu sehen.
 - [ ] Die Liste der WLANs lässt sich flüssig schieben, ohne versehentlich ein Netz zu öffnen.
 
+## Einrichtung per Handy
+
+Ein Handy konnte bisher niemand testen, nur Seite und Ablauf mit einem Browser am PC. Bitte mit einem iPhone und einem Android-Handy ausprobieren, möglichst auch mit einem Samsung. Vorbereitung wie bei der Bildschirmtastatur, dann „Per Handy einrichten“ antippen:
+
+- [ ] Die Kamera liest den QR-Code und bietet an, dem WLAN beizutreten.
+- [ ] Mit dem abgetippten Passwort klappt es auch.
+- [ ] Die Seite öffnet sich von selbst oder über einen Hinweis „Im Netzwerk anmelden“. Sonst geht `http://4.3.2.1` im Browser, auch bei eingeschalteten mobilen Daten.
+- [ ] Bleibt das Handy im Hotspot, obwohl er kein Internet hat? Fragt es nach, reicht einmal „Verbunden bleiben“.
+- [ ] Ein falsches WLAN-Passwort steht danach auf Handy und Display. Verliert das Handy dabei den Kontakt, kommt es selbst oder mit dem QR-Code zurück.
+- [ ] Mit dem richtigen Passwort geht es zur Adresse. Vorschläge für Ort und Straße erscheinen.
+- [ ] Nach „Prüfen“ zeigt das Display die Termine und das Handy „Fertig!“. Danach verschwindet der Hotspot und das Handy kehrt in sein eigenes WLAN zurück.
+- [ ] „Am Display weiter“ funktioniert in jedem Schritt.
+- [ ] Mit VoiceOver oder TalkBack ist die Seite verständlich, auch Meldungen werden vorgelesen.
+- [ ] An einem Windows-Laptop oder in Firefox öffnet sich die Seite ebenfalls.
+
 ## LED
 
 - [ ] `python3 scripts/board.py led 255 0 0` leuchtet rot, `led 0 255 0` grün, `led 0 0 255` blau.
