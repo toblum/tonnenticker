@@ -133,6 +133,8 @@ class SlowPhone:
         request = f"GET {target} HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode()
         self.socket.sendall(request * 4)
         self.received = 0
+        self.asked_at = time.monotonic()
+        self.first_after = None  # seconds until something came
 
     @staticmethod
     def connect(address):
@@ -152,6 +154,7 @@ class SlowPhone:
         except OSError:
             return False
         self.received += len(data)
+        self.first_after = self.first_after or time.monotonic() - self.asked_at
         return bool(data)
 
 
@@ -281,6 +284,7 @@ def enter_address(user, server, phone, address, done):
     expect(load.files > 3 * CHECKS_WHILE_RELOADING, "There was hardly any load.")
 
     crowded = []
+    waits = []
 
     def crowd():
         """All but one of the connections are taken by slow phones, the check has started."""
@@ -311,6 +315,11 @@ def enter_address(user, server, phone, address, done):
                 served[k] = one.sip() and served[k]
 
         follow(count, sip)
+        # A lost packet may delay an answer beyond the check, but nobody may be forgotten.
+        deadline = time.monotonic() + 7
+        while all(served) and not all(one.received for one in slow) and time.monotonic() < deadline:
+            sip()
+        waits += [one.first_after or 99 for one in slow]
         expect(all(served) and all(one.received for one in slow), f"Not all phones stayed connected: {served}, {[one.received for one in slow]}")
         crowded.append(done(f"address check {i + 1}, {len(slow)} slow phones and one waiting"))
         for one in [*slow, one_too_many]:
@@ -319,6 +328,7 @@ def enter_address(user, server, phone, address, done):
         time.sleep(0.5)  # until the board has noticed
     print(f"Least free memory with {MOST_CONNECTIONS} slow phones: {min(crowded)} bytes, "
           f"median {sorted(crowded)[len(crowded) // 2]}")
+    print(f"First bytes for them after {sorted(waits)[len(waits) // 2]:.2f} s, at most {max(waits):.2f} s")
     lowest += crowded
 
     start_check(200)

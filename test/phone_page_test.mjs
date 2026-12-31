@@ -186,7 +186,7 @@ async function failures(page, picture, device) {
   await page.getByLabel("Street").fill("Fehler");
   await page.getByRole("button", { name: "Check" }).click();
   await page.getByText("Unknown address").waitFor();
-  await page.getByText("Fehler, 28195 Bremen").waitFor();
+  await page.locator("#failure").getByText("Fehler, 28195 Bremen").waitFor();
   await picture("unknown-address");
 
   // Whoever opens the page again can go on.
