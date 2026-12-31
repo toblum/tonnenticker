@@ -1,9 +1,11 @@
 #pragma once
 
 #include <Preferences.h>
+#include <esp_random.h>
 
 #include "board.h"
 #include "https_request.h"
+#include "network_clock.h"
 #include "platform.h"
 #include "wifi_connection.h"
 
@@ -14,9 +16,10 @@ public:
     void begin();
 
     uint32_t uptime_ms() override;
-    std::optional<std::time_t> utc_time() override;
+    std::optional<std::time_t> utc_time() override { return NetworkClock::utc_time(); }
     bool load(const char* key, const Receiver& receiver) override;
     void save(const char* key, std::string_view value) override;
+    uint32_t random() override { return esp_random(); }
     bool online() override { return wifi_.online(); }
     bool start_http(const HttpRequest& request) override { return http_.start(request); }
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {

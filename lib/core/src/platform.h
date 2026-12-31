@@ -34,10 +34,14 @@ struct Color {
 struct HttpRequest {
     std::string url;   // https:// only
     std::string json;  // sent as POST, or GET if empty
+    std::string authorization = {};  // value of that header, left out if empty
 };
 
 struct HttpResult {
     int status;  // 0 if no complete response arrived
+    // Headers of the same name, empty if missing
+    std::string retry_after = {};
+    std::string x_ratelimit_reset = {};
 };
 
 // Everything the app core needs from the outside world. One implementation runs
@@ -54,13 +58,17 @@ public:
     virtual std::optional<std::time_t> utc_time() = 0;
 
     // Passes a stored value on in one or more pieces, or returns false if there is none.
-    // So far: "language" ("de" or "en"), "response", the provider's latest response, and
-    // "done", the collections that are done.
+    // So far: "language" ("de" or "en"), "response", the latest dates as a response of binable,
+    // "done", the collections that are done, "today", the latest known day, "fetch", when to fetch
+    // next, and the values in location.h.
     using Receiver = std::function<void(std::string_view piece)>;
     virtual bool load(const char* key, const Receiver& receiver) = 0;
 
     // Stores a value so that it survives a restart. Keys have at most 15 characters.
     virtual void save(const char* key, std::string_view value) = 0;
+
+    // A random number that differs between devices.
+    virtual uint32_t random() = 0;
 
     // True while there is a network connection.
     virtual bool online() = 0;

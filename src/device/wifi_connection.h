@@ -27,6 +27,10 @@ public:
     // Lost connections and failed attempts since the start, and why (wifi_err_reason_t).
     int losses() const { return losses_; }
     int last_loss_reason() const { return last_loss_reason_; }
+
+    // Makes the router disappear as far as the board can tell, or come back. Afterwards the board
+    // has to find it by itself. False if the driver is busy.
+    bool simulate_outage(bool outage);
 #endif
 
 private:

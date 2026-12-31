@@ -32,6 +32,7 @@ struct Texts {
     const char* no_dates;
     const char* no_dates_hint;
     const char* no_further_dates;
+    const char* updated_format;  // day and month
     const char* put_out_today;
     const char* collection_today_format;     // day
     const char* collection_tomorrow_format;  // day

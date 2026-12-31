@@ -1,7 +1,7 @@
 """Short check of a board running the developer version: python3 test/board_test.py
 
 Needs the built simulator, because the board has to show exactly the same pictures. Removes the
-dates stored on the board.
+address and the dates stored on the board.
 """
 
 import http.client
@@ -95,7 +95,7 @@ class BoardTest(unittest.TestCase):
 
     @classmethod
     def start_empty(cls):
-        for key in ("response", "done"):
+        for key in ("address", "fetch", "response", "done", "today"):
             cls.board.save(key)
         cls.restart()
         cls.board.set_time(0)

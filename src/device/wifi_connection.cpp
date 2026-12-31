@@ -2,6 +2,10 @@
 
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_random.h>
+#include <esp_wifi.h>
+
+#include <cstdio>
 
 namespace tonnenticker {
 
@@ -58,6 +62,25 @@ void WifiConnection::update() {
     lost_at_ms_ = millis();
     WiFi.reconnect();
 }
+
+#ifdef TONNENTICKER_DEV
+bool WifiConnection::simulate_outage(bool outage) {
+    static wifi_config_t original;
+    static bool active = false;
+    if (outage == active) return true;
+    esp_wifi_disconnect();  // it refuses other settings while connecting
+    if (!outage) {
+        active = esp_wifi_set_config(WIFI_IF_STA, &original) != ESP_OK;
+        return !active;
+    }
+    esp_wifi_get_config(WIFI_IF_STA, &original);
+    wifi_config_t missing{};
+    std::snprintf(reinterpret_cast<char*>(missing.sta.ssid), sizeof missing.sta.ssid,
+                  "example-%08lx", static_cast<unsigned long>(esp_random()));
+    active = esp_wifi_set_config(WIFI_IF_STA, &missing) == ESP_OK;
+    return active;
+}
+#endif
 
 bool WifiConnection::online() const { return WiFi.status() == WL_CONNECTED; }
 

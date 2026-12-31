@@ -10,7 +10,8 @@
                                     stores the credentials on the board and connects
   board.py fetch URL [JSON]         HTTPS request by the board: result, time and memory
   board.py led RED GREEN BLUE       0 to 255 each
-  board.py time UNIX_SECONDS        set the clock, 0 makes it unknown again
+  board.py outage on|off            the board loses its network, or can find it again
+  board.py time UNIX_SECONDS        set the clock until the next start, 0 makes it unknown
   board.py save KEY [FILE]          store a short value, or remove it; used after the next start
   board.py pattern                  test pattern for the acceptance checklist
   board.py log [SECONDS] [--reset]  serial output, optionally from the start
@@ -21,6 +22,7 @@ Every request and answer carries a checksum and is repeated if lost, see src/dev
 
 import argparse
 import base64
+import contextlib
 import os
 import re
 import struct
@@ -172,6 +174,14 @@ class Board:
         """Shows the dates of the latest response as they look at the given time."""
         self.request(f"show-dates {int(utc_time)}")
 
+    def simulate_outage(self, outage):
+        """The board loses its network, or can find it again. Ends with a restart."""
+        for _ in range(ATTEMPTS):
+            with contextlib.suppress(BoardError):  # it is just trying to connect
+                return self.request(f"wifi-outage {int(outage)}")
+            time.sleep(1)
+        raise BoardError("The WiFi driver stays busy.")
+
     def set_time(self, unix_seconds):
         self.request(f"time {unix_seconds}")
 
@@ -271,6 +281,7 @@ def main():
     led = commands.add_parser("led")
     for color in ("red", "green", "blue"):
         led.add_argument(color, type=int)
+    commands.add_parser("outage").add_argument("state", choices=("on", "off"))
     commands.add_parser("time").add_argument("seconds", type=int)
     save = commands.add_parser("save")
     save.add_argument("key")
@@ -310,6 +321,8 @@ def main():
         elif options.command == "fetch":
             for name, value in board.fetch(options.url, options.json).items():
                 print(f"{name}: {value}")
+        elif options.command == "outage":
+            board.simulate_outage(options.state == "on")
         elif options.command == "time":
             board.set_time(options.seconds)
         elif options.command == "save":

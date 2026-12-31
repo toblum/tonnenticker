@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "calendar.h"
 #include "schedule.h"
 #include "settings.h"
 
@@ -28,11 +29,6 @@ private:
         Bin bin;
     };
     std::vector<DoneBin> bins_;
-};
-
-struct LocalTime {
-    Day day;
-    int minute;  // since midnight
 };
 
 // What there is to show and to do at a certain moment.

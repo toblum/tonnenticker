@@ -84,7 +84,9 @@ python3 scripts/board.py log 10 --reset        # neu starten und 10 Sekunden mit
 python3 scripts/board.py wifi SSID_DATEI PASSWORT_DATEI
 python3 scripts/board.py fetch https://openplzapi.org/de/Localities?postalCode=28195
 python3 scripts/board.py led 255 0 0
+python3 scripts/board.py outage on             # WLAN verschwindet, mit off taucht es wieder auf
 python3 scripts/board.py time 1799168400       # Uhr stellen, UTC in Sekunden, 0 heißt unbekannt
+python3 scripts/board.py save address a.json   # Adresse speichern, siehe unten
 python3 scripts/board.py save response a.json  # Termine speichern, wirkt nach dem Neustart
 python3 scripts/board.py save done             # ohne Datei: Wert löschen
 python3 scripts/board.py pattern               # Testbild, bis zum Neustart
@@ -97,10 +99,12 @@ python3 scripts/board.py pattern               # Testbild, bis zum Neustart
 - `fetch` lässt das Board eine HTTPS-Anfrage stellen, mit einem zweiten Argument als POST mit JSON. Es meldet Dauer, Prüfsumme, Zahl der verstandenen Termine und den Speicher im ungünstigsten Moment. Echte Dienste nur sparsam abfragen.
 - Bilder von echten Geräten können eine Adresse zeigen. `captures/` ist deshalb von Git ausgenommen.
 - `save` nimmt höchstens etwa 450 Zeichen ohne Zeilenumbruch. Für eine ganze binable-Antwort reicht das nicht, für eine gekürzte schon: `{"typeMap":{},"collections":{"paper":{"dates":["2027-01-06"]}}}`
+- `time` schaltet den Zeitabgleich bis zum Neustart ab.
+- Mit einer gespeicherten Adresse ruft das Board nach dem Neustart die Termine selbst bei binable ab, zum Beispiel mit `{"street":"Am Markt","houseNumber":"21","zip":"28195","city":"Bremen","country":"DE"}`. `save fetch` ohne Datei vergisst den letzten Abruf, dann folgt sofort ein neuer. Das Limit von binable gilt für alle Geräte im selben Netz.
 - `led` wirkt nur außerhalb der Rausstell-Phase, sonst übernimmt sofort wieder die App.
 - Neue Befehle kommen in `DevConsole::execute` in `src/device/dev_console.cpp`. Sie müssen eine Wiederholung vertragen. Zugangsdaten dürfen weder in Antworten noch im Protokoll stehen.
 
-Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört dabei absichtlich die Übertragung. Außerdem prüft er Rausstell-Phase, LED und „erledigt“ über einen Neustart. Gespeicherte Termine auf dem Board löscht er:
+Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört dabei absichtlich die Übertragung. Außerdem prüft er Rausstell-Phase, LED und „erledigt“ über einen Neustart. Gespeicherte Termine und die Adresse auf dem Board löscht er:
 
 ```sh
 pio run -e simulator -e dev
@@ -109,10 +113,10 @@ python3 scripts/board.py flash dev && python3 test/board_test.py
 
 ### Netzwerk und Speicher messen
 
-`test/network_test.py` prüft Zertifikate, unvollständige Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
+`test/network_test.py` prüft Zertifikate samt Ablaufdatum, Zeitabgleich, die Rückkehr nach einem WLAN-Ausfall, unvollständige Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
 
 ```sh
-python3 test/network_test.py        # etwa zwei Minuten
+python3 test/network_test.py        # etwa drei Minuten, löscht die Adresse auf dem Board
 ```
 
 - Statt binable antwortet der Rechner mit einer gespeicherten Antwort, verschlüsselt und mit einer gleich langen Zertifikatskette. Die Schlüssel entstehen bei jedem Lauf neu.
@@ -138,6 +142,9 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/schedule.h` | Tonnen und Abholungen, unabhängig von der Datenquelle |
 | `lib/core/src/agenda.h` | was gerade ansteht: Rausstell-Phase, Vorrang, „erledigt“ |
 | `lib/core/src/settings.h` | einstellbare Werte mit ihren Standards |
+| `lib/core/src/location.h` | gespeicherte Adresse, Zeitzone und API-Key |
+| `lib/core/src/dates_updater.h` | wann abgerufen wird und was gespeichert bleibt |
+| `lib/core/src/dates_request.h` | ein einzelner Abruf mit Ergebnis oder Fehlergrund |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
@@ -147,6 +154,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
 | `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
+| `src/device/network_clock.cpp` | Uhrzeit aus dem Internet (NTP) |
 | `src/device/wifi_connection.cpp` | WLAN-Verbindung und Zugangsdaten |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
@@ -154,7 +162,8 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 
 - Der Kern bekommt die Uhrzeit in UTC und rechnet selbst in lokale Zeit um.
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
-- Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen.
+- Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.
+- Ein Abruf gilt schon beim Start als Fehlversuch und erst bei Erfolg nicht mehr. So fragt ein Gerät, das dabei abstürzt, nicht nach jedem Neustart sofort wieder an.
 - Die Tonnen sind für dieses Projekt gezeichnet, als SVG in `scripts/bin_artwork.mjs`. `scripts/generate_images.sh` macht daraus Masken, die der Kern in jeder Farbe einfärben kann. Auch das braucht Node.js.
 - Die Schriften enthalten die lateinischen Zeichen europäischer Sprachen. `scripts/generate_fonts.sh` erzeugt sie neu und braucht dafür Node.js.
 - Alle Versionen sind in `platformio.ini`, `requirements.txt` und der CI genau festgelegt.

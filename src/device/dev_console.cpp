@@ -8,7 +8,6 @@
 #include <esp_rom_crc.h>
 #include <lvgl.h>
 #include <mbedtls/base64.h>
-#include <sys/time.h>
 
 #include <algorithm>
 #include <array>
@@ -18,6 +17,7 @@
 #include <vector>
 
 #include "memory_probe.h"
+#include "network_clock.h"
 #include "test_relay.h"
 
 namespace tonnenticker {
@@ -33,7 +33,7 @@ uint32_t checksum(const std::string& text) {
 
 template <typename... Values>
 std::string format(const char* pattern, Values... values) {
-    char text[320];
+    char text[400];
     std::snprintf(text, sizeof text, pattern, values...);
     return text;
 }
@@ -155,14 +155,16 @@ std::string DevConsole::execute(const std::string& command) {
         platform_.set_led({level(a), level(b), level(c)});
         return "ok";
     }
+    if (name == "wifi-outage") {
+        return platform_.wifi().simulate_outage(arguments == "1") ? "ok" : "error try again";
+    }
     if (command == "pattern") {
         draw_test_pattern();
         return "ok";
     }
     long long seconds = 0;
     if (std::sscanf(command.c_str(), "time %lld", &seconds) == 1) {
-        const timeval now{static_cast<time_t>(seconds), 0};
-        settimeofday(&now, nullptr);
+        NetworkClock::set(static_cast<std::time_t>(seconds));
         return "ok";
     }
     char key[16];
@@ -181,12 +183,13 @@ std::string DevConsole::info() {
     const uint32_t pause_ms = longest_pause_ms_;
     longest_pause_ms_ = 0;
     const Color led = platform_.led();
-    return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d "
+    return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d time=%lld "
                   "free=%u block=%u app_stack=%u pause_ms=%lu "
                   "wifi_status=%d wifi_losses=%d wifi_reason=%d",
                   millis(), display.is_ili9341() ? "ILI9341" : "unknown",
                   touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
-                  led.red, led.green, led.blue, platform_.online(), free_memory(), largest_free_block(),
+                  led.red, led.green, led.blue, platform_.online(),
+                  static_cast<long long>(std::time(nullptr)), free_memory(), largest_free_block(),
                   uxTaskGetStackHighWaterMark(nullptr), pause_ms, WiFi.status(),
                   platform_.wifi().losses(), platform_.wifi().last_loss_reason());
 }
@@ -237,6 +240,7 @@ std::string DevConsole::fetch(const std::string& arguments) {
 }
 
 void DevConsole::continue_fetch() {
+    if (!fetch_.provider) return;  // the response, if any, belongs to the app
     const std::optional<HttpResult> result = platform_.poll_http([this](std::string_view piece) {
         fetch_.bytes += piece.size();
         fetch_.crc = esp_rom_crc32_le(fetch_.crc, reinterpret_cast<const uint8_t*>(piece.data()),

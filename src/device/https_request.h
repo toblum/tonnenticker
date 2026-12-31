@@ -14,7 +14,8 @@ namespace tonnenticker {
 //
 // The response is never in memory as a whole: the task waits until the app has fetched the
 // previous pieces with poll(). Server certificates are checked against the root certificates
-// built into the framework, so a server may change its certificate or its CA.
+// built into the framework, so a server may change its certificate or its CA. Whether they have
+// expired is only checked while the clock is known.
 class HttpsRequest {
 public:
     HttpsRequest();
@@ -30,13 +31,13 @@ public:
 
 private:
     static void run(void* self);
-    int perform();
+    HttpResult perform();
 
     HttpRequest request_;
     StreamBufferHandle_t pieces_;
     bool active_ = false;             // only used by the app
     std::atomic<bool> finished_{false};  // set by the task as the last thing it does
-    int status_ = 0;
+    HttpResult result_{0};
 #ifdef TONNENTICKER_DEV
     std::atomic<uint32_t> stack_reserve_{0};
 #endif

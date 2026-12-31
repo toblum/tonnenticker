@@ -15,8 +15,10 @@ class Binable : public Provider {
 public:
     Binable();
 
+    HttpRequest request(const Location& location) const override;
     void read(std::string_view piece) override;
     std::optional<Schedule> finish() override;
+    FetchError error(int status) const override;
 
 private:
     void on_key(const JsonReader::Path& path);
@@ -30,5 +32,8 @@ private:
     bool has_collections_ = false;
     bool valid_ = true;
 };
+
+// The same dates as a short response. The device stores them in this form, whatever the provider.
+std::string to_binable_response(const Schedule& schedule);
 
 }  // namespace tonnenticker

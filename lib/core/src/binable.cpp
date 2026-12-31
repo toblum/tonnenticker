@@ -43,6 +43,27 @@ Binable::Binable()
                 on_string(path, value);
             }) {}
 
+HttpRequest Binable::request(const Location& location) const {
+    return {"https://binable.app/api/fetch", to_json(location.address),
+            location.api_key.empty() ? "" : "ApiKey " + location.api_key};
+}
+
+// See https://binable.app/api/docs
+FetchError Binable::error(int status) const {
+    switch (status) {
+        case 400:
+            return FetchError::kUnknownAddress;
+        case 401:
+            return FetchError::kInvalidApiKey;
+        case 404:
+            return FetchError::kNoResult;
+        case 429:
+            return FetchError::kRateLimited;
+        default:
+            return FetchError::kProviderFailed;
+    }
+}
+
 void Binable::read(std::string_view piece) { json_.read(piece); }
 
 std::optional<Schedule> Binable::finish() {
@@ -82,6 +103,31 @@ void Binable::add_date(const std::string& key, const std::string& value) {
         schedule_.bins.push_back({waste_type(key), ""});
     }
     schedule_.pickups.push_back({*day, static_cast<uint8_t>(bin)});
+}
+
+std::string to_binable_response(const Schedule& schedule) {
+    std::string names;
+    std::string collections;
+    for (size_t i = 0; i < schedule.bins.size(); ++i) {
+        const Bin& bin = schedule.bins[i];
+        std::string dates;
+        for (const Schedule::Pickup& pickup : schedule.pickups) {
+            if (pickup.bin != i) continue;
+            dates += (dates.empty() ? "\"" : ",\"") + format_iso(pickup.day) + "\"";
+        }
+        if (dates.empty()) continue;
+        std::string key;
+        if (bin.type == WasteType::kUnknown) {
+            key = json_string(bin.name);
+            names += (names.empty() ? "" : ",") + key + ":" + key;
+        } else {
+            for (const auto& known : kWasteTypes) {
+                if (known.type == bin.type) key = json_string(known.key);
+            }
+        }
+        collections += (collections.empty() ? "" : ",") + key + ":{\"dates\":[" + dates + "]}";
+    }
+    return "{\"typeMap\":{" + names + "},\"collections\":{" + collections + "}}";
 }
 
 }  // namespace tonnenticker

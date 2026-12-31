@@ -98,7 +98,8 @@ static void test_no_reminder_without_a_known_time() {
     app.set_time(utc(2027, 1, 5, 18, 0));
     TEST_ASSERT_TRUE(reminds(app));
     app.set_time(std::nullopt);
-    assert_texts(app, {"Uhrzeit noch unbekannt"});
+    ASSERT_SHOWS(app, "Uhrzeit noch unbekannt");
+    TEST_ASSERT_FALSE(reminds(app));
 }
 
 static int light(Color color) { return color.red + color.green + color.blue; }

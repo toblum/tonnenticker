@@ -8,9 +8,6 @@ namespace tonnenticker {
 
 namespace {
 
-// The clock starts in 1970. Anything before this date means it was never set.
-constexpr std::time_t kFirstPlausibleTime = 1767225600;  // 2026-01-01
-
 constexpr int kLedFrequency = 5000;
 
 }  // namespace
@@ -28,15 +25,10 @@ void DevicePlatform::begin() {
     display_.setBrightness(255);
 
     wifi_.begin();
+    NetworkClock::begin();
 }
 
 uint32_t DevicePlatform::uptime_ms() { return millis(); }
-
-std::optional<std::time_t> DevicePlatform::utc_time() {
-    const std::time_t now = std::time(nullptr);
-    if (now < kFirstPlausibleTime) return std::nullopt;
-    return now;
-}
 
 bool DevicePlatform::load(const char* key, const Receiver& receiver) {
     if (!storage_.isKey(key)) return false;

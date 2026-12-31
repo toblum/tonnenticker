@@ -10,7 +10,9 @@
 
 #include "bin_view.h"
 #include "binable.h"
+#include "dates_updater.h"
 #include "led_signal.h"
+#include "location.h"
 #include "main_screen.h"
 #include "packed_image.h"
 #include "start_screen.h"
@@ -21,18 +23,19 @@ namespace {
 
 constexpr int kDrawBufferLines = 24;
 
-// Until the address decides, see docs/planung.md.
-constexpr char kTimeZone[] = "CET-1CEST,M3.5.0,M10.5.0/3";
-
 Language load_language(Platform& platform) {
     std::string value;
     platform.load("language", [&](std::string_view piece) { value += piece; });
     return value == "en" ? Language::kEnglish : Language::kGerman;
 }
 
+std::string load_time_zone(Platform& platform) {
+    const std::optional<Location> location = load_location(platform);
+    return location ? location->time_zone : kDefaultTimeZone;
+}
+
 std::optional<Schedule> load_schedule(Platform& platform) {
-    Binable binable;
-    Provider& provider = binable;
+    Binable provider;
     if (!platform.load("response", [&](std::string_view piece) { provider.read(piece); })) {
         return std::nullopt;
     }
@@ -44,6 +47,8 @@ std::optional<Schedule> load_schedule(Platform& platform) {
 struct App::State {
     Platform& platform;
     const Settings settings;
+    const Language language;
+    DatesUpdater updater;
     uint32_t last_uptime_ms;
     std::optional<StartScreen> start_screen;  // while there are no dates
     std::optional<MainScreen> main_screen;
@@ -53,8 +58,9 @@ struct App::State {
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
     explicit State(Platform& platform, const Settings& settings)
-        : platform(platform), settings(settings), last_uptime_ms(platform.uptime_ms()) {
-        setenv("TZ", kTimeZone, 1);
+        : platform(platform), settings(settings), language(load_language(platform)),
+          updater(platform), last_uptime_ms(platform.uptime_ms()) {
+        setenv("TZ", load_time_zone(platform).c_str(), 1);
         tzset();
 
         lv_init();
@@ -70,16 +76,23 @@ struct App::State {
         lv_indev_set_user_data(touch, this);
         lv_indev_set_read_cb(touch, read_touch);
 
-        const Language language = load_language(platform);
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
-            main_screen.emplace(lv_screen_active(), std::move(*schedule), language, platform,
-                                settings);
+            show_dates(std::move(*schedule));
         } else {
             start_screen.emplace(lv_screen_active(), language);
         }
     }
 
     ~State() { lv_deinit(); }
+
+    void show_dates(Schedule schedule) {
+        if (main_screen) {
+            main_screen->set_schedule(std::move(schedule));
+            return;
+        }
+        start_screen.reset();
+        main_screen.emplace(lv_screen_active(), std::move(schedule), language, platform, settings);
+    }
 
     void choose_led_colors(const Collection* reminder) {
         if (led_colors.empty()) led_started_ms = last_uptime_ms;
@@ -134,9 +147,14 @@ void App::update() {
     state_->last_uptime_ms = uptime_ms;
 
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
-    if (state_->main_screen) {
-        if (state_->main_screen->show(utc_time)) {
-            state_->choose_led_colors(state_->main_screen->reminder());
+    std::optional<MainScreen>& main_screen = state_->main_screen;
+    if (std::optional<Schedule> schedule = state_->updater.update(
+            utc_time, main_screen ? &main_screen->schedule() : nullptr)) {
+        state_->show_dates(std::move(*schedule));
+    }
+    if (main_screen) {
+        if (main_screen->show(utc_time, state_->updater.outdated_since(utc_time))) {
+            state_->choose_led_colors(main_screen->reminder());
         }
     } else {
         state_->start_screen->show(utc_time);

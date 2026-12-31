@@ -177,6 +177,9 @@ class NetworkTest(unittest.TestCase):
         cls.port = board_tool.open_port(board_tool.find_port())
         cls.addClassCleanup(cls.port.close)
 
+        # Otherwise the app itself may ask a real service during a test.
+        board_tool.Board(cls.port).save("address")
+
     def setUp(self):
         board_tool.reset(self.port)
         time.sleep(2)
@@ -248,6 +251,42 @@ class NetworkTest(unittest.TestCase):
         self.server.requests.clear()
         self.board.trust(self.server.root_bundle)
         self.assert_refused(self.server.url.replace("127.0.0.1", "localhost"))
+
+    def test_refuses_an_expired_certificate_once_the_time_is_known(self):
+        self.server.requests.clear()
+        self.board.trust(self.server.root_bundle)
+        for days in (-30, 30):
+            self.board.set_time(int(time.time()) + days * 24 * 3600)
+            self.assert_refused(self.server.url)
+        self.board.set_time(0)
+        self.assert_complete(self.board.fetch(self.server.url, ADDRESS))
+        self.board.set_time(int(time.time()))
+        self.assert_complete(self.board.fetch(self.server.url, ADDRESS))
+
+    def test_finds_time_and_network_by_itself(self):
+        self.assert_time_is_right()
+        self.board.simulate_outage(True)
+        time.sleep(15)  # at least one failed attempt
+        self.assertEqual("0", self.board.info()["online"])
+        self.board.simulate_outage(False)
+        self.board.wait_until_online(30)
+
+        # A start without network: no time either, until the network is back
+        board_tool.reset(self.port)
+        time.sleep(0.5)
+        self.board.simulate_outage(True)
+        self.board.set_time(0)
+        time.sleep(5)
+        info = self.board.info()
+        self.assertEqual("0", info["online"])
+        self.assertLess(int(info["time"]), 1000)
+
+    def assert_time_is_right(self):
+        deadline = time.monotonic() + 15
+        while int(self.board.info()["time"]) < 1_000_000_000:
+            self.assertLess(time.monotonic(), deadline, "the board does not learn the time")
+            time.sleep(0.5)
+        self.assertAlmostEqual(time.time(), int(self.board.info()["time"]), delta=3)
 
     def test_reports_an_incomplete_response(self):
         self.board.trust(self.server.root_bundle)

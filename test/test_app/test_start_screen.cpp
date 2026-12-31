@@ -81,6 +81,7 @@ static void test_screen_can_be_saved_as_an_image() {
 
 void run_main_screen_tests();
 void run_reminder_tests();
+void run_fetch_tests();
 
 int main() {
     UNITY_BEGIN();
@@ -93,5 +94,6 @@ int main() {
     RUN_TEST(test_screen_can_be_saved_as_an_image);
     run_main_screen_tests();
     run_reminder_tests();
+    run_fetch_tests();
     return UNITY_END();
 }
