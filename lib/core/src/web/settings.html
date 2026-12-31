@@ -135,7 +135,7 @@ async function enter() {
   await loadCountries();
   if (view !== "settings") {
     // After a new login, whatever has been typed is still there.
-    if (!$("here").children.length) fill();
+    if (!document.querySelector(".bin")) fill();
     showKey();
   }
   open("settings");
@@ -170,6 +170,16 @@ function fillBins() {
   const rows = settings.bins.map(row);
   $("here").replaceChildren(...rows.filter((_, i) => settings.bins[i].here));
   $("others").replaceChildren(...rows.filter((_, i) => !settings.bins[i].here));
+}
+
+// New names or groups, while colours and ticks not saved yet stay.
+function refreshBins() {
+  const typed = binEntries();
+  fillBins();
+  settings.bins.forEach((_, i) => {
+    $(`color_${i}`).value = typed[`color_${i}`];
+    $(`show_${i}`).checked = typed[`hidden_${i}`] === "0";
+  });
 }
 
 const showPercent = () => ($("percent").textContent = `${$("led_brightness").value} %`);
@@ -227,6 +237,7 @@ async function check(form, path, data) {
     return `${state.failure.title}. ${state.failure.hint} ${texts.nothing_changed}`;
   }
   settings = await read("/settings");
+  refreshBins(); // another address has other bins
   showKey();
 }
 
@@ -298,12 +309,7 @@ for (const code of ["de", "en"]) {
       await translateTo(language = code, `/texts/${code}`);
       if (!token) return;
       await loadCountries();
-      const typed = binEntries();
-      fillBins();
-      settings.bins.forEach((_, i) => {
-        $(`color_${i}`).value = typed[`color_${i}`];
-        $(`show_${i}`).checked = typed[`hidden_${i}`] === "0";
-      });
+      refreshBins();
       showKey();
     } catch (error) {
       if (loggedIn && !token) return; // the login has ended, which is to be seen
@@ -312,8 +318,16 @@ for (const code of ["de", "en"]) {
   };
 }
 
-// While there is no contact, keeps looking for the device.
-setInterval(() => lost && recognise().catch(() => {}), 3000);
+// While there is no contact, keeps looking for the device. The PIN counts only once, so a login whose
+// settings could not be loaded goes on as well.
+let looking = false;
+setInterval(async () => {
+  const waiting = token && view === "login";
+  if (looking || !(lost || waiting)) return;
+  looking = true;
+  await (waiting ? enter() : recognise()).catch(() => {});
+  looking = false;
+}, 3000);
 
 (async function start() {
   try {
