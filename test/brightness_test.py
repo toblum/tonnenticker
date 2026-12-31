@@ -48,6 +48,11 @@ class BrightnessTest(board_test.BoardCase):
             levels.append(self.level())
         return levels
 
+    def wait_for(self, level):
+        end = time.monotonic() + 20
+        while self.level() != level:
+            self.assertLess(time.monotonic(), end, f"Never at {level}")
+
     def test_the_real_sensor_does_not_let_the_display_flicker(self):
         """The display shines on it, so this is a loop. It may take its time to settle."""
         self.start()
@@ -65,6 +70,8 @@ class BrightnessTest(board_test.BoardCase):
     def test_follows_the_light(self):
         self.start()
         self.addCleanup(self.board.simulate_light)
+        self.board.simulate_light(0)  # whatever the real one is
+        self.wait_for(FULL)
         self.board.simulate_light(4000)
         dimming = self.watch(14)
         self.assertEqual(DIMMEST, dimming[-1])
@@ -72,6 +79,22 @@ class BrightnessTest(board_test.BoardCase):
         self.assertGreater(len(set(dimming)), 10)
         self.board.simulate_light(0)
         self.assertEqual(FULL, self.watch(14)[-1])
+
+    def test_follows_the_light_while_the_led_pulses(self):
+        """The LED is real. The sensor sees it as it does in a dim room."""
+        self.start()
+        self.addCleanup(self.board.simulate_light)
+        self.board.simulate_light(0)
+        self.wait_for(FULL)
+        brightest = 0
+        end = time.monotonic() + 16
+        while time.monotonic() < end:
+            info = self.board.info()
+            led = sum(map(int, info["led"].split(",")))
+            brightest = max(brightest, led)
+            self.board.simulate_light(660 - led)
+        self.assertGreater(brightest, 200)
+        self.assertLess(self.level(), 150)
 
     def test_a_fixed_brightness_ignores_the_light(self):
         self.addCleanup(self.board.simulate_light)
@@ -102,6 +125,25 @@ class BrightnessTest(board_test.BoardCase):
         time.sleep(0.8)
         self.assertGreater(self.level(), 25)
         self.assertGreater(self.brightest_led()[2], 100)
+
+    def test_a_finger_still_there_after_a_long_silence_presses_nothing(self):
+        self.start("night_mode 1", NIGHT)
+        self.addCleanup(self.board.release)
+        self.board.skip_time(40)
+        time.sleep(0.8)
+        self.assertEqual(0, self.level())
+        self.board.touch(160, 200)  # on "done"
+        time.sleep(0.2)
+        self.board.lose_touch_chip()
+        time.sleep(21)
+        self.board.touch(160, 200)
+        time.sleep(0.2)
+        self.board.release()
+        time.sleep(0.9)
+        self.assertIsNotNone(self.board.locate("Abholung erledigt"))
+        self.board.tap(160, 200)
+        time.sleep(0.5)
+        self.assertIsNotNone(self.board.locate("Erledigt"))
 
     def test_picture_and_touch_turn_together(self):
         self.start()

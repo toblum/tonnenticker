@@ -45,6 +45,8 @@ constexpr uint32_t kSetupIdleMs = 5 * 60 * 1000;
 constexpr uint32_t kAwakeMs = 30 * 1000;
 // Who wakes the display may tap twice, or the finger bounces. All of that means only to wake it.
 constexpr uint32_t kWakingEndsMs = 500;
+// So long a button waits for the answer of a silent touch chip.
+constexpr uint32_t kLongestSilenceMs = 20000;
 
 void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
@@ -92,6 +94,7 @@ struct App::State {
     std::optional<uint32_t> left_at_ms;
     lv_indev_t* finger = nullptr;
     std::optional<Point> touched_at;  // what LVGL knows
+    uint32_t finger_known_at_ms = last_uptime_ms;  // latest
     uint32_t busy_at_ms = 0;  // something else than a touch kept the setup open, latest
     uint32_t online_at_ms = last_uptime_ms;  // latest
     bool offline = false;  // for so long that the user should know
@@ -323,7 +326,15 @@ struct App::State {
         if (idle_ms > kSetupIdleMs) {
             used_at_ms = last_uptime_ms - kSetupIdleMs - 1;  // long ago, also when the uptime wraps
         }
-        backlight.update(settings, dark);
+        backlight.update(settings, dark, led.value_or(Color{0, 0, 0}));
+    }
+
+    // A button does not stay pressed for ever because the touch chip has fallen silent. The finger may
+    // still be there, so that is no tap, and nothing it does later is.
+    void give_up_silent_finger() {
+        touched_at.reset();
+        lv_indev_wait_release(finger);
+        ignore_touch = true;
     }
 
     // Whether the app may see what the finger does.
@@ -372,7 +383,13 @@ struct App::State {
         if (state->settings_screen) state->settings_screen->look_at_finger(known);
         // For anything but the confirmation of a reset the finger is still where it was: a single
         // failed look must not break a tap.
-        if (known) state->touched_at.reset();
+        if (known) {
+            state->touched_at.reset();
+            state->finger_known_at_ms = state->last_uptime_ms;
+        } else if (state->touched_at &&
+                   state->last_uptime_ms - state->finger_known_at_ms > kLongestSilenceMs) {
+            state->give_up_silent_finger();
+        }
         if (state->heeds(touch) && touch.finger == Touch::Finger::kThere) {
             state->touched_at = touch.point;
         }

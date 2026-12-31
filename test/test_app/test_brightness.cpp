@@ -144,6 +144,49 @@ static void test_the_own_light_does_not_drive_the_brightness() {
     TEST_ASSERT_EQUAL(255, last);
 }
 
+static void test_the_pulsing_led_does_not_hide_the_light_in_the_room() {
+    const std::string all = response({{"paper", {"2027-01-06"}}, {"bio", {"2027-01-06"}},
+                                      {"residualWaste", {"2027-01-06"}},
+                                      {"reusableMaterials", {"2027-01-06"}}});
+    for (const std::string& dates : {paper(), all}) {
+        for (const int led_brightness : {5, 30, 100}) {
+            Settings settings;
+            settings.led_brightness = led_brightness;
+            AppDriver app(utc(2027, 1, 5, 17, 0), dates, "de", settings);
+            ASSERT_SHOWS(app, "Heute rausstellen");
+            float room = 1111;
+            // White at full brightness, 765 in all, took the sensor from 578 to 260.
+            const auto sensor = [&] {
+                const Color led = app.platform.led();
+                return sensor_reading(room + 0.5f * (led.red + led.green + led.blue),
+                                      app.platform.backlight());
+            };
+            TEST_ASSERT_INT_WITHIN(30, 578, sensor_reading(114, 128));
+            TEST_ASSERT_INT_WITHIN(40, 260, sensor_reading(114 + 0.5f * 765, 85));
+            TEST_ASSERT_EQUAL(255, watch(app, 20, sensor).least);
+            int bright = 255;
+            for (const float next : {114.0f, 5.0f}) {  // darker and darker
+                room = next;
+                watch(app, 40, sensor);
+                TEST_ASSERT_LESS_THAN(bright - 20, app.platform.backlight());
+                bright = app.platform.backlight();
+                const Seen seen = watch(app, 40, sensor);
+                TEST_ASSERT_EQUAL(0, seen.changes);
+                TEST_ASSERT_TRUE(seen.led);
+            }
+            for (const float next : {114.0f, 1111.0f}) {
+                room = next;
+                watch(app, 40, sensor);
+                TEST_ASSERT_GREATER_THAN(bright + 10, app.platform.backlight());
+                bright = app.platform.backlight();
+                TEST_ASSERT_EQUAL(0, watch(app, 40, sensor).changes);
+            }
+            TEST_ASSERT_EQUAL(255, bright);
+            AppDriver::clean_up();
+        }
+    }
+}
+
 static void test_a_fixed_brightness_ignores_the_light() {
     Settings settings;
     settings.auto_brightness = 0;
@@ -304,6 +347,49 @@ static void test_waking_twice_or_with_a_bouncing_finger_does_nothing_else() {
     TEST_ASSERT_EQUAL(0, app.platform.backlight());
 }
 
+static void test_only_a_seen_release_ends_the_waking_touch() {
+    for (const int silent_s : {1, 19, 21, 90}) {
+        Sleeping app;
+        app.platform.press(Sleeping::kDone);
+        app.run_for(100);
+        app.platform.lose_touch_chip();
+        app.pass_seconds(silent_s);
+        // It answers again, and the same finger is still there.
+        app.platform.press(Sleeping::kDone);
+        app.run_for(600);
+        TEST_ASSERT_EQUAL(255, app.platform.backlight());
+        app.platform.release();
+        app.run_for(700);
+        ASSERT_SHOWS(app, "Abholung erledigt");
+        app.tap("Abholung erledigt");
+        ASSERT_SHOWS(app, "Erledigt");
+        AppDriver::clean_up();
+    }
+}
+
+static void test_after_a_silent_touch_chip_every_tap_counts_again() {
+    for (const bool touched : {false, true}) {
+        Home app("de", kEvening);
+        app.run_for(1000);
+        if (touched) app.platform.press({160, 200});
+        app.run_for(100);
+        app.platform.lose_touch_chip();
+        app.pass_seconds(60);
+        // Nobody knows whether the finger has left the button, so that is no tap.
+        ASSERT_SHOWS(app, "Abholung erledigt");
+        app.platform.press({160, 200});
+        app.run_for(100);
+        app.platform.release();
+        app.run_for(700);
+        if (touched) {
+            ASSERT_SHOWS(app, "Abholung erledigt");
+            app.tap("Abholung erledigt");
+        }
+        ASSERT_SHOWS(app, "Erledigt");
+        AppDriver::clean_up();
+    }
+}
+
 static void test_a_finger_that_stays_until_morning_presses_nothing() {
     Sleeping app;
     app.set_time(utc(2027, 1, 6, 4, 59, 58));
@@ -452,6 +538,20 @@ static void test_older_or_damaged_settings_get_the_defaults() {
     }
 }
 
+static void test_stored_night_times_have_limits() {
+    for (const auto& [stored, shown] : std::vector<std::pair<std::string, std::string>>{
+             {"0", "00:00"}, {"1439", "23:59"}, {"1440", ""}, {"-1", ""}}) {
+        Home app;
+        app.platform.store("settings", "night_start " + stored + "\nnight_end " + stored + "\n");
+        app.restart();
+        app.log_in();
+        assert_contains(app.get("/settings"),
+                        "\"night_start\":\"" + (shown.empty() ? "22:00" : shown) +
+                            "\",\"night_end\":\"" + (shown.empty() ? "06:00" : shown) + "\"");
+        AppDriver::clean_up();
+    }
+}
+
 static void test_the_picture_turns_and_the_touch_with_it() {
     Home app("de", kEvening);
     app.run_for(300);
@@ -506,6 +606,7 @@ void run_brightness_tests() {
     RUN_TEST(test_it_starts_with_the_right_brightness);
     RUN_TEST(test_nothing_flickers);
     RUN_TEST(test_the_own_light_does_not_drive_the_brightness);
+    RUN_TEST(test_the_pulsing_led_does_not_hide_the_light_in_the_room);
     RUN_TEST(test_a_fixed_brightness_ignores_the_light);
     RUN_TEST(test_brightness_writes_nothing_to_the_flash);
     RUN_TEST(test_without_night_mode_the_night_is_like_the_day);
@@ -515,6 +616,8 @@ void run_brightness_tests() {
     RUN_TEST(test_after_a_start_at_night_it_soon_gets_dark);
     RUN_TEST(test_a_tap_wakes_the_display_and_does_nothing_else);
     RUN_TEST(test_waking_twice_or_with_a_bouncing_finger_does_nothing_else);
+    RUN_TEST(test_only_a_seen_release_ends_the_waking_touch);
+    RUN_TEST(test_after_a_silent_touch_chip_every_tap_counts_again);
     RUN_TEST(test_a_finger_that_stays_until_morning_presses_nothing);
     RUN_TEST(test_a_long_hold_in_the_dark_never_resets_the_device);
     RUN_TEST(test_the_settings_and_the_setup_stay_on_at_night);
@@ -523,6 +626,7 @@ void run_brightness_tests() {
     RUN_TEST(test_the_browser_changes_all_of_it_at_once);
     RUN_TEST(test_wrong_values_change_nothing);
     RUN_TEST(test_older_or_damaged_settings_get_the_defaults);
+    RUN_TEST(test_stored_night_times_have_limits);
     RUN_TEST(test_the_picture_turns_and_the_touch_with_it);
     RUN_TEST(test_a_finger_on_the_display_presses_nothing_when_it_turns);
 }

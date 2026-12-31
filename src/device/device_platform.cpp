@@ -18,8 +18,6 @@ constexpr int kDnsPort = 53;
 // A task that keeps a core busy for this long is stuck, and the board restarts. The default of 5 s is
 // about what it takes to check certificates with elliptic curves, like those of OpenPLZ.
 constexpr uint32_t kLongestWorkMs = 20000;
-// After so long without an answer from the touch chip the finger counts as lifted.
-constexpr uint32_t kLongestSilenceMs = 20000;
 
 // Neither the settings nor the language can be read at this moment, and LVGL does not run yet.
 void show_storage_failure(Display& display) {
@@ -186,17 +184,14 @@ Touch DevicePlatform::touch() {
     const bool touched = display_.getTouch(&x, &y);
     if (!touched) {
         // The driver also says so when it could not ask. Only a count of zero means that the finger
-        // has left, unless the chip has been silent for long.
-        const bool unknown = touched_ && millis() - touched_at_ms_ < kLongestSilenceMs &&
-                             display_.count_fingers() != 0;
-        if (unknown) return {Touch::Finger::kUnknown};
+        // has left, however long the chip is silent.
+        if (touched_ && display_.count_fingers() != 0) return {Touch::Finger::kUnknown};
         touched_ = false;
         return {};
     }
 #ifdef TONNENTICKER_DEV
     if (report_touches_ && !touched_) Serial.printf("Touch: %ld %ld\n", x, y);
 #endif
-    touched_at_ms_ = millis();
     touched_ = true;
     return {Touch::Finger::kThere, {constrain(static_cast<int>(x), 0, kScreenWidth - 1),
                                     constrain(static_cast<int>(y), 0, kScreenHeight - 1)}};

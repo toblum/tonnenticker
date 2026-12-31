@@ -114,8 +114,7 @@ private:
     std::unique_ptr<HotspotDns> dns_;        // in the hotspot
     std::unique_ptr<LocalName> local_name_;  // at home
     int local_number_ = 0;                   // stored
-    bool touched_ = false;                   // as far as the touch chip has said
-    uint32_t touched_at_ms_ = 0;
+    bool touched_ = true;                    // until the touch chip has said that nobody does
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
     uint32_t skipped_ms_ = 0;

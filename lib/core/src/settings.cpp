@@ -23,8 +23,8 @@ constexpr struct {
     {"brightness", &Settings::brightness, 100, kLeastBrightness},
     {"rotated", &Settings::rotated, 1},
     {"night_mode", &Settings::night_mode, 1},
-    {"night_start", &Settings::night_start, 24 * 60},
-    {"night_end", &Settings::night_end, 24 * 60},
+    {"night_start", &Settings::night_start, 24 * 60 - 1},
+    {"night_end", &Settings::night_end, 24 * 60 - 1},
 };
 
 // Takes a number and the space after it, if any, off the front. -1 if there is none.
