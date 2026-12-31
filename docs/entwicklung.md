@@ -27,7 +27,7 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 .pio/build/simulator/program --time 2027-03-08T14:59 --screenshot bild.png
 ```
 
-`--language en` startet auf Englisch, `--response DATEI.json` mit einer anderen binable-Antwort und `--response ""` ohne Termine, also wie ein noch nicht eingerichtetes Gerät.
+`--language en` startet auf Englisch und `--response DATEI.json` mit einer anderen binable-Antwort. `--response ""` startet wie ein neues Gerät mit der Einrichtung, zusammen mit `--language de` gleich bei der WLAN-Auswahl. Die erfundenen Netze samt Passwörtern stehen in `src/simulator/main.cpp`.
 
 Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release` und `GET /screen.png`.
 
@@ -42,13 +42,13 @@ python3 test/privacy_check_test.py
 Tests des App-Kerns bedienen die ganze App über die Plattform-Schnittstelle. `AppDriver` in `test/support/app_driver.h` stellt die Uhr, tippt auf sichtbare Texte und liest den Bildschirm:
 
 ```cpp
-AppDriver app(utc(2027, 3, 8, 13, 59));
+AppDriver app(std::nullopt, "", "");  // Uhrzeit, Termine und Sprache fehlen
 app.tap("English");
-ASSERT_SHOWS(app, "Monday, 8 March 2027");
-app.platform.save_png(".pio/screenshots/start-screen.png");
+ASSERT_SHOWS(app, "Choose Wi-Fi");
+app.platform.save_png(".pio/screenshots/choose-wifi.png");
 ```
 
-Eine binable-Antwort und die Sprache nimmt `AppDriver` als weitere Angaben entgegen. `layout_problem()` meldet abgeschnittene und überlappende Texte. Die Bilder der Tests liegen in `.pio/screenshots`.
+Eine binable-Antwort und die Sprache nimmt `AppDriver` als weitere Angaben entgegen. `tap()` findet auch Tasten der Bildschirmtastatur, `type()` sucht jedes Zeichen selbst auf ihren Seiten. `app.platform.set_networks()` gibt die WLANs in Reichweite vor. `layout_problem()` meldet abgeschnittene und überlappende Texte. Die Bilder der Tests liegen in `.pio/screenshots`.
 
 `test/fixtures` enthält echte Antworten öffentlicher Adressen. Tests rufen binable nie auf.
 
@@ -82,6 +82,7 @@ python3 scripts/board.py touch 20 200          # halten, bis release folgt
 python3 scripts/board.py release
 python3 scripts/board.py log 10 --reset        # neu starten und 10 Sekunden mitlesen
 python3 scripts/board.py wifi SSID_DATEI PASSWORT_DATEI
+python3 scripts/board.py forget-wifi           # WLAN-Daten löschen
 python3 scripts/board.py fetch https://openplzapi.org/de/Localities?postalCode=28195
 python3 scripts/board.py led 255 0 0
 python3 scripts/board.py time 1799168400       # Uhr stellen, UTC in Sekunden, 0 heißt unbekannt
@@ -107,6 +108,17 @@ pio run -e simulator -e dev
 python3 scripts/board.py flash dev && python3 test/board_test.py
 ```
 
+### Einrichtung durchspielen
+
+`test/setup_test.py` richtet das Board nur mit Berührungen ein, wie ein Mensch: Sprache, WLAN aus der Liste, erst ein falsches, dann das richtige Passwort, Neustart und ein Netz, das es nicht gibt.
+
+```sh
+python3 test/setup_test.py SSID_DATEI PASSWORT_DATEI     # etwa eine Minute
+```
+
+- Das Board vergisst dafür Sprache, WLAN und Termine und ist am Ende wieder verbunden.
+- Name und Passwort erscheinen in keiner Ausgabe. Das Skript fragt das Board nur, wo ein Text oder eine Taste liegt, und macht keine Bilder.
+
 ### Netzwerk und Speicher messen
 
 `test/network_test.py` prüft Zertifikate, unvollständige Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
@@ -124,7 +136,7 @@ Speicherregeln für neue Funktionen:
 - Ein Abruf braucht vorübergehend etwa 70 KB, davon zweimal 17 KB am Stück. Mindestens 20 KB müssen dabei frei bleiben.
 - Immer nur einen Bildschirm behalten. Eine Liste mit 20 Netzen kostet zum Beispiel 12 KB.
 - Antworten stückweise verarbeiten, nie im Ganzen speichern.
-- Ein neues LVGL-Widget zuerst in `include/lv_conf.h` einschalten. Alle eingeschalteten landen in der Firmware, auch unbenutzte.
+- Ein neues LVGL-Widget zuerst in `include/lv_conf.h` einschalten.
 - `ESP.getFreeHeap()` zeigt zu viel an, weil es auch Speicher zählt, der sich nicht für Puffer eignet. `free_memory()` in `src/device/memory_probe.h` zählt richtig.
 
 Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
@@ -139,6 +151,9 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/agenda.h` | was gerade ansteht: Rausstell-Phase, Vorrang, „erledigt“ |
 | `lib/core/src/settings.h` | einstellbare Werte mit ihren Standards |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
+| `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
+| `lib/core/src/setup_screen.cpp` | Bildschirme der Einrichtung |
+| `lib/core/src/text_input.h` | Eingabe einer Textzeile mit Bildschirmtastatur (`keyboard.cpp`) |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
 | `lib/core/src/led_signal.cpp` | Farbe und Pulsieren der LED |
@@ -147,13 +162,16 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
 | `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
-| `src/device/wifi_connection.cpp` | WLAN-Verbindung und Zugangsdaten |
+| `src/device/wifi_connection.cpp` | WLANs suchen, ausprobieren, verbinden, Zugangsdaten |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
 | `include/lv_conf.h` | LVGL-Einstellungen, für PC und Board dieselben |
 
 - Der Kern bekommt die Uhrzeit in UTC und rechnet selbst in lokale Zeit um.
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
+- Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige und spätere Wege wie Handy oder Web-Flasher rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
+- WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
+- LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
 - Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen.
 - Die Tonnen sind für dieses Projekt gezeichnet, als SVG in `scripts/bin_artwork.mjs`. `scripts/generate_images.sh` macht daraus Masken, die der Kern in jeder Farbe einfärben kann. Auch das braucht Node.js.
 - Die Schriften enthalten die lateinischen Zeichen europäischer Sprachen. `scripts/generate_fonts.sh` erzeugt sie neu und braucht dafür Node.js.

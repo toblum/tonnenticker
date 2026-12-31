@@ -72,6 +72,12 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 2. **Per Handy:** Ein QR-Code führt zum Hotspot des Geräts, dessen Einrichtungsseite sich möglichst automatisch öffnet.
 3. **Im Web-Flasher:** Das WLAN lässt sich direkt nach dem Flashen im Browser eintragen.
 
+### WLAN
+
+- Die Liste zeigt jedes Netz einmal, das stärkste zuerst. Versteckte Netze trägt man von Hand ein.
+- Nach einem Fehlschlag steht da, ob das Passwort vermutlich falsch, das Netz nicht erreichbar oder die Verbindung aus anderem Grund gescheitert ist. Das eingegebene Passwort bleibt zum Korrigieren stehen.
+- Beim Wechsel des WLANs bleibt das alte gespeichert, bis das neue funktioniert.
+
 ### Adresse
 
 - Möglich sind alle Länder, die binable unterstützt.

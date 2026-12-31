@@ -28,6 +28,12 @@ Stimmt etwas nicht, die genannte Zeile in `src/device/board.h` ändern und neu f
 - [ ] Buttons reagieren dort, wo man sie sieht, auch am Rand.
 - [ ] Jedes Antippen löst genau einmal aus.
 
+Für die Bildschirmtastatur `python3 scripts/board.py forget-wifi` und `python3 scripts/board.py log 1 --reset` ausführen, dann ein WLAN antippen:
+
+- [ ] Ein Passwort mit Großbuchstaben, Ziffern und Sonderzeichen lässt sich mit dem Finger ohne viele Fehler tippen, auch mit den Tasten am Rand.
+- [ ] Das Zeichen über dem Finger ist beim Tippen zu sehen.
+- [ ] Die Liste der WLANs lässt sich flüssig schieben, ohne versehentlich ein Netz zu öffnen.
+
 ## LED
 
 - [ ] `python3 scripts/board.py led 255 0 0` leuchtet rot, `led 0 255 0` grün, `led 0 0 255` blau.
