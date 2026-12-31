@@ -19,6 +19,17 @@ struct Point {
     int y;
 };
 
+// What the touch chip says about the finger.
+struct Touch {
+    enum class Finger {
+        kNone,
+        kThere,
+        kUnknown,  // it could not be asked right now
+    };
+    Finger finger = Finger::kNone;
+    Point point = {};  // only if it is there
+};
+
 struct Area {
     int x;
     int y;
@@ -203,8 +214,8 @@ public:
     // piece, and nothing before and afterwards. Pieces of a failed request must be discarded.
     virtual std::optional<HttpResult> poll_http(const Receiver& receiver) = 0;
 
-    // Where the screen is being touched right now, or nothing.
-    virtual std::optional<Point> touch() = 0;
+    // Whether and where the screen is being touched right now.
+    virtual Touch touch() = 0;
 
     // Shows native-endian RGB565 pixels, row by row without padding.
     // The pixels are only valid during the call.

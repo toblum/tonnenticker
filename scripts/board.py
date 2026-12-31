@@ -208,6 +208,10 @@ class Board:
     def release(self):
         self.request("release")
 
+    def lose_touch_chip(self):
+        """As if the touch chip did not answer any more, until the next touch() or release()."""
+        self.request("lose-touch-chip")
+
     def tap(self, x, y):
         self.touch(x, y)
         time.sleep(0.15)  # the app looks for touches about every 33 ms

@@ -35,9 +35,7 @@ void SettingsScreen::show() {
     execute(std::exchange(tapped_, kNoAction));
     if (page_ == Page::kList && login_.pin().empty()) closed_ = true;
     if (closed_) return;
-    // Not under a finger, whose tap would be lost. LVGL notices later than the platform that it has left.
-    const bool touched = lv_indev_get_state(lv_indev_get_next(nullptr)) == LV_INDEV_STATE_PRESSED;
-    const bool outdated = page_ == Page::kList && !touched &&
+    const bool outdated = page_ == Page::kList && !finger_down() &&
                           !(platform_.home_address() == shown_address_);
     if (shown_ != page_ || outdated) {
         build();
@@ -73,6 +71,10 @@ void SettingsScreen::follow_finger(lv_event_t* event) {
     std::optional<Hold>& hold = screen->hold_;
     const uint32_t now_ms = screen->platform_.uptime_ms();
     if (hold && now_ms - hold->seen_ms > kLongestGapMs) hold.reset();
+    if (!screen->finger_known_) {
+        hold.reset();
+        return;
+    }
     switch (lv_event_get_code(event)) {
         case LV_EVENT_PRESSED: hold = {now_ms, now_ms}; break;
         case LV_EVENT_PRESSING:

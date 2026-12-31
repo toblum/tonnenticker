@@ -14,7 +14,7 @@ COMMANDS = [b"screen-checksum", b"pixels %d", b"touch %d", b"led %d", b"time %ll
             b"wifi-credentials", b"trust-test-root", b"fetch-result", b"serve-at-home",
             b"serve-inside", b"stand-in", b"phone-ask", b"show-dates",
             b"forget-wifi", b"locate-text", b"wifi-outage", b"touch-test",
-            b"watch-memory", b"skip-time", b"test-fault"]
+            b"watch-memory", b"skip-time", b"test-fault", b"lose-touch-chip"]
 FUNCTIONS = [b"DevConsole", b"simulated_touch", b"report_touches", b"Touch: %ld",
              b"DevicePlatform8read_row", b"MemoryProbe",
              b"UsbPhone", b"TestRelay", b"set_stand_in", b"set_credentials", b"simulate_outage", b"skip_time",

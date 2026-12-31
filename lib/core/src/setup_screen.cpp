@@ -94,6 +94,7 @@ void SetupScreen::show() {
             shown_time_known_ == time_known) {
             return;
         }
+        if (finger_down()) return;
     }
     shown_ = next;
     shown_revision_ = setup_.revision();

@@ -199,7 +199,7 @@ private:
     void apply_touches() {
         while (!touches_.empty()) {
             const std::optional<Point> next = touches_.front();
-            if (next.has_value() != platform_.touch().has_value()) {
+            if (next.has_value() != (platform_.touch().finger == Touch::Finger::kThere)) {
                 if (platform_.uptime_ms() - touch_changed_at_ms_ < kMinimumTouchMs) return;
                 touch_changed_at_ms_ = platform_.uptime_ms();
             }

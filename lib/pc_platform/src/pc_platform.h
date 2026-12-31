@@ -36,8 +36,10 @@ public:
     void cut_power_after(int writes) { writes_left_ = writes; }
     // Only this one of the next writes fails, 0 is the first.
     void fail_write(int number) { failing_write_ = number; }
-    void press(Point point) { touch_ = point; }
-    void release() { touch_.reset(); }
+    void press(Point point) { touch_ = {Touch::Finger::kThere, point}; }
+    void release() { touch_ = {}; }
+    // The touch chip does not answer until the next press() or release().
+    void lose_touch_chip() { touch_ = {Touch::Finger::kUnknown}; }
 
     // The internet. The server gets every request made while online; the answer takes a second
     // unless set otherwise.
@@ -133,7 +135,7 @@ public:
     }
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
-    std::optional<Point> touch() override { return touch_; }
+    Touch touch() override { return touch_; }
     void draw(const Area& area, const uint16_t* pixels) override;
     Firmware firmware() override { return firmware_; }
     void confirm_firmware() override { firmware_.state = Firmware::State::kProven; }
@@ -193,7 +195,7 @@ private:
     WebReceiver* file_receiver_ = nullptr;
     std::optional<WebRequest> web_request_;
     std::optional<WebResponse> web_response_;
-    std::optional<Point> touch_;
+    Touch touch_;
     std::string usb_input_;
     std::string usb_output_;
     Color led_{};

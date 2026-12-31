@@ -88,6 +88,16 @@ public:
         return *id;
     }
 
+    // Fingers on the display, nothing if the chip does not answer. getTouch() does not tell the two
+    // apart.
+    std::optional<int> count_fingers() {
+        const auto config = touch_.config();
+        const auto count =
+            lgfx::i2c::readRegister8(config.i2c_port, config.i2c_addr, 0x02, config.freq);
+        if (!count) return std::nullopt;
+        return *count & 0x0F;
+    }
+
 private:
     // LovyanGFX misses the first bit of a register, so this compares the other seven.
     bool id_matches(uint8_t index, uint8_t expected) {

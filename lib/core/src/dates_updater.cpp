@@ -40,13 +40,13 @@ DatesUpdater::DatesUpdater(Platform& platform, HttpClient& client)
 }
 
 std::optional<Schedule> DatesUpdater::update(std::optional<std::time_t> now,
-                                             const Schedule* current) {
+                                             const Schedule* current, bool may_start) {
     if (request_.running()) {
         std::optional<DatesRequest::Result> result = request_.poll();
         if (!result || !now) return std::nullopt;
         return accept(std::move(*result), *now, current);
     }
-    if (!location_ || !now) return std::nullopt;
+    if (!location_ || !now || !may_start) return std::nullopt;
     if (!record_) create_record(*now);
     // The clock may have been wrong before.
     record_->updated_at = std::min<long long>(record_->updated_at, *now);

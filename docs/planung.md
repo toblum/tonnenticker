@@ -108,12 +108,12 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 
 - Antippen einer freien Stelle der Hauptansicht öffnet die Einstellungen. Das Zahnrad oben rechts weist darauf hin. Fehlen noch Termine, gibt es dafür einen Button.
 - „WLAN ändern“ führt zur bekannten WLAN-Auswahl, auch per Handy. Adresse, Termine und alle Einstellungen bleiben. Das alte WLAN bleibt gespeichert, bis das neue funktioniert.
-- Ohne Berührung kehrt die Hauptansicht zurück: nach zwei Minuten, bei der WLAN-Auswahl nach fünf.
+- Ohne Berührung kehrt die Hauptansicht zurück: nach zwei Minuten, bei WLAN-Auswahl und Adresse nach fünf. Kommen Termine an, während eine andere Seite offen ist, bleibt die Seite stehen, und die LED erinnert schon.
 
 ### Werkseinstellungen
 
 - Das Zurücksetzen löscht alles: WLAN, Adresse, Termine, Einstellungen, API-Key und das Passwort des Hotspots. Danach beginnt die Ersteinrichtung.
-- Zur Bestätigung hält man einen Button drei Sekunden lang, bis dort „Jetzt loslassen“ steht. Erst das Loslassen auf dem Button löscht. Wer den Finger vorher wegzieht oder nur tippt, löscht nichts. Ein hängender Touch-Chip, der nie ein Loslassen meldet, ebenso wenig.
+- Zur Bestätigung hält man einen Button drei Sekunden lang, bis dort „Jetzt loslassen“ steht. Erst das Loslassen auf dem Button löscht. Wer den Finger vorher wegzieht oder nur tippt, löscht nichts. Ein Touch-Chip, der hängt oder zwischendurch nicht antwortet, ebenso wenig.
 - Die Daten sind auch im Speicherchip nicht mehr zu finden, denn das Gerät löscht den ganzen Bereich statt einzelner Werte. Fällt dabei der Strom aus, löscht es beim nächsten Start weiter, bevor es irgendetwas liest. Lässt sich der Speicher dabei nicht lesen, startet das Gerät nicht mit halben Daten, sondern bittet am Display darum, den Stecker neu einzustecken.
 - Die Firmware bleibt, wie sie ist.
 

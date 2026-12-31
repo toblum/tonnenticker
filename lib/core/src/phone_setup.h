@@ -31,6 +31,8 @@ public:
 
     // Whether somebody has the page open.
     bool in_use() const;
+    // Whether somebody has entered something there. The page also asks when nobody looks at it.
+    bool being_filled_in() const;
 
     // Random, but always the same on this device. Without characters that look alike.
     const std::string& password() const { return password_; }
@@ -46,6 +48,7 @@ private:
     uint32_t served_at_ms_ = 0;  // latest time at which the servers ran, or the start
     std::string password_;
     std::optional<uint32_t> asked_at_ms_;     // by the page, latest
+    std::optional<uint32_t> entered_at_ms_;
     std::optional<uint32_t> finished_at_ms_;  // the setup
     std::optional<uint32_t> told_at_ms_;      // a page has shown the end
 };

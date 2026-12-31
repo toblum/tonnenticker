@@ -489,12 +489,15 @@ static void test_the_first_dates_do_not_interrupt_the_setup() {
     Device device(failed(500));
     device.answer = ok(paper({"2027-01-06"}));
     device.app.tap("WLAN ändern");
-    device.app.pass_hours(24);
-    ASSERT_SHOWS(device.app, "WLAN wählen");
+    for (int i = 0; i < 100; ++i) {  // somebody is there all the time
+        device.app.pass_seconds(240);
+        ASSERT_SHOWS(device.app, "WLAN wählen");
+        device.app.tap(Point{160, 20});
+    }
 
     device.app.tap(kIconBack);
-    device.app.pass_hours(24);
-    ASSERT_SHOWS(device.app, "Heute");
+    device.app.pass_hours(1);
+    ASSERT_SHOWS(device.app, "Papier");
 }
 
 void run_fetch_tests() {

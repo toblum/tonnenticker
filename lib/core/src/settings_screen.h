@@ -23,6 +23,10 @@ public:
     // Call continuously.
     void show();
 
+    // Call for each look at the finger, before LVGL passes it on. Not `known` if the touch chip did not
+    // answer: LVGL then takes the finger to be where it was, which is no confirmation of anything.
+    void look_at_finger(bool known) { finger_known_ = known; }
+
     // Whether the user has left the list, or its PIN has been used or has expired.
     bool closed() const { return closed_; }
     // Not the question whether to erase everything.
@@ -64,6 +68,7 @@ private:
     lv_obj_t* hold_text_ = nullptr;
     lv_obj_t* let_go_text_ = nullptr;
     std::optional<Hold> hold_;
+    bool finger_known_ = true;
     bool reset_confirmed_ = false;
 };
 
