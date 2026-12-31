@@ -36,6 +36,10 @@ lv_obj_t* add_list(lv_obj_t* root);
 lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, int text_left,
                        int text_right = 272);
 
+// Whether there is a finger on the screen, as far as LVGL knows. It notices later than the platform
+// that the finger has left. Redrawing the same page before that would lose the tap.
+bool finger_down();
+
 void add_scenery(lv_obj_t* root);
 // Headline, subject and explanation in front of the houses.
 void add_message(lv_obj_t* root, const char* title, const std::string& subject,

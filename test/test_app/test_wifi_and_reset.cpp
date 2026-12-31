@@ -412,6 +412,29 @@ static void test_a_tap_survives_single_failed_looks() {
     ASSERT_SHOWS(app, "Einstellungen");
 }
 
+static void test_a_tap_counts_although_the_search_ends_meanwhile() {
+    Finished app;
+    app.tap(kFreeSpot);
+    app.tap("WLAN ändern");
+    const auto searching = [&] { return !app.shows("Müllers Funknetz"); };
+    int search_ms = 0;
+    for (; searching() && search_ms < 10000; search_ms += 20) app.run_for(20);
+    TEST_ASSERT_GREATER_THAN(100, search_ms);
+    app.tap(kIconBack);
+    ASSERT_SHOWS(app, "Mittwoch");
+
+    app.run_for(1000);
+    app.tap(kFreeSpot);
+    app.tap("WLAN ändern");
+    app.run_for(search_ms - 60);
+    TEST_ASSERT_TRUE(searching());
+    app.press(kIconBack);
+    app.run_for(200);
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Mittwoch");
+}
+
 static void test_a_finger_that_never_lifts_erases_nothing() {
     Finished app;
     app.open_reset();
@@ -575,6 +598,7 @@ void run_wifi_and_reset_tests() {
     RUN_TEST(test_time_in_which_nobody_looked_at_the_finger_does_not_count);
     RUN_TEST(test_a_touch_chip_that_does_not_answer_confirms_nothing);
     RUN_TEST(test_a_tap_survives_single_failed_looks);
+    RUN_TEST(test_a_tap_counts_although_the_search_ends_meanwhile);
     RUN_TEST(test_a_finger_that_never_lifts_erases_nothing);
     RUN_TEST(test_the_first_dates_remind_behind_any_page);
     RUN_TEST(test_pages_opened_without_dates_close_by_themselves_too);

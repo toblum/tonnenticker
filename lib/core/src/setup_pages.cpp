@@ -16,6 +16,10 @@ void set_action(lv_obj_t* button, int action) {
 
 }  // namespace
 
+bool finger_down() {
+    return lv_indev_get_state(lv_indev_get_next(nullptr)) == LV_INDEV_STATE_PRESSED;
+}
+
 lv_obj_t* create_pages(lv_obj_t* parent, int* tapped) {
     lv_obj_t* root = add_box(parent, area(0, 0, kScreenWidth, kScreenHeight), kSky);
     lv_obj_add_event_cb(
