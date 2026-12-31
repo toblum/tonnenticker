@@ -182,7 +182,7 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa zwei Minuten
 ```
 
-Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerversion gibt. Weder PIN noch Adressen erscheinen in der Ausgabe. Adresse und Einstellungen löscht es am Ende.
+Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerversion gibt. Weder PIN noch Adressen erscheinen in der Ausgabe. Die langsamen Browser schicken je 20 Anfragen im Voraus, was echte nie tun und allein etwa 8 KB kostet. Der knappste Moment dauert nur Millisekunden, wenn das Zertifikat des Servers eintrifft, und schwankt deshalb um mehr als 10 KB. Ein einzelner Durchlauf sagt also wenig. Adresse und Einstellungen löscht es am Ende.
 
 ### WLAN über USB
 
@@ -210,6 +210,7 @@ Speicherregeln für neue Funktionen:
 
 - Ein Abruf braucht vorübergehend etwa 70 KB, davon zweimal 17 KB am Stück. Mindestens 20 KB müssen dabei frei bleiben.
 - Immer nur einen Bildschirm behalten. Eine Liste mit 20 Netzen kostet zum Beispiel 12 KB.
+- `text = {}` gibt den Speicher eines `std::string` nicht frei, und beim Anhängen wächst er auf das Doppelte. Was länger liegen bleibt, mit `reserve()` anlegen und mit `swap()` freigeben, siehe `release()` in `web_server.cpp`.
 - Antworten stückweise verarbeiten, nie im Ganzen speichern.
 - Ein neues LVGL-Widget zuerst in `include/lv_conf.h` einschalten.
 - `ESP.getFreeHeap()` zeigt zu viel an, weil es auch Speicher zählt, der sich nicht für Puffer eignet. `free_memory()` in `src/device/memory_probe.h` zählt richtig.

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <utility>
 
 namespace tonnenticker {
 
@@ -30,6 +31,13 @@ constexpr int kSendFlags = MSG_DONTWAIT;
 #else
 constexpr int kSendFlags = MSG_DONTWAIT | MSG_NOSIGNAL;
 #endif
+
+// Unlike an assignment of {}, after which a string keeps its memory for later.
+template <typename T>
+void release(T& value) {
+    T empty{};
+    std::swap(value, empty);
+}
 
 bool would_block() { return errno == EAGAIN || errno == EWOULDBLOCK; }
 
@@ -192,16 +200,20 @@ void WebServer::answer(Connection& connection, uint32_t now_ms, const WebHandler
     }
     WebResponse& response = connection.response;
     const size_t size = response.file.empty() ? response.body.size() : response.file.size();
-    connection.head = "HTTP/1.1 " + std::to_string(response.status) + " " +
-                      reason(response.status) + "\r\n" + std::string(response.headers) +
-                      "Content-Length: " + std::to_string(size) + "\r\n" +
-                      (connection.last ? "Connection: close\r\n" : "") + "\r\n";
+    std::string head = "HTTP/1.1 " + std::to_string(response.status) + " " +
+                       reason(response.status) + "\r\n" + std::string(response.headers) +
+                       "Content-Length: " + std::to_string(size) + "\r\n" +
+                       (connection.last ? "Connection: close\r\n" : "") + "\r\n";
     if (parser.head_only()) {
         response.file = {};
-    } else {
-        connection.head += response.body;  // so that a short answer fits into one packet
+        release(response.body);
     }
-    response.body = {};
+    // In one piece, so that a short answer fits into one packet. Exactly as long as necessary: a slow
+    // client may leave it here for a while.
+    connection.head.reserve(head.size() + response.body.size());
+    connection.head.append(head).append(response.body);
+    release(response.body);
+    release(connection.parser);
 }
 
 bool WebServer::send(Connection& connection, uint32_t now_ms) {
@@ -220,14 +232,13 @@ bool WebServer::send(Connection& connection, uint32_t now_ms) {
         connection.sent += size;
     }
     connection.answering = false;
-    connection.response = {};
-    connection.head = {};
+    release(connection.response);
+    release(connection.head);
     if (connection.last) {
         connection.closing = true;
         return shutdown(connection.socket, SHUT_WR) == 0;
     }
     connection.active_at_ms = now_ms;
-    connection.parser = {};
     return true;
 }
 

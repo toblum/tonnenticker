@@ -270,7 +270,8 @@ def run(user, ssid, password, server, start_server):
 
 
 def crowd(user, server, browser, address, done):
-    """Slow browsers take all places while the board checks an address that brings new dates."""
+    """Slow browsers take all places while the board checks an address that brings new dates. They send
+    20 requests ahead, which real ones never do. This alone occupies about 8 KB."""
     board = user.board
     sizes = {target: len(browser.ask(target)[1])
              for target in ("/", "/settings", "/countries", "/texts/de", "/state")}
@@ -328,8 +329,9 @@ def crowd(user, server, browser, address, done):
         expect("failure" not in state, "The dates did not arrive.")
     server.gate = None
     lost = idle - idle_memory()
-    print(f"Free memory lost by all checks together: {lost} bytes")
-    expect(lost < 2000, "Memory gets lost.")
+    # The network stack remembers closed connections for two minutes, up to 16 with 200 bytes each.
+    print(f"Less free memory afterwards: {lost} bytes")
+    expect(lost < 4000, "Memory gets lost.")
     print(f"With {MOST_CONNECTIONS} slow browsers: {min(lowest)} bytes, "
           f"median {sorted(lowest)[len(lowest) // 2]}")
     return min(lowest)
