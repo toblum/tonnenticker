@@ -40,6 +40,7 @@ from settings_test import KEPT, NAME, Browser, log_in, trust  # noqa: E402
 from setup_test import SetupFailed, User  # noqa: E402
 
 FIRMWARE = ROOT / ".pio/build/dev/firmware.bin"
+STATE = ("uptime_ms", "slot", "online", "wifi_losses", "wifi_reason", "pause_ms", "free", "answering")
 PARTS = ("good", "refused", "cuts", "crash", "hang", "memory")
 FAULT = b"tonnenticker-test-fault:"
 VERSION_AT, PROJECT_AT = 48, 80
@@ -122,6 +123,10 @@ class Device:
         self.user.tap("Abholung erledigt")
         self.assert_kept()
 
+    def log_in(self):
+        if not self.browser.token:
+            log_in(self.user, self.browser)
+
     def connect(self):
         self.board.wait_until_online(30)
         self.browser = Browser(self.board.request("relay"))
@@ -138,8 +143,7 @@ class Device:
 
     def assert_kept(self):
         self.user.wait_for("Erledigt", seconds=20)
-        if not self.browser.token:
-            log_in(self.user, self.browser)
+        self.log_in()
         settings = self.browser.json("/settings")
         expect(settings["reminder_start"] == "00:00", "The reminder starts at another time.")
         expect(settings["bins"][5]["color"] == "#aa00aa", "The colour is lost.")
@@ -151,8 +155,7 @@ class Device:
     def upload(self, data, stop_after=None, seconds=120):
         """Sends a file as a browser does. Returns the answer, or the open socket after `stop_after`
         bytes."""
-        if not self.browser.token:
-            log_in(self.user, self.browser)
+        self.log_in()
         link = socket.create_connection((self.browser.address, 80), timeout=20)
         link.sendall(
             f"POST /update HTTP/1.1\r\nHost: {NAME}\r\nOrigin: http://{NAME}\r\n"
@@ -209,7 +212,7 @@ def test_good(device):
         image = firmware(version)
         result = []
         thread = threading.Thread(target=lambda: result.append(device.upload(image)))
-        log_in(device.user, device.browser)
+        device.log_in()
         device.board.request("watch-memory")
         since, pause = time.monotonic(), 0
         thread.start()
@@ -344,7 +347,7 @@ def test_memory(device):
     lowest = []
     try:
         trust(board, server)
-        log_in(device.user, device.browser)
+        device.log_in()
         data = small_image(60_000)[:-1] + b"x"  # refused only after the check of the whole image
         authorization = f"Authorization: Bearer {device.browser.token}\r\n"
         for _ in range(ROUNDS):
@@ -394,6 +397,9 @@ def main():
                 # The message of an OSError may contain the address.
                 what = f"{type(error).__name__} {error.errno}" if isinstance(error, OSError) else error
                 done(f"Failed: {what} (lines {lines})")
+                with contextlib.suppress(board_tool.BoardError):
+                    info = device.board.info()
+                    done("The board: " + ", ".join(f"{key} {info[key]}" for key in STATE))
                 failed = True
     with contextlib.redirect_stdout(None):
         board_tool.flash(port_name, "dev")
