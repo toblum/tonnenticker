@@ -24,7 +24,6 @@ constexpr uint32_t kRetryAttemptAfterMs = 500;
 constexpr int kFailuresUntilResult = 3;
 
 void connect(const std::string& ssid, const std::string& password) {
-    WiFi.mode(WIFI_STA);
     WiFi.begin(ssid.c_str(), password.c_str());
 }
 
@@ -57,6 +56,8 @@ void WifiConnection::begin() {
             ++losses_;
         },
         ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    // Also without credentials: this starts the network stack, which NetworkClock needs.
+    WiFi.mode(WIFI_STA);
     connect_to_stored();
 }
 

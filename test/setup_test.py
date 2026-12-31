@@ -170,10 +170,11 @@ def main():
         try:
             run(user, ssid.decode(), password.decode())
         except (SetupFailed, board_tool.BoardError) as error:
+            print(f"Failed: {error}", flush=True)
             user.board.release()
             user.board.save("language", "de")
             user.board.set_wifi(ssid, password)
-            sys.exit(f"Failed: {error}")
+            sys.exit(1)
 
 
 if __name__ == "__main__":
