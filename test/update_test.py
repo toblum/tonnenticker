@@ -322,6 +322,7 @@ def fail(device, faults):
     before, version = device.slot(), device.browser.json("/hello")["version"]
     for fault, name in faults:
         device.install(f"7.3.{fault}-test", fault)
+        time.sleep(7)  # until the restart
         since = time.monotonic()
         time.sleep(3)
         device.wait_for_version(version, returned=True, seconds=170)
@@ -379,18 +380,24 @@ def test_memory(device):
         data = small_image(60_000)[:-1] + b"x"  # refused only after the check of the whole image
         authorization = f"Authorization: Bearer {device.browser.token}\r\n"
         for _ in range(ROUNDS):
-            count = len(server.requests)
+            count, connections = len(server.requests), server.connections
+            server.gate = threading.Event()  # the request waits until the others are there
             board.request("watch-memory")
             # Nine days ago the next request was too far away, so the app asks at once.
             board.set_time(int(time.time()) - 9 * 86400)
+            deadline = time.monotonic() + 20
+            while server.connections == connections:
+                expect(time.monotonic() < deadline, "No request for the dates.")
+                time.sleep(0.05)
             board.set_time(int(time.time()))
             slow = SlowPhone(device.browser.address, "/countries", 80, NAME, authorization)
+            threading.Timer(1, server.gate.set).start()
             answer = device.upload(data)
             expect("beschädigt" in answer.get("problem", ""), f"Unexpected: {answer}")
+            expect(len(server.requests) == count + 1, "The file has not waited for the request.")
             slow.sip()
             expect(slow.received, "The other browser got nothing.")
             slow.socket.close()
-            expect(len(server.requests) == count + 1, "No request for the dates before the file.")
             lowest.append(int(board.info()["low_free"]))
     finally:
         stop.set()
