@@ -47,8 +47,6 @@ public:
     State streets_state() const { return streets_.state; }
     // Best first. While searching these are the ones known so far.
     const std::vector<std::string>& streets() const { return matches_; }
-    // Whether there may be others as well.
-    bool more_streets() const { return !streets_.complete; }
 
     // Nobody waits any longer. A running request still has to end before others can start.
     void stop();
