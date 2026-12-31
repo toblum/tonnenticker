@@ -17,6 +17,7 @@
 #include "location.h"
 #include "main_screen.h"
 #include "packed_image.h"
+#include "phone_setup.h"
 #include "setup.h"
 #include "setup_screen.h"
 
@@ -24,7 +25,8 @@ namespace tonnenticker {
 
 namespace {
 
-constexpr int kDrawBufferLines = 24;
+// Drawing takes a little longer with fewer, but the setup needs the memory.
+constexpr int kDrawBufferLines = 12;
 
 void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
@@ -50,6 +52,7 @@ struct App::State {
     uint32_t last_uptime_ms;
     Setup setup;  // also later: the WiFi can be changed over USB at any time
     Improv improv;
+    PhoneSetup phone;
     std::optional<SetupScreen> setup_screen;  // while there are no dates
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
     std::optional<MainScreen> main_screen;
@@ -60,7 +63,8 @@ struct App::State {
 
     explicit State(Platform& platform, const Settings& settings)
         : platform(platform), settings(settings), http(platform),
-          last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup) {
+          last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
+          phone(platform, setup) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -84,7 +88,7 @@ struct App::State {
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
             show_dates(std::move(*schedule));
         } else {
-            setup_screen.emplace(lv_screen_active(), setup, platform);
+            setup_screen.emplace(lv_screen_active(), setup, phone, platform);
         }
     }
 
@@ -159,6 +163,7 @@ void App::update() {
     state_->http.update();
     state_->setup.update();
     state_->improv.update();
+    state_->phone.update();
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     std::optional<MainScreen>& main_screen = state_->main_screen;
     if (std::optional<Schedule> dates = state_->setup.take_dates()) {

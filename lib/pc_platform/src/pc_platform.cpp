@@ -75,6 +75,12 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
     return WifiResult::kConnected;
 }
 
+void PcPlatform::serve_web(const WebHandler& handler) {
+    if (!hotspot_ || !web_request_) return;
+    web_response_ = handler(*web_request_);
+    web_request_.reset();
+}
+
 bool PcPlatform::start_http(const HttpRequest& request) {
     if (answer_) return false;
     answer_ = online() && server_ ? server_(request) : Answer{HttpResult{0}};

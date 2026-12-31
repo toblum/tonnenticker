@@ -45,8 +45,6 @@ void add_choice(lv_obj_t* root, int left_action, const char* left, int right_act
 // Moves along the street while something takes its time.
 void add_rolling_bin(lv_obj_t* root);
 
-const char* describe(InputProblem problem, const Texts& text);
-
 // Shows what the font does not know as "?".
 std::string printable(const std::string& text);
 

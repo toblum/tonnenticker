@@ -12,7 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GROUPS = [["setup", "improv"], ["address"], ["main_screen", "reminder"], ["fetch"]]
+GROUPS = [["setup", "improv"], ["address", "web_server"], ["main_screen", "reminder"],
+          ["fetch", "phone"]]
 
 
 def run(program, groups):

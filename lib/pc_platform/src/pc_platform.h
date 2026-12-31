@@ -46,9 +46,23 @@ public:
     void set_answer_time(uint32_t ms) { answer_time_ms_ = ms; }
     // Whatever networks there are
     void set_online(bool online) { online_ = online; }
+    // Comes next, then others.
     void set_random(uint32_t number) { random_ = number; }
-    // What a restart does to the platform: a running request is lost.
-    void restart() { answer_.reset(); }
+    // What a restart does to the platform: a running request and the hotspot are lost.
+    void restart() {
+        answer_.reset();
+        stop_hotspot();
+    }
+
+    // The phone in the hotspot. Its request waits until the app takes it, which it does only while
+    // there is a hotspot.
+    struct Hotspot {
+        std::string ssid;
+        std::string password;
+    };
+    const std::optional<Hotspot>& hotspot() const { return hotspot_; }
+    void send_web(WebRequest request) { web_request_ = std::move(request); }
+    std::optional<WebResponse> receive_web() { return std::exchange(web_response_, std::nullopt); }
 
     Color led() const { return led_; }
 
@@ -68,13 +82,21 @@ public:
     bool load(const char* key, const Receiver& receiver) override;
     bool save(const char* key, std::string_view value) override;
     void set_led(Color color) override { led_ = color; }
-    uint32_t random() override { return random_; }
+    uint32_t random() override { return std::exchange(random_, random_ * 1664525 + 1013904223); }
     bool online() override { return online_.value_or(find_network(stored_ssid_) != nullptr); }
     void start_wifi_scan() override { scan_ends_at_ms_ = uptime_ms_ + kScanMs; }
     std::optional<std::vector<WifiNetwork>> poll_wifi_scan() override;
     void start_wifi(const std::string& ssid, const std::string& password) override;
     std::optional<WifiResult> poll_wifi() override;
     std::string wifi_ssid() override { return stored_ssid_; }
+    void start_hotspot(const std::string& ssid, const std::string& password) override {
+        hotspot_ = Hotspot{ssid, password};
+    }
+    void stop_hotspot() override {
+        hotspot_.reset();
+        web_request_.reset();
+    }
+    void serve_web(const WebHandler& handler) override;
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
     std::optional<Point> touch() override { return touch_; }
@@ -106,6 +128,9 @@ private:
     uint32_t answer_time_ms_ = 1000;
     uint64_t answered_at_ms_ = 0;
     uint32_t random_ = 0;
+    std::optional<Hotspot> hotspot_;
+    std::optional<WebRequest> web_request_;
+    std::optional<WebResponse> web_response_;
     std::optional<Point> touch_;
     std::string usb_input_;
     std::string usb_output_;

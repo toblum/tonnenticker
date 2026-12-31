@@ -44,6 +44,7 @@
 #define LV_USE_LIST 0
 #define LV_USE_MENU 0
 #define LV_USE_MSGBOX 0
+#define LV_USE_QRCODE 1
 #define LV_USE_SCALE 0
 #define LV_USE_SPAN 0
 #define LV_USE_SPINBOX 0

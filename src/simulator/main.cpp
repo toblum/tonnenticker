@@ -1,4 +1,5 @@
-// Runs the app on the PC. A web page shows the screen and passes touches on.
+// Runs the app on the PC. A web page shows the screen and passes touches on. The page that phones see
+// in the hotspot of the device is at the next port.
 
 #include <chrono>
 #include <cstdio>
@@ -6,11 +7,12 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
-#include <exception>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 
 #include "app.h"
 #include "page.h"
@@ -37,7 +39,8 @@ struct Options {
 [[noreturn]] void exit_with_usage() {
     std::fprintf(stderr,
                  "Options:\n"
-                 "  --port N                  Port of the web page, default 8080\n"
+                 "  --port N                  Port of the web page, default 8080. The page for\n"
+                 "                            phones gets the next one.\n"
                  "  --time YYYY-MM-DDTHH:MM   Local time to start at, default now\n"
                  "  --time unknown            As if the clock had never been set\n"
                  "  --language de|en          Default not chosen yet, which means de with dates\n"
@@ -99,7 +102,14 @@ PcPlatform::Answer answer_request(const HttpRequest& request) {
     return {{200}, read_file(std::string("test/fixtures/") + file)};
 }
 
-Response status(int code) { return {code, "text/plain", ""}; }
+std::unique_ptr<WebServer> open_server(int port) {
+    std::unique_ptr<WebServer> server = WebServer::open("127.0.0.1", port);
+    if (!server) {
+        std::fprintf(stderr, "Port %d is not available\n", port);
+        std::exit(1);
+    }
+    return server;
+}
 
 class Simulator {
 public:
@@ -118,14 +128,22 @@ public:
     }
 
     [[noreturn]] void run(int port) {
-        WebServer server(port, [this](const Request& request) { return answer(request); });
-        std::printf("Simulator: http://localhost:%d (Ctrl+C to stop)\n", server.port());
+        const std::unique_ptr<WebServer> screen = open_server(port);
+        const std::unique_ptr<WebServer> phone = open_server(port ? port + 1 : 0);
+        phone_address_ = "localhost:" + std::to_string(phone->port());
+        std::printf("Simulator: http://localhost:%d (Ctrl+C to stop)\n", screen->port());
+        std::printf("After \"Per Handy einrichten\", as seen by a phone: http://%s\n",
+                    phone_address_.c_str());
         std::fflush(stdout);
 
         using Clock = std::chrono::steady_clock;
         auto last = Clock::now();
         while (true) {
-            server.poll(5);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            screen->poll(platform_.uptime_ms(),
+                         [this](const WebRequest& request) { return answer(request); });
+            phone->poll(platform_.uptime_ms(),
+                        [this](const WebRequest& request) { return answer_phone(request); });
             const auto passed =
                 std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - last);
             last += passed;
@@ -169,32 +187,50 @@ private:
         }
     }
 
-    Response answer(const Request& request) {
+    WebResponse answer(const WebRequest& request) {
         const std::string route = request.method + " " + request.target;
-        if (route == "GET /") return {200, "text/html; charset=utf-8", kPage};
-        if (route == "GET /revision") {
-            return {200, "text/plain", std::to_string(platform_.revision())};
+        if (route == "GET /") return {200, "Content-Type: text/html; charset=utf-8\r\n", kPage};
+        if (route == "GET /revision") return {200, kNoStore, std::to_string(platform_.revision())};
+        if (route == "GET /screen.png") {
+            return {200, "Content-Type: image/png\r\nCache-Control: no-store\r\n", platform_.png()};
         }
-        if (route == "GET /screen.png") return {200, "image/png", platform_.png()};
         if (route == "POST /release") {
             touches_.push_back(std::nullopt);
-            return status(204);
+            return {204};
         }
         if (route.rfind("POST /touch?", 0) == 0) {
             Point point{};
             if (std::sscanf(route.c_str(), "POST /touch?x=%d&y=%d", &point.x, &point.y) != 2 ||
                 point.x < 0 || point.x >= kScreenWidth || point.y < 0 ||
                 point.y >= kScreenHeight) {
-                return status(400);
+                return {400};
             }
             touches_.push_back(point);
-            return status(204);
+            return {204};
         }
-        return status(404);
+        return {404};
     }
+
+    // To the app this computer looks like a phone in the hotspot.
+    WebResponse answer_phone(WebRequest request) {
+        if (!platform_.hotspot()) {
+            return {503, kNoStore, "The hotspot is off. Tap \"Per Handy einrichten\" first.\n"};
+        }
+        if (request.host == phone_address_) request.host = kHotspotAddress;
+        if (request.origin == "http://" + phone_address_) {
+            request.origin = std::string("http://") + kHotspotAddress;
+        }
+        platform_.send_web(std::move(request));
+        app_.update();
+        return platform_.receive_web().value_or(WebResponse{503});
+    }
+
+    static constexpr std::string_view kNoStore =
+        "Content-Type: text/plain\r\nCache-Control: no-store\r\n";
 
     PcPlatform platform_;
     App app_;
+    std::string phone_address_;
     std::deque<std::optional<Point>> touches_;  // still to come, nothing means a release
     uint32_t touch_changed_at_ms_ = 0;          // since then pressed or released
 };
@@ -209,10 +245,5 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Cannot write %s\n", options.screenshot.c_str());
         return 1;
     }
-    try {
-        simulator.run(options.port);
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "%s\n", error.what());
-        return 1;
-    }
+    simulator.run(options.port);
 }

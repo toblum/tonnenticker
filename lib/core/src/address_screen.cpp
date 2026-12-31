@@ -6,6 +6,7 @@
 
 #include "icons.h"
 #include "search_text.h"
+#include "setup_info.h"
 #include "setup_pages.h"
 #include "tiles.h"
 
@@ -14,8 +15,6 @@ namespace tonnenticker {
 namespace {
 
 using Layout = Keyboard::Layout;
-
-constexpr int kShortestWaitMinutes = 2;
 
 std::string format(const char* pattern, const std::string& value) {
     char text[160];
@@ -472,46 +471,10 @@ void AddressScreen::build_overview() {
 
 void AddressScreen::build_failure() {
     const Setup::AddressFailure failure = *setup_.address_failure();
-    const char* title = text().provider_failed;
-    std::string hint = text().provider_failed_hint;
-    bool address_wrong = false;
-    if (!failure.error) {
-        title = text().not_stored;
-        hint = text().address_not_stored_hint;
-    }
-    switch (failure.error.value_or(FetchError::kProviderFailed)) {
-        case FetchError::kUnknownAddress:
-            title = text().unknown_address;
-            hint = text().unknown_address_hint;
-            address_wrong = true;
-            break;
-        case FetchError::kNoResult:
-            title = text().no_result;
-            hint = text().no_result_hint;
-            address_wrong = true;
-            break;
-        case FetchError::kRateLimited:
-            title = text().rate_limited;
-            hint = text().rate_limited_hint;
-            if (failure.wait_s) {
-                char wait[100];
-                std::snprintf(wait, sizeof wait, text().rate_limited_format,
-                              std::max(kShortestWaitMinutes,
-                                       static_cast<int>((*failure.wait_s + 59) / 60)));
-                hint = wait;
-            }
-            break;
-        case FetchError::kOffline:
-            title = text().no_internet;
-            hint = text().no_internet_hint;
-            break;
-        case FetchError::kInvalidApiKey:
-            title = text().invalid_api_key;
-            hint = text().invalid_api_key_hint;
-            break;
-        case FetchError::kProviderFailed: break;
-    }
-    add_message(root_, title, one_line(setup_.location().address), hint.c_str());
+    const Explanation explanation = describe(failure, text());
+    const bool address_wrong = failure.error == FetchError::kUnknownAddress;
+    add_message(root_, explanation.title.c_str(), one_line(setup_.location().address),
+                explanation.hint.c_str());
     if (failure.error == FetchError::kNoResult) {
         add_choice(root_, kSaveAnyway, text().save_anyway, kCorrect, text().change_address);
     } else if (address_wrong) {

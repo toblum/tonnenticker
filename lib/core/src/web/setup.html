@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tonnenticker</title>
+<style>
+* { box-sizing: border-box; font: inherit; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #dce9f1; color: #18222c; font: 17px/1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+header { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #2b3743; color: #fff; }
+header b { flex: 1; font-size: 20px; font-weight: 600; }
+main { max-width: 480px; margin: auto; padding: 16px; }
+h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; outline: 0; }
+p { margin: 0 0 12px; }
+label { display: block; margin: 12px 0 4px; font-weight: 600; }
+button, input, select { width: 100%; min-height: 48px; border: 2px solid #445664; border-radius: 8px; padding: 8px 12px; background: #fff; color: inherit; }
+button { background: #f7f5f0; cursor: pointer; }
+button.main { background: #1c8240; border-color: #1c8240; color: #fff; font-weight: 600; }
+:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+header button { width: auto; min-width: 48px; min-height: 40px; padding: 4px 8px; border-color: #b4c2cd; background: none; color: #fff; }
+header button[aria-pressed=true] { background: #fff; color: #18222c; }
+header :focus-visible { outline-color: #fff; }
+h1:focus-visible { outline: 0; }
+ul { list-style: none; margin: 0 0 12px; padding: 0; }
+li { margin-bottom: 8px; }
+li button { text-align: left; }
+small { display: block; color: #445664; font-size: 15px; }
+.row { display: flex; gap: 8px; margin-top: 16px; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; font-weight: 400; }
+.check input { width: 24px; min-height: 24px; margin: 0; }
+.note { margin: 0 0 16px; padding: 12px; border-left: 6px solid #b3261e; background: #fff; }
+.note p { margin: 0; }
+.note b { font-weight: 600; }
+.problem { margin: 12px 0 0; color: #b3261e; font-weight: 600; }
+.note button { margin-top: 12px; }
+.suggestions { margin: 8px 0 0; }
+</style>
+<header>
+<b>Tonnenticker</b>
+<button id="de" lang="de" aria-label="Deutsch">DE</button>
+<button id="en" lang="en" aria-label="English">EN</button>
+</header>
+<main>
+<noscript>Bitte JavaScript einschalten oder die Einrichtung am Display fortsetzen. / Please turn on JavaScript or continue on the display.</noscript>
+<div role="alert">
+<div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div>
+<div id="failure" class="note" hidden><b></b><p></p><button id="save-anyway" data-t="save_anyway" hidden></button></div>
+</div>
+
+<section id="networks" hidden>
+<h1 data-t="step_wifi" tabindex="-1"></h1>
+<p id="scan-status" role="status"></p>
+<ul id="list"></ul>
+<ul>
+<li><button id="other" data-t="other_network"></button></li>
+<li><button id="scan" data-t="search_again"></button></li>
+<li><button id="keep-wifi"></button></li>
+</ul>
+</section>
+
+<section id="login" hidden>
+<h1 id="login-title" tabindex="-1"></h1>
+<form>
+<div id="ssid-field"><label for="ssid" data-t="enter_ssid"></label>
+<input id="ssid" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32"></div>
+<label for="password" data-t="password"></label>
+<input id="password" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64">
+<label class="check"><input id="show" type="checkbox"><span data-t="show_password"></span></label>
+<p id="login-problem" class="problem" role="alert"></p>
+<div class="row"><button type="button" id="back" data-t="back"></button><button class="main" data-t="connect"></button></div>
+</form>
+</section>
+
+<section id="busy" hidden>
+<h1 id="busy-title" tabindex="-1"></h1>
+<p id="busy-subject"></p>
+<p data-t="contact_note"></p>
+</section>
+
+<section id="address" hidden>
+<h1 data-t="step_address" tabindex="-1"></h1>
+<form>
+<label for="country" data-t="country"></label>
+<select id="country"></select>
+<div id="zone-field"><label for="zone" data-t="choose_time_zone"></label>
+<select id="zone"></select></div>
+<label for="zip" data-t="zip"></label>
+<input id="zip" autocomplete="off" maxlength="12">
+<label for="city" data-t="city"></label>
+<input id="city" autocomplete="off" maxlength="50">
+<ul id="places" class="suggestions" hidden></ul>
+<label for="street" data-t="street"></label>
+<input id="street" autocomplete="off" maxlength="120" aria-describedby="street-status">
+<small id="street-status" role="status"></small>
+<ul id="streets" class="suggestions" hidden></ul>
+<label for="house_number" data-t="house_number"></label>
+<input id="house_number" autocomplete="off" maxlength="10">
+<p id="address-problem" class="problem" role="alert"></p>
+<div class="row"><button type="button" id="change-wifi" data-t="change_wifi"></button><button class="main" data-t="check_address"></button></div>
+</form>
+</section>
+
+<section id="finished" hidden>
+<h1 data-t="finished" tabindex="-1"></h1>
+<p data-t="finished_hint"></p>
+</section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fields = ["country", "zone", "zip", "city", "street", "house_number"];
+let texts = {}, state = {}, countries = [];
+let language = "", view = "", shownNetworks = "";
+let network = null; // chosen in the list, or {} to type a name
+let lookedAt = ""; // the failure somebody has turned away from
+let missed = 0, timer = 0;
+
+async function ask(path, data) {
+  const stop = new AbortController();
+  const patience = setTimeout(() => stop.abort(), 6000);
+  try {
+    const response = await fetch(path, {
+      signal: stop.signal,
+      ...(data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
+    });
+    if (response.status === 400) return { ...state, problem: texts.invalid_entry };
+    if (!response.ok) throw new Error(response.status);
+    const answer = await response.json();
+    missed = 0;
+    $("lost").hidden = true;
+    return answer;
+  } catch (error) {
+    // The radio of the device may be on another channel for a moment.
+    if (++missed > 1 && view !== "finished") $("lost").hidden = false;
+    throw error;
+  } finally {
+    clearTimeout(patience);
+  }
+}
+
+// Asks for the state again and again. Whatever happens to the connection, it goes on.
+async function follow() {
+  clearTimeout(timer);
+  try {
+    await show(await ask("/state"));
+  } catch {}
+  if (view === "finished") return;
+  clearTimeout(timer);
+  timer = setTimeout(follow, missed || state.connecting || state.checking || state.scanning ? 1000 : 3000);
+}
+
+// Sends something and shows the state that follows. Returns why it was refused, if it was.
+async function send(path, data = {}) {
+  try {
+    const answer = await ask(path, data);
+    await show(answer);
+    return answer.problem || "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+    timer = setTimeout(follow, 1000);
+  }
+}
+
+function option(value, text) {
+  const element = document.createElement("option");
+  element.value = value;
+  element.textContent = text;
+  return element;
+}
+
+function choices(list, names, choose) {
+  list.replaceChildren(...names.map((name) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name;
+    button.onclick = () => choose(name);
+    const item = document.createElement("li");
+    item.append(button);
+    return item;
+  }));
+  list.hidden = !names.length;
+}
+
+async function translate() {
+  texts = await ask("/texts");
+  const chosen = $("country").value;
+  countries = await ask("/countries");
+  language = document.documentElement.lang = state.language;
+  document.querySelectorAll("[data-t]").forEach((element) => (element.textContent = texts[element.dataset.t]));
+  for (const code of ["de", "en"]) $(code).setAttribute("aria-pressed", code === language);
+  for (const id of ["places", "streets"]) $(id).setAttribute("aria-label", texts.suggestions);
+  $("country").replaceChildren(...countries.map(({ code, name }) => option(code, name)));
+  if (chosen) $("country").value = chosen;
+  shownNetworks = "";
+}
+
+async function show(next) {
+  state = next;
+  if (language !== state.language) await translate();
+  if (state.connecting) network = { ssid: state.ssid }; // to correct the password afterwards
+  const failure = state.failure ? JSON.stringify(state.failure) + state.ssid : "";
+  if (!failure) lookedAt = "";
+  $("failure").hidden = !failure || failure === lookedAt;
+  if (failure) {
+    $("failure").children[0].textContent = state.failure.title;
+    $("failure").children[1].textContent = state.failure.hint;
+    $("save-anyway").hidden = !state.failure.save_anyway;
+  }
+  if (state.step === "wifi" && !network && failure && failure !== lookedAt) network = { ssid: state.ssid };
+
+  if (state.step === "finished") open("finished");
+  else if (state.connecting) busy(texts.connecting, state.ssid);
+  else if (state.checking) busy(texts.checking_address, `${state.address.street} ${state.address.house_number}, ${state.address.zip} ${state.address.city}`);
+  else if (state.step === "address") openAddress();
+  else if (network) openLogin();
+  else openNetworks();
+}
+
+function open(name) {
+  if (view === name) return false;
+  const first = !view;
+  view = name;
+  document.querySelectorAll("section").forEach((section) => (section.hidden = section.id !== name));
+  if (!first) {
+    scrollTo(0, 0);
+    document.querySelector(`#${name} h1`).focus(); // so that screen readers go on there
+  }
+  return true;
+}
+
+function busy(title, subject) {
+  $("busy-title").textContent = `${title} …`;
+  $("busy-subject").textContent = subject;
+  open("busy");
+}
+
+// --- Wi-Fi ---
+
+function openNetworks() {
+  open("networks");
+  $("scan-status").textContent = state.scanning ? texts.scanning : state.networks.length ? texts.choose_wifi : texts.no_networks;
+  $("scan").hidden = state.scanning;
+  $("keep-wifi").parentNode.hidden = !state.stored;
+  $("keep-wifi").textContent = `${texts.keep_wifi}: ${state.stored}`;
+  const networks = JSON.stringify(state.networks) + language;
+  if (networks === shownNetworks) return; // never moves the focus without need
+  shownNetworks = networks;
+  choices($("list"), state.networks.map(({ ssid }) => ssid), (ssid) => {
+    lookAway();
+    network = state.networks.find((other) => other.ssid === ssid);
+    if (network.secured) openLogin();
+    else send("/connect", { ssid, password: "" });
+  });
+  state.networks.forEach(({ signal, secured }, i) => {
+    const details = document.createElement("small");
+    details.textContent = `${texts.signal} ${signal}/4${secured ? "" : ", " + texts.open_network}`;
+    $("list").children[i].firstChild.append(details);
+  });
+}
+
+function lookAway() {
+  lookedAt = state.failure ? JSON.stringify(state.failure) + state.ssid : "";
+  $("failure").hidden = true;
+}
+
+function openLogin() {
+  $("login-title").textContent = network.ssid || texts.other_network;
+  $("ssid-field").hidden = !!network.ssid;
+  open("login");
+}
+
+$("other").onclick = () => {
+  lookAway();
+  network = {};
+  $("ssid").value = $("password").value = "";
+  openLogin();
+};
+$("scan").onclick = () => send("/scan");
+$("keep-wifi").onclick = () => send("/keep-wifi");
+$("back").onclick = () => {
+  lookAway();
+  network = null;
+  $("password").value = $("login-problem").textContent = "";
+  openNetworks();
+};
+$("show").onchange = () => ($("password").type = $("show").checked ? "text" : "password");
+document.querySelector("#login form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("login-problem").textContent = "";
+  $("login-problem").textContent = await send("/connect", {
+    ssid: network.ssid || $("ssid").value,
+    password: $("password").value,
+  });
+};
+
+// --- Address ---
+
+function openAddress() {
+  if (!open("address")) return;
+  network = null;
+  $("password").value = "";
+  if (state.address.country && !$("zip").value) {
+    for (const id of fields.slice(2)) $(id).value = state.address[id];
+    $("country").value = state.address.country;
+  }
+  showZones(state.address.zone);
+}
+
+const country = () => countries.find(({ code }) => code === $("country").value);
+
+function showZones(chosen) {
+  const zones = country().zones || [];
+  $("zone-field").hidden = !zones.length;
+  $("zone").replaceChildren(option("", "…"), ...zones.map((name) => option(name, name)));
+  $("zone").value = zones.includes(chosen) ? chosen : "";
+}
+
+const entries = () => Object.fromEntries(fields.map((id) => [id, $(id).value]));
+
+// Suggestions after a pause in typing. Whatever goes wrong here, everything can be typed.
+function suggester(path, show) {
+  let wait = 0, latest = 0;
+  return () => {
+    clearTimeout(wait);
+    const mine = ++latest;
+    if (!country().lookup) return show({ names: [] });
+    wait = setTimeout(async () => {
+      try {
+        const { country, zip, city, street } = entries();
+        let answer = await ask(path, { country, zip, city, street });
+        while (mine === latest) {
+          show(answer);
+          if (!answer.searching) return;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          answer = await ask(path);
+        }
+      } catch {}
+    }, 300);
+  };
+}
+
+let foundPlace = "";
+const lookForPlaces = suggester("/places", ({ names = [], searching }) => {
+  if (searching) return;
+  // Only replaces what came from here.
+  if (names.length === 1 && ["", foundPlace].includes($("city").value)) $("city").value = foundPlace = names[0];
+  choices($("places"), names.length > 1 ? names : [], (name) => {
+    $("city").value = foundPlace = name;
+    $("places").hidden = true;
+    $("street").focus();
+  });
+});
+const lookForStreets = suggester("/streets", ({ names = [], searching, failed }) => {
+  $("street-status").textContent = !country().lookup || !$("street").value ? ""
+    : searching ? texts.searching_streets
+    : failed ? texts.street_lookup_failed
+    : $("street").value.length > 2 && !names.length ? texts.no_streets : "";
+  if (names.length === 1 && names[0] === $("street").value) names = [];
+  choices($("streets"), names, (name) => {
+    $("street").value = name;
+    $("streets").hidden = true;
+    $("house_number").focus();
+  });
+});
+
+$("country").onchange = () => {
+  for (const id of fields.slice(2)) $(id).value = "";
+  showZones("");
+  lookForPlaces();
+  lookForStreets();
+};
+$("zip").oninput = lookForPlaces;
+$("street").oninput = lookForStreets;
+$("change-wifi").onclick = () => send("/change-wifi");
+$("save-anyway").onclick = () => send("/save-anyway");
+document.querySelector("#address form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("address-problem").textContent = "";
+  $("streets").hidden = true;
+  $("address-problem").textContent = await send("/address", entries());
+};
+
+for (const code of ["de", "en"]) $(code).onclick = () => send("/language", { language: code });
+follow();
+</script>
+</html>

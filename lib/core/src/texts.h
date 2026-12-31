@@ -14,7 +14,8 @@ struct BinName {
     const char* brief;
 };
 
-// All texts the user can see. The languages are in texts.cpp.
+// All texts the user can see. The languages are in texts.cpp. The web page of the setup gets those
+// named in web_setup.cpp.
 struct Texts {
     const char* time_unknown;
     const char* day_format;         // day, month
@@ -115,6 +116,32 @@ struct Texts {
     const char* almost_done;
     const char* waiting_for_time;
     const char* waiting_for_dates;
+    // Setup with a phone, at the display and on the web page
+    const char* set_up_by_phone;
+    const char* scan_with_camera;
+    const char* network;
+    const char* password;
+    const char* web_page;
+    const char* continue_on_phone;
+    const char* continue_on_phone_hint;
+    const char* step_wifi;
+    const char* step_address;
+    const char* show_code;
+    const char* continue_here;
+    const char* search_again;
+    const char* signal;
+    const char* open_network;
+    const char* show_password;
+    const char* back;
+    const char* keep_wifi;
+    const char* street;
+    const char* suggestions;
+    const char* contact_note;
+    const char* no_contact;
+    const char* no_contact_hint;
+    const char* invalid_entry;
+    const char* finished;
+    const char* finished_hint;
 
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name
 };

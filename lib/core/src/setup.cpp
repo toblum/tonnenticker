@@ -136,6 +136,10 @@ void Setup::choose_language(Language language) {
     language_ = language;
     platform_.save("language", language == Language::kEnglish ? "en" : "de");
     const std::string stored_ssid = platform_.wifi_ssid();
+    if (step_ != Step::kLanguage) {  // on the phone it can be changed at any time
+        ++revision_;
+        return;
+    }
     if (!connecting_) ssid_ = stored_ssid;
     enter(first_missing_step());
 }

@@ -60,6 +60,31 @@ enum class WifiResult {
     kNotStored,  // works, but would be forgotten with the next restart
 };
 
+// A request to the web server of the device, complete and checked for its form only: everything in it
+// may be made up. Missing headers are empty.
+struct WebRequest {
+    std::string method;  // "GET" or "POST"
+    std::string target;  // path and query, starts with "/"
+    std::string host = {};
+    std::string origin = {};
+    std::string content_type = {};
+    std::string body = {};
+};
+
+struct WebResponse {
+    int status = 200;
+    std::string_view headers = {};  // constant, each line with "\r\n" at the end
+    std::string body = {};
+    std::string_view file = {};  // constant, sent instead of the body
+};
+
+using WebHandler = std::function<WebResponse(const WebRequest&)>;
+
+// Where the device is found in its hotspot. Some Android phones only offer to open the page of a
+// hotspot if its address is not a private one. While it is on, the few devices on the internet
+// with an address like this are out of reach, which does not matter.
+constexpr char kHotspotAddress[] = "4.3.2.1";
+
 // Everything the app core needs from the outside world. One implementation runs
 // on the board, one on the PC. The core calls it only from within App::update(),
 // and no call may block noticeably.
@@ -76,7 +101,7 @@ public:
     // Passes a stored value on in one or more pieces, or returns false if there is none.
     // So far: "language" ("de" or "en"), "response", the latest dates as a response of binable,
     // "done", the collections that are done, "today", the latest known day, "fetch", when to fetch
-    // next, and the values in location.h.
+    // next, "hotspot", the password of the hotspot, and the values in location.h.
     using Receiver = std::function<void(std::string_view piece)>;
     virtual bool load(const char* key, const Receiver& receiver) = 0;
 
@@ -84,7 +109,7 @@ public:
     // failed; then the earlier value is still there.
     virtual bool save(const char* key, std::string_view value) = 0;
 
-    // A random number that differs between devices.
+    // A random number that differs between devices and with each call. Good enough for passwords.
     virtual uint32_t random() = 0;
 
     // True while there is a network connection.
@@ -103,6 +128,15 @@ public:
     // The stored network, which the platform stays connected to by itself. Empty if there is
     // none. There is no way to read its password.
     virtual std::string wifi_ssid() = 0;
+
+    // Opens a WPA2 network in which every name leads to kHotspotAddress, so that phones show the page
+    // of the device. The other network remains. Both may be called again.
+    virtual void start_hotspot(const std::string& ssid, const std::string& password) = 0;
+    virtual void stop_hotspot() = 0;
+
+    // Lets `handler` answer what has arrived at the web server since the last call. Only devices in
+    // the hotspot can reach it.
+    virtual void serve_web(const WebHandler& handler) = 0;
 
     // Starts a request in the background. False if one is still running.
     virtual bool start_http(const HttpRequest& request) = 0;

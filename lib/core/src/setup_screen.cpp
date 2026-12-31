@@ -4,7 +4,9 @@
 
 #include "bin_view.h"
 #include "icons.h"
+#include "setup_info.h"
 #include "setup_pages.h"
+#include "wifi_qr.h"
 
 namespace tonnenticker {
 
@@ -12,12 +14,10 @@ namespace {
 
 constexpr uint32_t kWeakBar = 0xC9CFD3;
 
-int bars(int signal) { return signal >= -55 ? 4 : signal >= -67 ? 3 : signal >= -78 ? 2 : 1; }
-
 // Four bars, the stronger the signal the more of them are dark.
 void add_signal(lv_obj_t* parent, int x, int y, int signal) {
     lv_obj_t* object = add_box(parent, area(x, y, 22, 20), kCard);
-    lv_obj_set_user_data(object, reinterpret_cast<void*>(static_cast<intptr_t>(bars(signal))));
+    lv_obj_set_user_data(object, reinterpret_cast<void*>(static_cast<intptr_t>(signal_bars(signal))));
     lv_obj_add_event_cb(
         object,
         [](lv_event_t* event) {
@@ -39,8 +39,8 @@ void add_signal(lv_obj_t* parent, int x, int y, int signal) {
 
 }  // namespace
 
-SetupScreen::SetupScreen(lv_obj_t* parent, Setup& setup, Platform& platform)
-    : setup_(setup), platform_(platform), root_(create_pages(parent, &tapped_)) {}
+SetupScreen::SetupScreen(lv_obj_t* parent, Setup& setup, PhoneSetup& phone, Platform& platform)
+    : setup_(setup), phone_(phone), platform_(platform), root_(create_pages(parent, &tapped_)) {}
 
 SetupScreen::~SetupScreen() {
     address_.reset();
@@ -49,6 +49,12 @@ SetupScreen::~SetupScreen() {
 
 SetupScreen::Page SetupScreen::page() const {
     if (setup_.step() == Setup::Step::kLanguage) return Page::kLanguage;
+    if (phone_.on() && setup_.step() != Setup::Step::kFinished) {
+        const bool news = setup_.connecting() || setup_.checking() || setup_.failure() ||
+                          setup_.address_failure();
+        const bool code_wanted = code_wanted_at_ == setup_.revision();
+        return !code_wanted && (news || phone_.in_use()) ? Page::kPhoneProgress : Page::kPhoneCode;
+    }
     if (setup_.connecting()) return Page::kConnecting;
     if (setup_.step() == Setup::Step::kFinished) return Page::kFinished;
     if (setup_.failure()) return Page::kFailure;
@@ -65,7 +71,7 @@ void SetupScreen::show() {
         entry_ = Page::kNetworks;
         password_.clear();
     }
-    if (setup_.step() == Setup::Step::kAddress) {
+    if (setup_.step() == Setup::Step::kAddress && !phone_.on()) {
         if (!address_) {
             lv_obj_clean(root_);
             input_.reset();
@@ -144,8 +150,20 @@ void SetupScreen::execute(int action) {
             setup_.dismiss_failure();
             setup_.scan();
             break;
-        case kChangeWifi: setup_.change_wifi(); break;
-        case kChangeAddress: setup_.change_address(); break;
+        case kChangeWifi:
+            phone_.stop();
+            setup_.change_wifi();
+            break;
+        case kChangeAddress:
+            phone_.stop();
+            setup_.change_address();
+            break;
+        case kUsePhone:
+            code_wanted_at_.reset();
+            phone_.start();
+            break;
+        case kLeavePhone: phone_.stop(); break;
+        case kShowCode: code_wanted_at_ = setup_.revision(); break;
         default: {
             const size_t index = static_cast<size_t>(action - kFirstNetwork);
             if (index < setup_.networks().size()) choose(setup_.networks()[index]);
@@ -192,6 +210,8 @@ void SetupScreen::build(Page page) {
         case Page::kConnecting: build_connecting(); break;
         case Page::kFailure: build_failure(); break;
         case Page::kFinished: build_finished(); break;
+        case Page::kPhoneCode: build_phone_code(); break;
+        case Page::kPhoneProgress: build_phone_progress(); break;
     }
 }
 
@@ -219,7 +239,6 @@ void SetupScreen::build_networks() {
     }
     lv_obj_t* list = add_list(root_);
 
-    // Rows go from top to bottom. "Per Handy einrichten" (#10) gets the first one.
     int top = kMargin;
     const auto add_row = [&](int action, const char* name) {
         lv_obj_t* row = add_list_row(list, top, action, name, 42);
@@ -227,6 +246,8 @@ void SetupScreen::build_networks() {
         return row;
     };
 
+    add_icon_label(add_row(kUsePhone, text.set_up_by_phone), area(4, 0, 34, kRowHeight - kMargin),
+                   kIconPhone);
     if (setup_.scanning() || setup_.networks().empty()) {
         add_text(list, area(16, top, kScreenWidth - 32, 100),
                  {setup_.scanning() ? text.scanning : text.no_networks}, {&font_condensed_17},
@@ -258,18 +279,8 @@ void SetupScreen::build_connecting() {
 void SetupScreen::build_failure() {
     const Texts& text = texts(setup_.language());
     const bool password = *setup_.failure() == WifiResult::kWrongPassword;
-    const bool missing = *setup_.failure() == WifiResult::kNotFound;
-    const bool not_stored = *setup_.failure() == WifiResult::kNotStored;
-    add_message(root_,
-                password     ? text.wrong_password
-                : missing    ? text.wifi_not_found
-                : not_stored ? text.not_stored
-                             : text.wifi_failed,
-                setup_.ssid(),
-                password     ? text.wrong_password_hint
-                : missing    ? text.wifi_not_found_hint
-                : not_stored ? text.wifi_not_stored_hint
-                             : text.wifi_failed_hint);
+    const Explanation explanation = describe(*setup_.failure(), text);
+    add_message(root_, explanation.title.c_str(), setup_.ssid(), explanation.hint.c_str());
     add_choice(root_, kChooseNetwork, text.other_wifi, password ? kChangePassword : kRetry,
                password ? text.change_password : text.try_again);
 }
@@ -287,6 +298,55 @@ void SetupScreen::build_finished() {
                       text.change_wifi);
     add_action_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
                       kChangeAddress, text.change_address);
+}
+
+void SetupScreen::build_phone_code() {
+    const Texts& text = texts(setup_.language());
+    add_header(root_, text.set_up_by_phone);
+    add_header_button(root_, 0, kIconBack, kLeavePhone);
+    constexpr int kCodeSize = 188;
+    constexpr int kLeft = kMargin + kCodeSize + 6;
+    constexpr int kWidth = kScreenWidth - kLeft - kMargin;
+    add_qr_code(root_, kMargin, kHeaderHeight + 2, kCodeSize,
+                wifi_qr_text(kHotspotName, phone_.password()));
+    add_text(root_, area(kLeft, kHeaderHeight, kWidth, 44), {text.scan_with_camera},
+             {&font_condensed_17, &font_condensed_14}, kInk);
+    int top = kHeaderHeight + 50;
+    const auto add_value = [&](const char* name, const std::string& value) {
+        add_text(root_, area(kLeft, top, kWidth, 18), {name}, {&font_condensed_14}, kSoftInk);
+        add_text(root_, area(kLeft, top + 18, kWidth, 26), {value.c_str()},
+                 {&font_condensed_22, &font_condensed_17}, kInk);
+        top += 47;
+    };
+    add_value(text.network, kHotspotName);
+    add_value(text.password, phone_.password());
+    add_value(text.web_page, std::string("http://") + kHotspotAddress);
+}
+
+void SetupScreen::build_phone_progress() {
+    const Texts& text = texts(setup_.language());
+    if (setup_.connecting()) {
+        add_message(root_, text.connecting, setup_.ssid(), "");
+        add_rolling_bin(root_);
+    } else if (setup_.checking()) {
+        add_message(root_, text.checking_address, one_line(setup_.location().address), "");
+        add_rolling_bin(root_);
+    } else if (setup_.failure()) {
+        const Explanation explanation = describe(*setup_.failure(), text);
+        add_message(root_, explanation.title.c_str(), setup_.ssid(), explanation.hint.c_str());
+    } else if (setup_.address_failure()) {
+        const Explanation explanation = describe(*setup_.address_failure(), text);
+        add_message(root_, explanation.title.c_str(), one_line(setup_.location().address),
+                    explanation.hint.c_str());
+    } else {
+        add_message(root_, text.continue_on_phone,
+                    setup_.step() == Setup::Step::kWifi ? text.step_wifi : text.step_address,
+                    text.continue_on_phone_hint);
+    }
+    add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kShowCode,
+                      text.show_code);
+    add_action_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
+                      kLeavePhone, text.continue_here);
 }
 
 }  // namespace tonnenticker

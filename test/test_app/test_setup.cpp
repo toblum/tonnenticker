@@ -174,7 +174,7 @@ static void test_a_network_out_of_reach_has_its_own_message() {
 
 static void test_a_network_that_refuses_has_its_own_message() {
     WifiSetup app;
-    app.tap("Streikt");
+    app.tap_in_list("Streikt");
     app.enter_password("example-broken");
     app.run_for(3000);
     ASSERT_SHOWS(app, "Keine Verbindung");
@@ -388,7 +388,7 @@ static void test_every_page_fits_in_both_languages() {
         app.save(language + "-wrong-password");
         go(app, "Anderes WLAN", "Other network");
         app.run_for(2000);
-        app.tap("Streikt");
+        app.tap_in_list("Streikt");
         app.type("example-broken");
         go(app, "Verbinden", "Connect");
         app.run_for(3000);

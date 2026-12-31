@@ -45,7 +45,7 @@ ALLOWED = [
     "someone@example.com",
     "Am Markt 21, 28195 Bremen",
     '"street": "Am Markt", "postal_code": "28195"',
-    "http://127.0.0.1:8080 and http://192.168.4.1",
+    "http://127.0.0.1:8080 and http://4.3.2.1",
     "AA:BB:CC:DD:EE:FF",
     'password = "test-password"',
     'password = ""',

@@ -57,7 +57,7 @@ class SimulatorTest(unittest.TestCase):
     def request(self, method, path):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         try:
-            connection.request(method, path)
+            connection.request(method, path, body="" if method == "POST" else None)
             response = connection.getresponse()
             return response, response.read()
         finally:

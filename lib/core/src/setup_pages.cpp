@@ -115,23 +115,6 @@ void add_rolling_bin(lv_obj_t* root) {
     lv_anim_start(&roll);
 }
 
-const char* describe(InputProblem problem, const Texts& text) {
-    switch (problem) {
-        case InputProblem::kSsidMissing: return text.ssid_missing;
-        case InputProblem::kSsidTooLong: return text.ssid_too_long;
-        case InputProblem::kPasswordTooShort: return text.password_too_short;
-        case InputProblem::kPasswordTooLong: return text.password_too_long;
-        case InputProblem::kZipInvalid: return text.zip_invalid;
-        case InputProblem::kCityMissing: return text.city_missing;
-        case InputProblem::kCityTooLong: return text.city_too_long;
-        case InputProblem::kStreetMissing: return text.street_missing;
-        case InputProblem::kStreetTooLong: return text.street_too_long;
-        case InputProblem::kHouseNumberTooLong: return text.house_number_too_long;
-        case InputProblem::kNone: break;
-    }
-    return "";
-}
-
 // Names of networks can hold any bytes.
 std::string printable(const std::string& text) {
     std::string result;

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "address_screen.h"
+#include "phone_setup.h"
 #include "platform.h"
 #include "setup.h"
 #include "text_input.h"
@@ -17,7 +18,7 @@ namespace tonnenticker {
 // is being entered.
 class SetupScreen {
 public:
-    SetupScreen(lv_obj_t* parent, Setup& setup, Platform& platform);
+    SetupScreen(lv_obj_t* parent, Setup& setup, PhoneSetup& phone, Platform& platform);
     ~SetupScreen();
     SetupScreen(const SetupScreen&) = delete;
     SetupScreen& operator=(const SetupScreen&) = delete;
@@ -34,6 +35,8 @@ private:
         kConnecting,
         kFailure,
         kFinished,
+        kPhoneCode,
+        kPhoneProgress,
     };
 
     // What a button does. The numbers from kFirstNetwork on choose a network from the list.
@@ -50,6 +53,9 @@ private:
         kChooseNetwork,
         kChangeWifi,
         kChangeAddress,
+        kUsePhone,
+        kLeavePhone,
+        kShowCode,
         kFirstNetwork,
     };
 
@@ -66,8 +72,11 @@ private:
     void build_connecting();
     void build_failure();
     void build_finished();
+    void build_phone_code();
+    void build_phone_progress();
 
     Setup& setup_;
+    PhoneSetup& phone_;
     Platform& platform_;
     lv_obj_t* const root_;
     std::optional<TextInput> input_;
@@ -76,6 +85,7 @@ private:
     std::string ssid_;
     std::string password_;
     bool ssid_typed_ = false;
+    std::optional<uint32_t> code_wanted_at_;  // revision of the setup, until something happens
     int tapped_ = 0;  // since the last call of show()
     std::optional<Page> shown_;
     uint32_t shown_revision_ = 0;
