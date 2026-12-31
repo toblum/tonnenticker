@@ -42,6 +42,7 @@ constexpr WebText kPageTexts[] = {
     {"no_contact", &Texts::no_contact},
     {"no_contact_hint", &Texts::no_contact_home_hint},
     {"no_encryption", &Texts::no_encryption},
+    {"not_stored", &Texts::not_stored},
     {"no_streets", &Texts::no_streets},
     {"nothing_changed", &Texts::nothing_changed},
     {"pin", &Texts::pin},

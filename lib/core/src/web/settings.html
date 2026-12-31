@@ -192,8 +192,8 @@ async function submit(form, action) {
   try {
     const problem = await action();
     tell(form, problem || "", problem ? "" : texts.saved);
-  } catch {
-    tell(form, view === "settings" ? texts.no_contact : "");
+  } catch (error) {
+    tell(form, view !== "settings" ? "" : error.unsent ? texts.not_stored : texts.no_contact);
   } finally {
     buttons.forEach((button) => (button.disabled = lost && button.className === "main"));
   }

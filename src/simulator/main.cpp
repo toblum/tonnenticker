@@ -1,6 +1,8 @@
 // Runs the app on the PC. A web page shows the screen and passes touches on. The web page of the device
 // itself is at the next port: the one for phones in its hotspot, otherwise the one for the settings.
 
+#include <lvgl.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +12,7 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -168,6 +171,7 @@ private:
         platform.set_server([response](const HttpRequest& request) {
             return answer_request(request, response);
         });
+        platform.set_random(std::random_device{}());
         if (options.response.empty()) return platform;
         // Set up already
         platform.store("response", read_file(response));
@@ -205,6 +209,11 @@ private:
         if (route == "GET /screen.png") {
             return {200, "Content-Type: image/png\r\nCache-Control: no-store\r\n", platform_.png()};
         }
+        if (route == "GET /texts") {  // for tests, one per line
+            std::string texts;
+            add_texts(lv_screen_active(), texts);
+            return {200, kNoStore, texts};
+        }
         if (route == "POST /release") {
             touches_.push_back(std::nullopt);
             return {204};
@@ -220,6 +229,16 @@ private:
             return {204};
         }
         return {404};
+    }
+
+    static void add_texts(lv_obj_t* parent, std::string& texts) {
+        for (uint32_t i = 0; i < lv_obj_get_child_count(parent); ++i) {
+            lv_obj_t* child = lv_obj_get_child(parent, i);
+            if (lv_obj_check_type(child, &lv_label_class)) {
+                texts += std::string(lv_label_get_text(child)) + "\n";
+            }
+            add_texts(child, texts);
+        }
     }
 
     // To the app this computer looks like a phone in the hotspot or a browser at home.
