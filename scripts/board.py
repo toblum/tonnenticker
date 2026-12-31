@@ -105,6 +105,8 @@ class Board:
             buffer += self.port.read(max(1, self.port.in_waiting))
             *lines, buffer = buffer.split(b"\n")
             for line in lines:
+                if line.startswith(b"Touch: "):  # not where: it may have been a password
+                    print("Somebody has touched the display. That may disturb a test.", flush=True)
                 match = ANSWER.search(line)
                 if not match or match[1] + b" " != prefix:
                     continue

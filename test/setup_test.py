@@ -33,6 +33,7 @@ class User:
         board_tool.reset(self.port)
         time.sleep(0.5)
         self.board.info()  # answers once the app runs
+        self.board.request("touch-test 1")  # reports real fingers, see Board
         time.sleep(0.3)
 
     def sees(self, text):
