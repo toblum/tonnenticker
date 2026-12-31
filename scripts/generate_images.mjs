@@ -42,14 +42,41 @@ let source =
   '#include "bin_images.h"\n\n';
 let total = 0;
 
+const kLongestRun = 127;
+
+// Read by lib/core/src/packed_image.cpp: a count and one value to repeat, or 128 + a count and
+// that many values.
+function compress(data) {
+  const packed = [];
+  const runAt = (i) => {
+    let end = i + 1;
+    while (end < data.length && data[end] === data[i] && end - i < kLongestRun) ++end;
+    return end - i;
+  };
+  for (let i = 0; i < data.length; ) {
+    const run = runAt(i);
+    if (run >= 3) {
+      packed.push(run, data[i]);
+      i += run;
+      continue;
+    }
+    const start = i;
+    while (i < data.length && i - start < kLongestRun && runAt(i) < 3) ++i;
+    packed.push(128 + i - start, ...data.slice(start, i));
+  }
+  return packed;
+}
+
 function emitImage(name, image) {
-  total += image.data.length;
+  const data = compress(image.data);
+  total += data.length;
   const lines = [];
-  for (let i = 0; i < image.data.length; i += 24) lines.push("    " + image.data.slice(i, i + 24).join(","));
+  for (let i = 0; i < data.length; i += 24) lines.push("    " + data.slice(i, i + 24).join(","));
   source +=
     `static const uint8_t ${name}_data[] = {\n${lines.join(",\n")}};\n` +
     `static const lv_image_dsc_t ${name} = {\n` +
     `    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8,\n` +
+    `               .flags = LV_IMAGE_FLAGS_USER1,\n` +
     `               .w = ${image.width}, .h = ${image.height}, .stride = ${image.width}},\n` +
     `    .data_size = sizeof ${name}_data,\n    .data = ${name}_data};\n\n`;
 }

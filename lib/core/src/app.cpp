@@ -12,6 +12,7 @@
 #include "binable.h"
 #include "led_signal.h"
 #include "main_screen.h"
+#include "packed_image.h"
 #include "start_screen.h"
 
 namespace tonnenticker {
@@ -57,6 +58,7 @@ struct App::State {
         tzset();
 
         lv_init();
+        support_packed_images();
         lv_display_t* display = lv_display_create(kScreenWidth, kScreenHeight);
         lv_display_set_user_data(display, this);
         lv_display_set_flush_cb(display, draw);
