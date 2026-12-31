@@ -125,37 +125,29 @@ class Reloading:
 
 
 class SlowPhone:
-    """Asks for the largest answers again and again but hardly takes anything, so that they pile up on
-    the board."""
+    """Asks for the largest answer again and again but takes little at a time, so that the answers pile
+    up on the board."""
 
-    def __init__(self, address, target, connection=None):
-        self.socket = connection or self.connect(address)
-        request = f"GET {target} HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode()
-        self.socket.sendall(request * 4)
+    def __init__(self, address, target):
+        self.request = f"GET {target} HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode()
+        self.socket = socket.socket()
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least possible
+        self.socket.settimeout(8)
+        self.socket.connect((address, WEB_PORT))
+        self.socket.sendall(self.request * 20)
         self.received = 0
-        self.asked_at = time.monotonic()
-        self.first_after = None  # seconds until something came
-
-    @staticmethod
-    def connect(address):
-        connection = socket.socket()
-        connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least possible
-        connection.settimeout(8)
-        connection.connect((address, WEB_PORT))
-        return connection
+        self.connected = True
 
     def sip(self):
-        """Keeps the board from giving up. False if it has hung up."""
         self.socket.settimeout(0.01)
         try:
-            data = self.socket.recv(200)
+            data = self.socket.recv(100)
+            self.received += len(data)
+            self.connected = bool(data)
         except TimeoutError:
-            return True
+            pass
         except OSError:
-            return False
-        self.received += len(data)
-        self.first_after = self.first_after or time.monotonic() - self.asked_at
-        return bool(data)
+            self.connected = False
 
 
 def run(user, ssid, password, serve):
@@ -284,51 +276,56 @@ def enter_address(user, server, phone, address, done):
     expect(load.files > 3 * CHECKS_WHILE_RELOADING, "There was hardly any load.")
 
     crowded = []
-    waits = []
 
-    def crowd():
-        """All but one of the connections are taken by slow phones, the check has started."""
-        deadline = time.monotonic() + 15
-        while True:
-            slow = []
-            try:
-                phone.connection.close()
-                phone.connection.sock = SlowPhone.connect(address)
-                slow += [SlowPhone(address, largest) for _ in range(MOST_CONNECTIONS - 1)]
-                return slow, start_check(400)
-            except (OSError, http.client.HTTPException):
-                # The board still waits for phones of the last round whose goodbye got lost.
-                expect(time.monotonic() < deadline, "The board does not take new phones.")
-                for one in slow:
-                    one.socket.close()
-                time.sleep(1)
+    def occupied(slow, waiting):
+        """Whether all places are taken by slow phones with an answer on the way."""
+        info = user.board.info()
+        for one in [*slow, waiting]:
+            one.sip()
+        expect(int(info["phones"]) <= MOST_CONNECTIONS, "The board has let more phones in.")
+        expect(waiting.received == 0, "A phone has been served in between.")
+        return int(info["answering"]) == MOST_CONNECTIONS and all(one.received for one in slow)
 
     for i in range(CHECKS_WITH_SLOW_PHONES):
-        slow, count = crowd()
-        slow.append(SlowPhone(address, largest, phone.connection.sock))
-        one_too_many = SlowPhone(address, largest)  # has to wait
-        user.board.request("redraw")
-        served = [True] * len(slow)
-
-        def sip():
-            for k, one in enumerate(slow):
-                served[k] = one.sip() and served[k]
-
-        follow(count, sip)
-        # A lost packet may delay an answer beyond the check, but nobody may be forgotten.
-        deadline = time.monotonic() + 7
-        while all(served) and not all(one.received for one in slow) and time.monotonic() < deadline:
-            sip()
-        waits += [one.first_after or 99 for one in slow]
-        expect(all(served) and all(one.received for one in slow), f"Not all phones stayed connected: {served}, {[one.received for one in slow]}")
-        crowded.append(done(f"address check {i + 1}, {len(slow)} slow phones and one waiting"))
-        for one in [*slow, one_too_many]:
-            one.socket.close()
+        # The board connects for the check, then waits for the encryption until all phones are there.
+        server.gate = threading.Event()
+        connections = server.connections
+        count = start_check(400)
         phone.connection.close()
-        time.sleep(0.5)  # until the board has noticed
+        deadline = time.monotonic() + 9
+        while server.connections == connections or int(user.board.info()["phones"]):
+            expect(time.monotonic() < deadline, "The check does not start.")
+        slow = [SlowPhone(address, largest) for _ in range(MOST_CONNECTIONS)]
+        while not int(user.board.info()["phones"]) == MOST_CONNECTIONS:
+            expect(time.monotonic() < deadline, "The phones do not get in.")
+        waiting = SlowPhone(address, largest)
+        while not occupied(slow, waiting):
+            expect(time.monotonic() < deadline, "The phones do not get their answers.")
+        user.board.request("watch-memory")
+        user.board.request("redraw")
+        server.gate.set()
+
+        # From the encryption to the result
+        deadline = time.monotonic() + 15
+        looks = 0
+        while not user.sees("Adresse unbekannt"):
+            looks += occupied(slow, waiting)
+            expect(all(one.connected for one in slow), "A slow phone has lost its place.")
+            expect(time.monotonic() < deadline, "No result.")
+        expect(occupied(slow, waiting) and looks > 2, "The phones were done before the check.")
+        expect(len(server.requests) == count + 1, "The board has not asked for the dates.")
+        crowded.append(done(f"address check {i + 1}, {len(slow)} slow phones and one waiting"))
+
+        for one in slow:
+            one.socket.close()
+        since = time.monotonic()
+        while not waiting.received:
+            waiting.sip()
+            expect(time.monotonic() - since < 12, "The waiting phone is never served.")
+        waiting.socket.close()
+    server.gate = None
     print(f"Least free memory with {MOST_CONNECTIONS} slow phones: {min(crowded)} bytes, "
           f"median {sorted(crowded)[len(crowded) // 2]}")
-    print(f"First bytes for them after {sorted(waits)[len(waits) // 2]:.2f} s, at most {max(waits):.2f} s")
     lowest += crowded
 
     start_check(200)

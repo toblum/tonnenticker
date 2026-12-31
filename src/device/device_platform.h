@@ -68,6 +68,8 @@ public:
     void report_touches(bool on) { report_touches_ = on; }
     // Opens web and name server of the hotspot a second time at another address of the board.
     void serve_also_at(const std::string& address, int web_port, int dns_port);
+    // The one opened by this, or null.
+    const WebServer* other_web_server() const { return other_web_server_.get(); }
     // Whether both have been opened in the hotspot itself.
     bool hotspot_serves() const { return web_server_ && dns_; }
     // From now on another server gets all requests, for example "https://127.0.0.1:8443".

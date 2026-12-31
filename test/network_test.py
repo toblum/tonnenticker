@@ -116,6 +116,7 @@ class StandIn:
         self.body = body
         self.status = 200  # of the recorded response
         self.requests = []
+        self.gate = None  # an event to wait for before the encryption starts
         self.connections = 0  # with at least one byte from the board
         chain = Chain()
         self.root_bundle = chain.root_bundle()
@@ -132,6 +133,8 @@ class StandIn:
                             if not connection.recv(1, socket.MSG_PEEK):
                                 break
                             self.connections += 1
+                            if self.gate:
+                                self.gate.wait(10)
                             connection.settimeout(20)
                             with self.tls.wrap_socket(connection, server_side=True) as secure:
                                 Handler(secure, None, self)
