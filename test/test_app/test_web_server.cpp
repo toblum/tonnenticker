@@ -455,18 +455,24 @@ static void test_who_sends_an_unwanted_file_gets_the_answer_all_the_same() {
     TEST_ASSERT_LESS_THAN(2000, server.receiver.file.size());
     TEST_ASSERT_EQUAL(1, server.receiver.finished);
     TEST_ASSERT_EQUAL(0, server.receiver.cancelled);
+}
 
-    // The rest may take a while, or the browser would never learn why.
-    server.receiver.file.clear();
-    Client slow(server);
-    slow.send(file_head("/file", 6000) + file.substr(0, 1500));
-    for (int i = 0; i < 4; ++i) {
-        server.now_ms += 5000;
-        slow.send(file.substr(0, 1000));
+// Otherwise the browser would never learn why.
+static void test_the_rest_of_an_unwanted_file_may_take_a_while() {
+    const std::string file = some_file(6000);
+    for (const auto& [path, answer] : {std::pair{"/", "hello"}, std::pair{"/file", "enough"}}) {
+        Server server;
+        server.receiver.limit = 1000;
+        Client slow(server);
+        slow.send(file_head(path, file.size()) + file.substr(0, 1500));
+        for (int i = 0; i < 4; ++i) {
+            server.now_ms += 5000;
+            slow.send(file.substr(0, 1000));
+        }
+        TEST_ASSERT_EQUAL_STRING("", slow.receive().c_str());
+        slow.send(file.substr(0, 500));
+        assert_contains(slow.receive(), answer);
     }
-    TEST_ASSERT_EQUAL_STRING("", slow.receive().c_str());
-    slow.send(file.substr(0, 500));
-    assert_contains(slow.receive(), "enough");
 }
 
 static void test_a_file_that_stops_arriving_is_given_up() {
@@ -825,6 +831,7 @@ void run_web_server_tests() {
     RUN_TEST(test_an_answer_ends_although_somebody_takes_it_slowly);
     RUN_TEST(test_a_file_arrives_in_pieces);
     RUN_TEST(test_who_sends_an_unwanted_file_gets_the_answer_all_the_same);
+    RUN_TEST(test_the_rest_of_an_unwanted_file_may_take_a_while);
     RUN_TEST(test_a_file_that_stops_arriving_is_given_up);
     RUN_TEST(test_a_file_waits_until_it_is_wanted_and_others_are_served_meanwhile);
     RUN_TEST(test_who_waits_for_an_answer_is_not_in_the_way);
