@@ -1,0 +1,233 @@
+#include "wifi_connection.h"
+
+#include <Preferences.h>
+#include <WiFi.h>
+#include <esp_random.h>
+#include <esp_wifi.h>
+
+#include <cstdio>
+
+namespace tonnenticker {
+
+namespace {
+
+constexpr char kNamespace[] = "wifi";
+constexpr size_t kLongestSsid = 32;
+constexpr size_t kLongestPassword = 64;
+constexpr uint32_t kRetryAfterMs = 10000;  // longer than a search on all channels
+
+constexpr uint32_t kLongestScanWaitMs = 5000;
+constexpr uint32_t kLongestAttemptMs = 30000;
+constexpr uint32_t kRetryAttemptAfterMs = 500;
+// A single rejection happens with the right password, too, if the router still knows the board
+// from before a restart.
+constexpr int kFailuresUntilResult = 3;
+
+void connect(const std::string& ssid, const std::string& password) {
+    WiFi.begin(ssid.c_str(), password.c_str());
+}
+
+// Routers do not say that a password is wrong, the handshake just does not succeed.
+bool suggests_wrong_password(int reason) {
+    switch (reason) {
+        case WIFI_REASON_AUTH_EXPIRE:
+        case WIFI_REASON_MIC_FAILURE:
+        case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+        case WIFI_REASON_AUTH_FAIL:
+        case WIFI_REASON_HANDSHAKE_TIMEOUT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+}  // namespace
+
+void WifiConnection::begin() {
+    WiFi.persistent(false);  // otherwise the driver keeps its own copy of the credentials
+    WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);  // the framework's default rejects older routers
+    WiFi.onEvent([this](arduino_event_id_t, arduino_event_info_t) { lost_ = false; },
+                 ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    WiFi.onEvent(
+        [this](arduino_event_id_t, arduino_event_info_t info) {
+            lost_at_ms_ = millis();
+            lost_ = true;
+            last_loss_reason_ = info.wifi_sta_disconnected.reason;
+            ++losses_;
+        },
+        ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    // Also without credentials: this starts the network stack, which NetworkClock needs.
+    WiFi.mode(WIFI_STA);
+    connect_to_stored();
+}
+
+void WifiConnection::connect_to_stored() {
+    Preferences stored;
+    if (!stored.begin(kNamespace, true)) return;
+    if (!stored.isKey("ssid")) return;
+    stored_ssid_ = stored.getString("ssid").c_str();
+    if (!stored_ssid_.empty()) connect(stored_ssid_, stored.getString("password").c_str());
+}
+
+bool WifiConnection::store(const std::string& ssid, const std::string& password) {
+    if (ssid.empty() || ssid.size() > kLongestSsid || password.size() > kLongestPassword) {
+        return false;
+    }
+    Preferences stored;
+    if (!stored.begin(kNamespace, false)) return false;
+    if (stored.putString("ssid", ssid.c_str()) != ssid.size()) return false;
+    if (stored.putString("password", password.c_str()) != password.size()) return false;
+    stored_ssid_ = ssid;
+    return true;
+}
+
+void WifiConnection::update() {
+    update_scan();
+    update_attempt();
+    const bool busy = scan_ == Scan::kWanted || scan_ == Scan::kRunning ||
+                      attempt_ == Attempt::kWanted || attempt_ == Attempt::kRunning;
+    if (busy || stored_ssid_.empty() || !lost_ || millis() - lost_at_ms_ < kRetryAfterMs) return;
+    lost_at_ms_ = millis();
+    WiFi.reconnect();
+}
+
+bool WifiConnection::online() const {
+    return attempt_ != Attempt::kRunning && WiFi.status() == WL_CONNECTED;
+}
+
+void WifiConnection::start_scan() {
+    scan_ = Scan::kWanted;
+    scan_wanted_at_ms_ = millis();
+}
+
+void WifiConnection::update_scan() {
+    if (scan_ == Scan::kRunning && WiFi.scanComplete() != WIFI_SCAN_RUNNING) scan_ = Scan::kDone;
+    if (scan_ != Scan::kWanted) return;
+    if (WiFi.scanNetworks(/*async=*/true) == WIFI_SCAN_RUNNING) {
+        scan_ = Scan::kRunning;
+    } else if (millis() - scan_wanted_at_ms_ > kLongestScanWaitMs) {
+        scan_ = Scan::kDone;
+    } else {
+        esp_wifi_disconnect();  // no scan is possible while connecting
+    }
+}
+
+std::optional<std::vector<WifiNetwork>> WifiConnection::poll_scan() {
+    if (scan_ != Scan::kDone) return std::nullopt;
+    scan_ = Scan::kIdle;
+    std::vector<WifiNetwork> networks;
+    const int count = WiFi.scanComplete();  // negative if it failed
+    for (int i = 0; i < count; ++i) {
+        networks.push_back({WiFi.SSID(i).c_str(), static_cast<int>(WiFi.RSSI(i)),
+                            WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
+    }
+    WiFi.scanDelete();
+    return networks;
+}
+
+void WifiConnection::start_attempt(const std::string& ssid, const std::string& password) {
+    attempted_ssid_ = ssid;
+    attempted_password_ = password;
+    attempt_ = Attempt::kWanted;
+    attempt_started_at_ms_ = millis();
+}
+
+void WifiConnection::update_attempt() {
+    if (attempt_ == Attempt::kWanted) {
+        if (scan_ == Scan::kWanted || scan_ == Scan::kRunning) return;
+        if (WiFi.status() == WL_CONNECTED) {
+            esp_wifi_disconnect();  // begin() would block until this is done
+            return;
+        }
+        rejections_ = not_found_ = other_failures_ = 0;
+        seen_losses_ = losses_;
+        WiFi.setAutoReconnect(false);  // see below
+        attempt_started_at_ms_ = millis();
+        attempt_ = Attempt::kRunning;
+        connect(attempted_ssid_, attempted_password_);
+        return;
+    }
+    if (attempt_ != Attempt::kRunning) return;
+
+    if (WiFi.status() == WL_CONNECTED) {
+        // Works now, even if it could not be stored.
+        store(attempted_ssid_, attempted_password_);
+        finish_attempt(WifiResult::kConnected);
+        return;
+    }
+    if (const int losses = losses_; losses != seen_losses_) {
+        seen_losses_ = losses;
+        const int reason = last_loss_reason_;
+        if (reason == WIFI_REASON_ASSOC_LEAVE) {
+            // The end of the connection before this one
+        } else if (reason == WIFI_REASON_NO_AP_FOUND) {
+            ++not_found_;
+        } else if (suggests_wrong_password(reason)) {
+            ++rejections_;
+        } else {
+            ++other_failures_;
+        }
+    }
+    const bool timeout = millis() - attempt_started_at_ms_ > kLongestAttemptMs;
+    if (timeout || rejections_ + not_found_ + other_failures_ >= kFailuresUntilResult) {
+        finish_attempt(rejections_ > 0 && !attempted_password_.empty() ? WifiResult::kWrongPassword
+                       : not_found_ > 0 && other_failures_ == 0        ? WifiResult::kNotFound
+                                                                       : WifiResult::kFailed);
+        return;
+    }
+    if (lost_ && millis() - lost_at_ms_ > kRetryAttemptAfterMs) {
+        lost_ = false;
+        esp_wifi_connect();  // harmless if the framework has already done so
+    }
+}
+
+void WifiConnection::finish_attempt(WifiResult result) {
+    result_ = result;
+    attempt_ = Attempt::kDone;
+    attempted_password_.clear();
+    WiFi.setAutoReconnect(true);
+    if (result == WifiResult::kConnected) return;
+    esp_wifi_disconnect();
+    connect_to_stored();
+}
+
+std::optional<WifiResult> WifiConnection::poll_attempt() {
+    if (attempt_ != Attempt::kDone) return std::nullopt;
+    attempt_ = Attempt::kIdle;
+    return result_;
+}
+
+#ifdef TONNENTICKER_DEV
+bool WifiConnection::set_credentials(const std::string& ssid, const std::string& password) {
+    if (!store(ssid, password)) return false;
+    WiFi.disconnect();
+    connect(ssid, password);
+    return true;
+}
+
+void WifiConnection::forget() {
+    Preferences stored;
+    if (stored.begin(kNamespace, false)) stored.clear();
+    stored_ssid_.clear();
+    WiFi.disconnect();
+}
+
+bool WifiConnection::simulate_outage(bool outage) {
+    static wifi_config_t original;
+    static bool active = false;
+    if (outage == active) return true;
+    esp_wifi_disconnect();  // it refuses other settings while connecting
+    if (!outage) {
+        active = esp_wifi_set_config(WIFI_IF_STA, &original) != ESP_OK;
+        return !active;
+    }
+    esp_wifi_get_config(WIFI_IF_STA, &original);
+    wifi_config_t missing{};
+    std::snprintf(reinterpret_cast<char*>(missing.sta.ssid), sizeof missing.sta.ssid,
+                  "example-%08lx", static_cast<unsigned long>(esp_random()));
+    active = esp_wifi_set_config(WIFI_IF_STA, &missing) == ESP_OK;
+    return active;
+}
+#endif
+
+}  // namespace tonnenticker
