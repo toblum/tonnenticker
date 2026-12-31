@@ -30,6 +30,7 @@ constexpr size_t kPieceSize = 512;
 constexpr uint32_t kSilenceMs = 10000;       // the client has probably gone
 constexpr uint32_t kWholeFileMs = 5 * 60000;  // several times what the slowest WiFi takes
 constexpr uint32_t kUnwantedFileMs = 10000;
+constexpr uint32_t kRefusedFileMs = 30000;  // the rest, if the device has wanted it at first
 constexpr size_t kPiecesAtOnce = 8;  // about as much as the network stack of the board holds
 #ifdef ARDUINO
 constexpr int kSendFlags = MSG_DONTWAIT;
@@ -219,7 +220,9 @@ void WebServer::answer(Connection& connection, uint32_t now_ms, const WebHandler
 // report a broken connection instead of the answer.
 bool WebServer::receive_file(Connection& connection, uint32_t now_ms) {
     if (now_ms - connection.active_at_ms > kSilenceMs) return false;
-    const uint32_t patience_ms = connection.receiver ? kWholeFileMs : kUnwantedFileMs;
+    const uint32_t patience_ms = connection.receiver        ? kWholeFileMs
+                                 : connection.file_refused ? kRefusedFileMs
+                                                           : kUnwantedFileMs;
     if (now_ms - connection.file_since_ms > patience_ms) {
         // The unwanted rest of something huge. Maybe the browser notices the answer all the same.
         if (connection.receiver) return false;
@@ -246,6 +249,7 @@ bool WebServer::receive_file(Connection& connection, uint32_t now_ms) {
         if (!wanted) {
             connection.response = std::exchange(connection.receiver, nullptr)->finish();
             connection.file_since_ms = now_ms;
+            connection.file_refused = true;
         }
     }
     if (connection.file_left == 0 && connection.receiver) {

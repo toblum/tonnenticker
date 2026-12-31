@@ -8,13 +8,14 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import net from "node:net";
 import { finish, heading, keyboardOf, run, sleep, startSimulator } from "./support/page_driver.mjs";
 
 const home = "http://tonnenticker.local";
 
-async function open(name, scenario, port) {
+async function open(name, scenario, port, between = (device) => device) {
   if (process.argv.length > 2 && !process.argv.includes(name)) return;
-  const device = await startSimulator(["--language", "de"], port);
+  const device = await between(await startSimulator(["--language", "de"], port));
   await run(name, scenario,
     { prefix: "settings-page", device, own: /^http:\/\/tonnenticker\.local\//, url: home });
 }
@@ -386,5 +387,71 @@ async function update(page, picture, device) {
   await picture("returned");
 }
 
-await finish(open("update", update), open("de", keyboard), open("en", changes), open("elsewhere", elsewhere),
+// Between browser and device, so that an answer can get lost: with `drop` those to uploads.
+// Browsers send one again by themselves if its connection has been in use before.
+async function withLosses(device) {
+  const between = { ...device, drop: false };
+  const server = net.createServer((browser) => {
+    const onward = net.connect(device.page, "127.0.0.1");
+    let lose = false;
+    browser.on("data", (data) => {
+      if (between.drop && data.includes("POST /update")) lose = true;
+      onward.write(data);
+    });
+    onward.on("data", (data) => (lose ? browser.destroy() : browser.write(data)));
+    for (const [one, other] of [[browser, onward], [onward, browser]]) {
+      one.on("error", () => {});
+      one.on("close", () => other.destroy());
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  between.page = server.address().port;
+  return between;
+}
+
+async function unclear(page, picture, device) {
+  const form = page.locator("#update");
+  const status = page.locator("#firmware");
+  const send = async (buffer) => {
+    await page.getByLabel("Firmware-Datei").setInputFiles({ name: "new.bin", buffer, mimeType: "application/octet-stream" });
+    await form.getByRole("button", { name: "Installieren" }).click();
+  };
+  const good = firmwareFile("1.6.0");
+  await logIn(page, device);
+
+  // The device has refused the file, but nobody hears it.
+  device.drop = true;
+  await send(good.subarray(0, 1_000_000));
+  await form.getByText("Die bisherige Firmware läuft weiter.").waitFor();
+  assert.ok(await status.isHidden());
+
+  // It has accepted the file, and nobody hears that either.
+  await send(good);
+  await form.getByText("noch nicht bekannt").waitFor();
+  await picture("unclear");
+  device.drop = false;
+  await page.locator("#login").getByText("Version 1.6.0").waitFor({ timeout: 20000 });
+  await status.getByText("prüft diese Version noch").waitFor();
+  await logIn(page, device);
+  await status.getByText("Version 1.6.0. Das Update ist fertig.").waitFor({ timeout: 40000 });
+
+  // The same version once more. Before the restart a new page must not take the old one for it.
+  await send(good);
+  await form.getByText("Neustart").waitFor();
+  await page.reload();
+  await status.getByText("noch nicht bekannt").waitFor();
+  await picture("reloaded");
+  await page.locator("#login").waitFor({ timeout: 20000 });
+  await status.getByText("prüft diese Version noch").waitFor();
+  await device.powerCycle();
+  await status.getByText("Version 1.6.0. Die neue Firmware ist nicht richtig gestartet.").waitFor({ timeout: 20000 });
+
+  await logIn(page, device);
+  const problem = "Die Anmeldung ist zu Ende.";
+  await page.route("**/update", (route) => route.fulfill({ json: { problem, logged_out: true } }), { times: 1 });
+  await send(good);
+  await page.locator("#login").getByText(problem).waitFor();
+}
+
+await finish(open("update", update), open("unclear", unclear, 0, withLosses), open("de", keyboard), open("en", changes), open("elsewhere", elsewhere),
   open("two", twoBrowsers), open("restart", restart, port));

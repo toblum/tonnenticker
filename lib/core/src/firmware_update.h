@@ -6,6 +6,7 @@
 #include "http_client.h"
 #include "platform.h"
 #include "texts.h"
+#include "web_login.h"
 
 namespace tonnenticker {
 
@@ -18,16 +19,23 @@ constexpr char kFirmwareProject[] = "tonnenticker-2432S024C";
 // goes wrong, the running one stays. Only a whole and proper image for this device gets started.
 class FirmwareUpdate : public WebReceiver {
 public:
-    FirmwareUpdate(Platform& platform, const HttpClient& http) : platform_(platform), http_(http) {}
+    FirmwareUpdate(Platform& platform, const HttpClient& http, const WebLogin& login)
+        : platform_(platform), http_(http), login_(login) {}
 
     // Prepares for a file of this size. Returns the problem, or null: then the file may come. The texts
-    // have to last until the end.
-    const char* start(size_t size, const Texts& text);
+    // have to last until the end. The update ends together with the login it belongs to, see
+    // WebLogin::allows().
+    const char* start(size_t size, const Texts& text, const std::string& authorization);
 
     // From start() until the restart or the failure
     bool active() const { return state_ != State::kIdle; }
     // The device is about to restart with the new firmware.
     bool installed() const { return state_ == State::kInstalled; }
+    // The same browser may ask again, even by itself, if the answer has got lost.
+    bool installed_for(const std::string& authorization) const {
+        return installed() && authorization == authorization_;
+    }
+    WebResponse installed_answer() const;
     int percent() const { return static_cast<int>(written_ * uint64_t{100} / size_); }
     // Of the new one, empty until it is known
     const std::string& version() const { return version_; }
@@ -49,7 +57,9 @@ private:
 
     Platform& platform_;
     const HttpClient& http_;
+    const WebLogin& login_;
     const Texts* text_ = nullptr;
+    std::string authorization_;
     State state_ = State::kIdle;
     size_t size_ = 1;
     size_t written_ = 0;  // to the slot

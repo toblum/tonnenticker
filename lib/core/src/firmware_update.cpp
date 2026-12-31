@@ -36,11 +36,12 @@ std::string name_at(const std::string& head, size_t start) {
 
 }  // namespace
 
-const char* FirmwareUpdate::start(size_t size, const Texts& text) {
+const char* FirmwareUpdate::start(size_t size, const Texts& text, const std::string& authorization) {
     if (active() || platform_.firmware().state == Firmware::State::kOnTrial) return text.device_busy;
     if (size < kHeadSize) return text.update_no_firmware;
     if (size > platform_.firmware_limit()) return text.update_too_large;
     text_ = &text;
+    authorization_ = authorization;
     state_ = State::kReceiving;
     size_ = size;
     written_ = 0;
@@ -67,6 +68,7 @@ const char* FirmwareUpdate::check_head() {
 }
 
 bool FirmwareUpdate::write(std::string_view piece) {
+    if (!login_.allows(authorization_)) return fail(text_->update_logged_out);
     if (written_ == 0) {
         const size_t size = std::min(piece.size(), kHeadSize - head_.size());
         head_.append(piece.substr(0, size));
@@ -94,23 +96,30 @@ bool FirmwareUpdate::fail(const char* problem) {
 void FirmwareUpdate::cancel() {
     platform_.cancel_firmware();
     std::string().swap(head_);
+    std::string().swap(authorization_);
     written_ = 0;
     state_ = State::kIdle;
 }
 
 WebResponse FirmwareUpdate::finish() {
+    if (!problem_ && !login_.allows(authorization_)) fail(text_->update_logged_out);
     if (!problem_) {
         switch (platform_.finish_firmware()) {
             case FirmwareResult::kInstalled:
                 state_ = State::kInstalled;
                 installed_at_ms_ = platform_.uptime_ms();
-                return json(JsonObject().add_text("version", version_).finish());
+                return installed_answer();
             case FirmwareResult::kDamaged: problem_ = text_->update_damaged; break;
             case FirmwareResult::kNotStored: problem_ = text_->settings_not_stored; break;
         }
         state_ = State::kIdle;
     }
-    return json(JsonObject().add_text("problem", problem_).finish());
+    const bool logged_out = problem_ == text_->update_logged_out;
+    return json(JsonObject().add_text("problem", problem_).add("logged_out", logged_out).finish());
+}
+
+WebResponse FirmwareUpdate::installed_answer() const {
+    return json(JsonObject().add_text("version", version_).finish());
 }
 
 void FirmwareUpdate::update() {

@@ -203,6 +203,10 @@ constexpr Texts kGerman = {
     /*update_damaged=*/
     "Die Datei ist beschädigt oder unvollständig. Bitte noch einmal herunterladen.",
     /*update_interrupted=*/"Die Übertragung ist abgebrochen. Die bisherige Firmware läuft weiter.",
+    /*update_logged_out=*/
+    "Die Anmeldung ist während der Übertragung zu Ende gegangen. Die bisherige Firmware läuft weiter. Bitte neu anmelden.",
+    /*update_unclear=*/
+    "Ob das Update geklappt hat, ist noch nicht bekannt. Diese Seite fragt das Gerät weiter danach.",
     /*update_trial=*/
     "Das Gerät prüft diese Version noch etwa eine halbe Minute. Bitte so lange nicht ausstecken.",
     /*update_done=*/"Das Update ist fertig.",
@@ -419,6 +423,10 @@ constexpr Texts kEnglish = {
     /*update_too_large=*/"This file is too large for the device.",
     /*update_damaged=*/"The file is damaged or incomplete. Please download it again.",
     /*update_interrupted=*/"The transfer was interrupted. The firmware stays as it was.",
+    /*update_logged_out=*/
+    "The login ended during the transfer. The firmware stays as it was. Please log in again.",
+    /*update_unclear=*/
+    "It is not known yet whether the update has worked. This page keeps asking the device.",
     /*update_trial=*/
     "The device is still checking this version, for about half a minute. Please do not unplug it until then.",
     /*update_done=*/"The update is done.",

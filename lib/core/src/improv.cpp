@@ -38,7 +38,8 @@ std::optional<std::string> take_string(std::string_view& data) {
 
 }  // namespace
 
-void Improv::update() {
+void Improv::update(bool updating) {
+    updating_ = updating;
     const std::string input = platform_.read_usb();
     if (!input.empty()) {
         // The rest of a damaged packet must not swallow the next one.
@@ -116,7 +117,7 @@ void Improv::connect(const std::string& data) {
         return;
     }
     // While somebody connects at the display, the browser has to wait.
-    if (setup_.connecting() || setup_.connect(*ssid, *password) != InputProblem::kNone) {
+    if (updating_ || setup_.connecting() || setup_.connect(*ssid, *password) != InputProblem::kNone) {
         send_error(kUnableToConnect);
         return;
     }
@@ -125,6 +126,10 @@ void Improv::connect(const std::string& data) {
 }
 
 void Improv::ask_for_networks() {
+    if (updating_) {
+        send_error(kUnableToConnect);
+        return;
+    }
     const bool same_list = networks_sent_at_ms_ && !setup_.networks().empty() &&
                            platform_.uptime_ms() - *networks_sent_at_ms_ < kSameListMs;
     // Each search clears the list on the display.

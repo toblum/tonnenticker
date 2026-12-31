@@ -75,6 +75,7 @@ constexpr WebText kPageTexts[] = {
     {"update_title", &Texts::update_title},
     {"update_too_large", &Texts::update_too_large},
     {"update_trial", &Texts::update_trial},
+    {"update_unclear", &Texts::update_unclear},
     {"version", &Texts::version},
     {"zip", &Texts::zip},
 };
@@ -148,6 +149,7 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
             const Firmware firmware = platform_.firmware();
             return json(JsonObject()
                             .add_text("session", session_)
+                            .add("updating", update_.active())
                             .add_text("version", firmware.version)
                             .add("trial", firmware.state == Firmware::State::kOnTrial)
                             .add("returned", firmware.state == Firmware::State::kReturned)
@@ -200,7 +202,8 @@ bool WebSettings::idle() const {
 }
 
 WebResponse WebSettings::receive_firmware(const WebRequest& request, const Status& status) {
-    const char* problem = idle() && !status.resetting ? update_.start(*request.file_size, text())
+    if (update_.installed_for(request.authorization)) return update_.installed_answer();
+    const char* problem = idle() && !status.resetting ? update_.start(*request.file_size, text(), request.authorization)
                                                       : text().device_busy;
     if (problem) return json(JsonObject().add_text("problem", problem).finish());
     WebResponse response;

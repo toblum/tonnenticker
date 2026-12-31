@@ -90,7 +90,7 @@ struct App::State {
     explicit State(Platform& platform)
         : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
-          phone(platform, setup), login(platform), update(platform, http), trial(platform),
+          phone(platform, setup), login(platform), update(platform, http, login), trial(platform),
           web(platform, setup, login, settings, update) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
@@ -316,7 +316,7 @@ void App::update() {
 
     state_->http.update();
     state_->setup.update();
-    state_->improv.update();
+    state_->improv.update(state_->update.active());
     state_->phone.update();
     state_->login.update();
     state_->serve_home();

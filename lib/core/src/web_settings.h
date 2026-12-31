@@ -18,8 +18,9 @@ namespace tonnenticker {
 // opens it. Without the token from there nobody learns more than the page itself and its texts.
 //
 //   GET  /            the page, see web/settings.html
-//   GET  /hello       {"session":...,"version":"1.2.3","trial":false,"returned":false}: the first is
-//                     random and new with each start of the device, the others are about its firmware
+//   GET  /hello       {"session":...,"updating":false,"version":"1.2.3","trial":false,"returned":false}:
+//                     the first is random and new with each start of the device, the others are about
+//                     its firmware. "updating" while a file arrives and until the restart
 //   GET  /texts/de, /texts/en
 //   POST /login       {"pin":"123456","language":"de"} -> {"token":...} or {"problem":...}
 //

@@ -154,14 +154,16 @@ class Device:
     def slot(self):
         return self.board.info()["slot"]
 
-    def upload(self, data, stop_after=None, seconds=120):
+    def upload(self, data, stop_after=None, seconds=120, token=None, origin=f"http://{NAME}", status=200):
         """Sends a file as a browser does. Returns the answer, or the open socket after `stop_after`
-        bytes."""
+        bytes. `token` may replace the one from the login."""
         self.log_in()
+        token = self.browser.token if token is None else token
+        authorization = f"Authorization: Bearer {token}\r\n" if token else ""
         link = socket.create_connection((self.browser.address, 80), timeout=20)
         link.sendall(
-            f"POST /update HTTP/1.1\r\nHost: {NAME}\r\nOrigin: http://{NAME}\r\n"
-            f"Authorization: Bearer {self.browser.token}\r\nContent-Type: application/octet-stream\r\n"
+            f"POST /update HTTP/1.1\r\nHost: {NAME}\r\nOrigin: {origin}\r\n"
+            f"{authorization}Content-Type: application/octet-stream\r\n"
             f"Content-Length: {len(data)}\r\n\r\n".encode()
         )
         link.settimeout(seconds)  # for everything together
@@ -171,8 +173,8 @@ class Device:
         with link:
             response = http.client.HTTPResponse(link)
             response.begin()
-            expect(response.status == 200, f"The upload answers {response.status}.")
-            return json.loads(response.read())
+            expect(response.status == status, f"The upload answers {response.status}.")
+            return json.loads(response.read() or "null")
 
     def install(self, version, fault=0):
         """Up to the answer. Seven seconds later comes the restart."""
@@ -195,6 +197,7 @@ class Device:
             with contextlib.suppress(OSError, http.client.HTTPException, SetupFailed):
                 hello = self.browser.json("/hello")
                 hello.pop("session")
+                hello.pop("updating")
                 if hello == expected:
                     return
             time.sleep(0.5)
@@ -249,6 +252,25 @@ def test_good(device):
 def test_refused(device):
     before = device.browser.json("/hello")
     good, small = firmware("7.1.0-test"), small_image()
+    own, foreign = f"http://{NAME}", "http://example.com"
+    for name, login, origin, status in (("without a login", "", own, 401),
+                                        ("with a wrong login", "0" * 32, own, 401),
+                                        ("from a foreign page", None, foreign, 403)):
+        device.upload(good, token=login, origin=origin, status=status)
+        device.assert_untouched(before, name)
+        done(f"refused: {name}")
+    link = device.upload(good, 300_000)
+    device.user.wait_for("Update", seconds=5)
+    device.browser.json("/logout", {})
+    device.browser.token = ""
+    link.sendall(good[300_000:])
+    with link:
+        response = http.client.HTTPResponse(link)
+        response.begin()
+        answer = json.loads(response.read())
+    expect(answer.get("logged_out"), f"The login ends, but the answer is {answer}")
+    device.assert_untouched(before, "log out")
+    done("refused: the rest after logging out")
     damaged = bytearray(good)
     damaged[len(good) // 2] ^= 1
     other = bytearray(small)

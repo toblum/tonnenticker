@@ -116,6 +116,7 @@ void PcPlatform::hang_up() {
 
 void PcPlatform::pass_file_on() {
     constexpr size_t kPieceSize = 509;
+    if (web_response_) return;  // to somebody else, who has not taken it yet
     for (int i = 0; i < 8 && file_receiver_ && file_receiver_->ready(); ++i) {
         const size_t size = std::min({kPieceSize, file_.size() - file_sent_, file_stop_ - file_sent_});
         if (size == 0) return;

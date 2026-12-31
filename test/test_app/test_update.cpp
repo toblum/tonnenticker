@@ -117,6 +117,8 @@ static void test_an_update_is_seen_everywhere_and_keeps_everything() {
         TEST_ASSERT_TRUE(app.platform.file_sent() < image.size());
         app.run_for(400);
         TEST_ASSERT_EQUAL_STRING("{\"version\":\"1.4.0\"}", app.platform.receive_web()->body.c_str());
+        // The answer has got lost, and the browser tries again.
+        TEST_ASSERT_EQUAL_STRING("{\"version\":\"1.4.0\"}", app.upload(image).c_str());
         app.save(language + "-update-restart");
         ASSERT_SHOWS(app, language == "de" ? "Neustart" : "Restart");
 
@@ -292,6 +294,44 @@ static void test_a_firmware_without_a_working_page_does_not_stay() {
     assert_contains(app.state(), "\"version\":\"1.4.0\",\"trial\":false");
 }
 
+// Improv, see test_improv.cpp
+static void test_nobody_touches_the_wifi_over_usb_during_an_update() {
+    const auto packet = [](const std::string& data) {
+        std::string bytes = std::string("IMPROV\x01\x03") + static_cast<char>(data.size()) + data;
+        uint8_t sum = 0;
+        for (const char byte : bytes) sum += static_cast<uint8_t>(byte);
+        return bytes + static_cast<char>(sum) + "\n";
+    };
+    const std::string connect = packet(std::string("\x01\x0A\x04") + "Name" + "\x04" + "pass");
+    const std::string scan = packet(std::string("\x04\x00", 2));
+    const std::string refused = std::string("IMPROV\x01\x02\x01\x03");  // unable to connect
+    Browser app;
+    app.log_in();
+    app.platform.set_networks({{"Beispielnetz", "example-pass"}, {"Name", "pass"}});
+    const std::string image = build_image();
+    app.platform.send_file(app.to_update(), image);
+    app.run_for(60);
+    for (int i = 0; i < 2; ++i) {  // while it arrives, and until the restart
+        for (const std::string& command : {connect, scan}) {
+            app.platform.receive_usb();
+            app.platform.send_usb(command);
+            app.run_for(20);
+            const std::string answer = app.platform.receive_usb();
+            TEST_ASSERT_TRUE(contains(answer, refused));
+        }
+        if (i == 0) TEST_ASSERT_TRUE(app.platform.file_sent() < image.size());
+        app.run_for(3000);
+        TEST_ASSERT_FALSE(contains(app.platform.receive_usb(), "Beispielnetz"));
+        TEST_ASSERT_EQUAL_STRING("Beispielnetz", app.platform.wifi_ssid().c_str());
+    }
+    ASSERT_SHOWS(app, "Neustart");
+    app.run_for(5000);
+    assert_contains(app.state(), "\"version\":\"1.4.0\",\"trial\":true");
+    app.platform.send_usb(scan);
+    app.run_for(3000);
+    TEST_ASSERT_TRUE(contains(app.platform.receive_usb(), "Beispielnetz"));
+}
+
 static void test_an_older_version_can_be_installed() {
     Browser app;
     for (const char* version : {"2.0.0", "1.0.0"}) {
@@ -300,6 +340,52 @@ static void test_an_older_version_can_be_installed() {
     }
     assert_contains(app.state(), "\"version\":\"1.0.0\",\"trial\":false");
     ASSERT_SHOWS(app, "Mittwoch");
+}
+
+static void test_an_update_ends_with_its_login() {
+    const std::string image = build_image();
+    const auto refused = [&](Browser& app) {
+        app.run_for(1000);
+        const std::optional<WebResponse> response = app.platform.receive_web();
+        TEST_ASSERT_TRUE_MESSAGE(response, "The device does not answer");
+        assert_contains(response->body, "Die Anmeldung ist während der Übertragung zu Ende gegangen.");
+        assert_contains(response->body, "\"logged_out\":true");
+        ASSERT_SHOWS(app, "Mittwoch");
+        app.run_for(10 * 1000);
+        assert_contains(app.state(), "\"version\":\"unreleased\",\"trial\":false,\"returned\":false");
+    };
+    {
+        Browser app;
+        app.log_in();
+        app.platform.send_file(app.to_update(), image);
+        app.run_for(60);
+        ASSERT_SHOWS(app, "Update");
+        app.post("/logout", "{}");
+        TEST_ASSERT_TRUE(app.platform.file_sent() < image.size());
+        refused(app);
+    }
+    {
+        Browser app;
+        app.log_in();
+        app.platform.advance(59 * 60 * 1000 + 59 * 1000);
+        app.platform.send_file(app.to_update(), image);
+        app.run_for(60);
+        ASSERT_SHOWS(app, "Update");
+        app.platform.advance(1000);  // the hour is over
+        refused(app);
+    }
+    {
+        Browser app;
+        app.log_in();
+        const WebRequest request = app.to_update();
+        app.log_in();  // another one, which may stay
+        const std::string pin = app.new_pin();
+        app.platform.send_file(request, image);
+        app.run_for(60);
+        ASSERT_SHOWS(app, "Update");
+        TEST_ASSERT_EQUAL(32, Home::token_in(app.try_pin(pin)).size());  // too many, the first has to go
+        refused(app);
+    }
 }
 
 static void test_only_one_update_at_a_time_and_nothing_else_meanwhile() {
@@ -387,7 +473,9 @@ void run_update_tests() {
     RUN_TEST(test_a_firmware_that_does_not_start_properly_gives_way_to_the_one_before);
     RUN_TEST(test_a_firmware_without_a_working_page_does_not_stay);
     RUN_TEST(test_an_older_version_can_be_installed);
+    RUN_TEST(test_an_update_ends_with_its_login);
     RUN_TEST(test_only_one_update_at_a_time_and_nothing_else_meanwhile);
+    RUN_TEST(test_nobody_touches_the_wifi_over_usb_during_an_update);
     RUN_TEST(test_no_update_while_somebody_is_about_to_erase_everything);
     RUN_TEST(test_requests_and_updates_keep_out_of_each_others_way);
     RUN_TEST(test_a_reset_works_after_an_update);

@@ -203,6 +203,8 @@ struct Texts {
     const char* update_too_large;
     const char* update_damaged;
     const char* update_interrupted;
+    const char* update_logged_out;
+    const char* update_unclear;
     const char* update_trial;
     const char* update_done;
     const char* update_returned;

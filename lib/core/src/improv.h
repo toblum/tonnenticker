@@ -19,8 +19,9 @@ class Improv {
 public:
     Improv(Platform& platform, Setup& setup) : platform_(platform), setup_(setup) {}
 
-    // Call continuously, after Setup::update().
-    void update();
+    // Call continuously, after Setup::update(). `updating`: a new firmware arrives over the WiFi, so
+    // until the restart nobody may change it or search for others.
+    void update(bool updating);
 
 private:
     void receive(char byte);
@@ -37,6 +38,7 @@ private:
     Setup& setup_;
     std::string packet_;  // received so far
     uint32_t received_at_ms_ = 0;
+    bool updating_ = false;
     bool connecting_ = false;  // on behalf of the browser
     bool networks_wanted_ = false;
     std::optional<uint32_t> networks_sent_at_ms_;

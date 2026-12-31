@@ -44,6 +44,7 @@ private:
         size_t file_left = 0;
         WebReceiver* receiver = nullptr;  // null if nobody wants it (any more)
         uint32_t file_since_ms = 0;
+        bool file_refused = false;  // after its beginning
         // While answering
         bool answering = false;
         WebResponse response = {};

@@ -5,6 +5,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 
+#include <cstring>
 #include <utility>
 
 #include "firmware_update.h"
@@ -70,7 +71,9 @@ extern "C" bool verifyRollbackLater() {
 namespace tonnenticker {
 
 void FirmwareSlot::begin() {
-    running_.version = esp_app_get_description()->version;
+    // With 32 characters there is no zero at the end.
+    const char* version = esp_app_get_description()->version;
+    running_.version.assign(version, strnlen(version, sizeof(esp_app_desc_t::version)));
     if (on_trial()) {
         running_.state = Firmware::State::kOnTrial;
     } else if (esp_ota_get_last_invalid_partition()) {
