@@ -56,9 +56,10 @@ std::optional<Schedule> DatesUpdater::update(std::optional<std::time_t> now,
     return std::nullopt;
 }
 
-Schedule DatesUpdater::adopt(Schedule schedule, std::time_t now) {
+std::optional<Schedule> DatesUpdater::adopt(Schedule schedule, std::time_t now,
+                                            const Schedule* current) {
     if (!record_) create_record(now);
-    return *accept({std::move(schedule), {}, {}}, now, nullptr);
+    return accept({std::move(schedule), {}, {}}, now, current);
 }
 
 void DatesUpdater::create_record(std::time_t now) {

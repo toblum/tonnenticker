@@ -30,6 +30,10 @@ public:
     bool show(std::optional<std::time_t> utc_time,
               std::optional<std::time_t> outdated_since = std::nullopt);
 
+    // Call this instead while something else is on the screen, so that reminder() stays right. Returns
+    // whether anything has changed.
+    bool follow(std::optional<std::time_t> utc_time);
+
     const Schedule& schedule() const { return schedule_; }
     void set_schedule(Schedule schedule);
 
@@ -51,6 +55,8 @@ public:
     }
 
 private:
+    bool is_planned(std::optional<std::time_t> utc_time) const;
+    bool plan_again(std::optional<std::time_t> utc_time);
     void toggle(Day day);
     void color_bins();
     void rebuild();
@@ -68,6 +74,7 @@ private:
     Settings settings_;
     DoneCollections done_;
     bool built_ = false;
+    bool planned_ = false;  // agenda_ fits the dates and settings, at the time of minute_
     std::optional<std::time_t> minute_;
     std::optional<Day> today_;
     std::optional<Day> outdated_since_;

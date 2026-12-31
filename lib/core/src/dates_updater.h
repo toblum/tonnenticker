@@ -19,13 +19,13 @@ public:
     // Does nothing without a stored location. Create a new one after the location has changed.
     DatesUpdater(Platform& platform, HttpClient& client);
 
-    // Call continuously. Returns new dates, and fetches them again soon if they could not be stored.
-    // `current` are the dates known so far, or null.
+    // Call continuously. Returns new dates without those in the past, and fetches them again soon if they could not be stored.
+    // `current` are the dates known so far, or null. Future ones are never given up for none.
     std::optional<Schedule> update(std::optional<std::time_t> now, const Schedule* current);
 
-    // Stores dates that somebody else has just fetched for this location. Returns them without
-    // those in the past.
-    Schedule adopt(Schedule schedule, std::time_t now);
+    // The same for dates that somebody else has just fetched for this location. `current` are those
+    // known so far there.
+    std::optional<Schedule> adopt(Schedule schedule, std::time_t now, const Schedule* current);
 
     // When the dates were last updated, if that is at least three days ago.
     std::optional<std::time_t> outdated_since(std::optional<std::time_t> now) const;

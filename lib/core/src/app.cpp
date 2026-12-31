@@ -202,7 +202,10 @@ void App::update() {
     // The first dates must not replace the setup while somebody uses it.
     const bool ready = !state_->setup_screen || state_->setup.step() == Setup::Step::kFinished;
     if (ready && state_->checked_dates && utc_time) {
-        state_->show_dates(state_->updater->adopt(std::move(*state_->checked_dates), *utc_time));
+        std::optional<Schedule> dates =
+            state_->updater->adopt(std::move(*state_->checked_dates), *utc_time,
+                                   main_screen ? &main_screen->schedule() : nullptr);
+        if (dates) state_->show_dates(std::move(*dates));
         state_->checked_dates.reset();
     }
     if (ready) {
@@ -221,7 +224,10 @@ void App::update() {
         if (state_->settings_screen->closed()) state_->settings_screen.reset();
     }
     if (state_->settings_screen) {
-        // Whatever changes meanwhile, the main screen shows afterwards.
+        // The LED reminds all the same.
+        if (main_screen && main_screen->follow(utc_time)) {
+            state_->choose_led_colors(main_screen->reminder());
+        }
     } else if (main_screen) {
         if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
             state_->choose_led_colors(main_screen->reminder());

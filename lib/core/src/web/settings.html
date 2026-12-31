@@ -27,6 +27,8 @@ summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
 <noscript>Bitte JavaScript einschalten. / Please turn on JavaScript.</noscript>
 <div role="alert"><div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div></div>
 
+<p id="language-problem" class="problem" role="alert"></p>
+
 <section id="login" hidden>
 <h1 data-t="settings" tabindex="-1"></h1>
 <form>
@@ -218,8 +220,9 @@ async function check(form, path, data) {
     });
   }
   if (state.problem) return state.problem;
-  if (state.attempt !== attempt) return texts.device_busy;
-  if (state.failure) {
+  // No failure does not mean success, somebody else may have done something in the meantime.
+  if (state.saved !== attempt && (state.attempt !== attempt || !state.failure)) return texts.check_outdated;
+  if (state.saved !== attempt) {
     if (form === "address" && state.failure.save_anyway) checked = { attempt, form: sentForm };
     return `${state.failure.title}. ${state.failure.hint} ${texts.nothing_changed}`;
   }
@@ -287,8 +290,11 @@ $("log-out").onclick = async () => {
 };
 for (const code of ["de", "en"]) {
   $(code).onclick = async () => {
+    $("language-problem").textContent = "";
+    const loggedIn = token;
     try {
-      if (token && await change({ language: code })) return;
+      const problem = token && await change({ language: code });
+      if (problem) return ($("language-problem").textContent = problem);
       await translateTo(language = code, `/texts/${code}`);
       if (!token) return;
       await loadCountries();
@@ -299,7 +305,10 @@ for (const code of ["de", "en"]) {
         $(`show_${i}`).checked = typed[`hidden_${i}`] === "0";
       });
       showKey();
-    } catch {}
+    } catch (error) {
+      if (loggedIn && !token) return; // the login has ended, which is to be seen
+      $("language-problem").textContent = error.unsent ? texts.not_stored : texts.no_contact;
+    }
   };
 }
 

@@ -26,11 +26,11 @@ constexpr WebText kPageTexts[] = {
     {"bins", &Texts::bins_title},
     {"bins_hint", &Texts::bins_hint},
     {"check", &Texts::check_address},
+    {"check_outdated", &Texts::check_outdated},
     {"checking", &Texts::checking_address},
     {"choose_time_zone", &Texts::choose_time_zone},
     {"city", &Texts::city},
     {"country", &Texts::search_country},
-    {"device_busy", &Texts::device_busy},
     {"house_number", &Texts::house_number_empty},
     {"invalid_api_key", &Texts::invalid_api_key},
     {"invalid_api_key_hint", &Texts::invalid_api_key_hint},
@@ -253,6 +253,7 @@ std::string WebSettings::settings(const Status& status) const {
 std::string WebSettings::state(const std::string& problem) const {
     JsonObject json;
     json.add_text("attempt", std::to_string(setup_.attempt()));
+    json.add_text("saved", std::to_string(setup_.saved_attempt()));
     json.add("checking", setup_.checking());
     if (!problem.empty()) json.add_text("problem", problem);
     if (setup_.address_failure()) {

@@ -78,6 +78,10 @@ public:
     // Whoever refers to a result later can tell whether it is still the same one.
     uint32_t attempt() const { return attempt_; }
 
+    // The latest attempt that has led to a new address or API key, 0 if none has. Only this tells
+    // whoever has started one that it was successful: its failure may have been dismissed elsewhere.
+    uint32_t saved_attempt() const { return saved_attempt_; }
+
     // The network of the latest attempt, otherwise the stored one.
     const std::string& ssid() const { return ssid_; }
 
@@ -100,7 +104,7 @@ public:
     // Tries out another API key with the stored address. Only one that the provider accepts replaces the
     // stored one. Nothing happens without an address.
     void check_api_key(const std::string& key);
-    // False if that cannot be stored.
+    // False if that cannot be stored. Counts as an attempt.
     bool remove_api_key();
     void retry_address() { start_check(); }
     bool checking() const { return checking_; }
@@ -140,6 +144,7 @@ private:
     Platform& platform_;
     uint32_t revision_ = 0;
     uint32_t attempt_ = 0;
+    uint32_t saved_attempt_ = 0;
     Step step_;
     Language language_;
     std::vector<WifiNetwork> networks_;

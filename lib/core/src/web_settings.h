@@ -30,7 +30,8 @@ namespace tonnenticker {
 //   POST /address, /api-key    start a check, only success changes anything
 //   POST /remove-api-key
 //   POST /save-anyway {"attempt":"3"}, see WebSetup. Refused if that is not the latest check
-//   GET  /state       how the latest check goes
+//   GET  /state       how the latest check goes: its "attempt", whether it is still "checking", its
+//                     "failure", and the latest attempt "saved"
 //   GET  /countries, GET and POST /places, /streets, see WebAddress
 //   POST /logout
 class WebSettings {

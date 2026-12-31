@@ -79,7 +79,7 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
 void MainScreen::set_schedule(Schedule schedule) {
     schedule_ = std::move(schedule);
     color_bins();
-    built_ = false;
+    built_ = planned_ = false;
 }
 
 void MainScreen::start_over() {
@@ -92,7 +92,7 @@ void MainScreen::configure(Language language, const Settings& settings) {
     text_ = &texts(language);
     settings_ = settings;
     color_bins();
-    built_ = false;
+    built_ = planned_ = false;
 }
 
 void MainScreen::color_bins() {
@@ -104,14 +104,33 @@ void MainScreen::hide() {
     built_ = false;
 }
 
-bool MainScreen::show(std::optional<std::time_t> utc_time,
-                      std::optional<std::time_t> outdated_since) {
+bool MainScreen::is_planned(std::optional<std::time_t> utc_time) const {
     std::optional<std::time_t> minute;
     if (utc_time) minute = *utc_time / 60;
+    return planned_ && minute == minute_ && !toggled_;
+}
+
+bool MainScreen::follow(std::optional<std::time_t> utc_time) {
+    return !is_planned(utc_time) && plan_again(utc_time);
+}
+
+bool MainScreen::show(std::optional<std::time_t> utc_time,
+                      std::optional<std::time_t> outdated_since) {
     std::optional<Day> outdated_day;
     if (outdated_since) outdated_day = local_time(*outdated_since).day;
-    if (built_ && minute == minute_ && outdated_day == outdated_since_ && !toggled_) return false;
-    minute_ = minute;
+    if (built_ && is_planned(utc_time) && outdated_day == outdated_since_) return false;
+    const bool changed = !is_planned(utc_time) && plan_again(utc_time);
+    if (built_ && !changed && outdated_day == outdated_since_) return false;
+    outdated_since_ = outdated_day;
+    built_ = true;
+    rebuild();
+    return true;
+}
+
+// Returns whether that leads to another picture or reminder.
+bool MainScreen::plan_again(std::optional<std::time_t> utc_time) {
+    minute_.reset();
+    if (utc_time) minute_ = *utc_time / 60;
     if (toggled_) toggle(*toggled_);
     toggled_.reset();
 
@@ -129,16 +148,11 @@ bool MainScreen::show(std::optional<std::time_t> utc_time,
             agenda.entries.push_back({std::move(collection), false, false});
         }
     }
-    if (built_ && today == today_ && outdated_day == outdated_since_ &&
-        looks_the_same(agenda, agenda_)) {
-        return false;
-    }
+    const bool changed = !planned_ || today != today_ || !looks_the_same(agenda, agenda_);
     today_ = today;
-    outdated_since_ = outdated_day;
     agenda_ = std::move(agenda);
-    built_ = true;
-    rebuild();
-    return true;
+    planned_ = true;
+    return changed;
 }
 
 void MainScreen::toggle(Day day) {

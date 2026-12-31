@@ -107,6 +107,19 @@ async function changes(page, picture, device) {
   await page.getByRole("heading", { name: "Address" }).waitFor();
   await shows(device, "Wednesday");
 
+  // The device cannot store the language: said near the button, and by screen readers at once.
+  const problem = page.getByRole("alert").filter({ hasText: "The memory of the device" });
+  await page.route("**/settings", (route) => route.fulfill({ json: { problem: "The memory of the device does not work." } }));
+  await page.getByRole("button", { name: "Deutsch" }).click();
+  await problem.waitFor();
+  const box = await problem.boundingBox();
+  assert.ok(box.y > 0 && box.y < 120, "not near the button");
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await picture("language-problem");
+  await page.unroute("**/settings");
+  await page.getByRole("button", { name: "English" }).click();
+  await problem.waitFor({ state: "hidden" });
+
   const color = page.getByLabel("Paper: ", { exact: false });
   await color.fill("#aa00aa");
   await page.locator("#bins").getByRole("button", { name: "Save" }).click();
@@ -247,6 +260,17 @@ async function twoBrowsers(page, picture, device) {
   await picture("outdated");
   await other.getByRole("button", { name: "Trotzdem speichern" }).click();
   await saved(other, "address");
+
+  // One address is refused, but before its page learns that, the other one removes the key.
+  await page.route("**/state", async (route) => {
+    await sleep(800); // the check has ended by now
+    await other.evaluate(() => post("/remove-api-key", {}));
+    await route.continue();
+  }, { times: 1 });
+  await page.getByLabel("Straße").fill("Fehler");
+  await page.locator("#address").getByRole("button", { name: "Prüfen" }).click();
+  await page.locator("#address").getByText("Inzwischen wurde etwas anderes geprüft").waitFor();
+  assert.equal(await page.locator("#address-done").textContent(), "");
   await page.reload();
   await page.getByRole("heading", { name: "Adresse" }).waitFor();
   assert.equal(await page.getByLabel("Hausnummer").inputValue(), "2");

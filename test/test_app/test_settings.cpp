@@ -568,6 +568,110 @@ static void test_a_stale_save_anyway_is_refused() {
     assert_contains(app.post("/save-anyway", "{\"attempt\":\"2\"}"), "\"problem\"");
 }
 
+static void test_an_answer_with_only_past_dates_erases_nothing() {
+    Home app;
+    app.log_in();
+    const std::string before = app.stored("response");
+    const std::string same =
+        "{\"country\":\"DE\",\"zip\":\"28195\",\"city\":\"Bremen\",\"street\":\"Am Markt\","
+        "\"house_number\":\"21\"}";
+    app.dates = {{200}, response({{"paper", {"2026-12-01"}}})};
+    app.post("/api-key", "{\"key\":\"first-example-key\"}");
+    app.run_for(1500);
+    TEST_ASSERT_EQUAL_STRING("first-example-key", app.stored("api_key").c_str());
+    ASSERT_SHOWS(app, "Mittwoch");
+    app.post("/address", same);
+    app.run_for(1500);
+    assert_contains(app.get("/state"), "\"saved\":\"2\"");
+    ASSERT_SHOWS(app, "Mittwoch");
+    TEST_ASSERT_EQUAL_STRING(before.c_str(), app.stored("response").c_str());
+    app.restart();
+    ASSERT_SHOWS(app, "Mittwoch");
+
+    app.token.clear();
+    app.log_in();
+    app.post("/address", kNewAddress);  // the dates of another one are no better than none
+    app.run_for(1500);
+    ASSERT_SHOWS(app, "Noch keine neuen Termine veröffentlicht");
+    TEST_ASSERT_TRUE(app.stored("response").find("2027") == std::string::npos);
+}
+
+// Every way in which a failure can vanish before its own page has seen it
+static void test_only_the_attempt_that_was_saved_counts_as_saved() {
+    Home app;
+    app.log_in();
+    const std::string first = app.token;
+    app.token.clear();
+    app.log_in();
+    const std::string second = app.token;
+    app.dates = {{400}};
+    app.token = first;
+    assert_contains(app.post("/address", kNewAddress), "\"attempt\":\"1\"");
+    app.run_for(1500);
+    assert_contains(app.get("/state"), "\"saved\":\"0\"");
+    app.token = second;
+    assert_contains(app.post("/remove-api-key", "{}"), "\"attempt\":\"2\"");
+    app.token = first;
+    assert_contains(app.get("/state"), "\"saved\":\"2\"");
+
+    app.dates = {{404}};
+    app.post("/address", kNewAddress);
+    app.run_for(1500);
+    app.platform.set_storage_broken(true);
+    app.post("/save-anyway", "{\"attempt\":\"3\"}");
+    assert_contains(app.get("/state"), "\"saved\":\"2\"");
+    app.platform.set_storage_broken(false);
+    app.post("/address", kNewAddress);
+    app.run_for(1500);
+    assert_contains(app.post("/save-anyway", "{\"attempt\":\"4\"}"), "\"saved\":\"4\"");
+}
+
+static Color brightest(AppDriver& app) {
+    Color most{0, 0, 0};
+    for (int i = 0; i < 140; ++i) {
+        app.run_for(50);
+        const Color now = app.platform.led();
+        most = {std::max(most.red, now.red), std::max(most.green, now.green), std::max(most.blue, now.blue)};
+    }
+    return most;
+}
+
+static void test_the_led_goes_on_while_the_settings_are_open() {
+    Home app("de", utc(2027, 1, 5, 13, 59, 40));  // the reminder begins at 15:00 in Bremen
+    app.new_pin();
+    TEST_ASSERT_EQUAL(0, brightest(app).blue);
+    app.run_for(15 * 1000);
+    TEST_ASSERT_GREATER_THAN(100, brightest(app).blue);
+    ASSERT_SHOWS(app, "Einstellungen");
+
+    app.set_time(utc(2027, 1, 6, 10, 59, 40));  // and ends at 12:00 the day after
+    TEST_ASSERT_GREATER_THAN(100, brightest(app).blue);
+    app.run_for(15 * 1000);
+    const Color after = brightest(app);
+    TEST_ASSERT_EQUAL(0, after.red + after.green + after.blue);
+    ASSERT_SHOWS(app, "Einstellungen");
+}
+
+static void test_the_led_follows_the_address_while_the_settings_are_open() {
+    Moving app;
+    app.new_pin();
+    TEST_ASSERT_EQUAL(0, brightest(app).green);  // done
+    app.post("/address", kLisbon);
+    app.run_for(1500);
+    const Color bio = brightest(app);
+    TEST_ASSERT_GREATER_THAN(100, bio.green);
+    TEST_ASSERT_GREATER_THAN(bio.blue, bio.green);
+
+    // Nothing is due tomorrow at the next one.
+    app.platform.set_server([](const HttpRequest&) {
+        return PcPlatform::Answer{{200}, response({Dates{"paper", {"2027-01-20"}}})};
+    });
+    app.post("/address", kNewAddress);
+    app.run_for(1500);
+    TEST_ASSERT_EQUAL(0, brightest(app).green);
+    ASSERT_SHOWS(app, "Einstellungen");
+}
+
 static void test_the_language_is_saved_or_nothing_changes() {
     Home app;
     app.log_in();
@@ -736,6 +840,10 @@ void run_settings_tests() {
     RUN_TEST(test_without_the_time_the_old_dates_vanish_with_the_old_address);
     RUN_TEST(test_a_stale_save_anyway_is_refused);
     RUN_TEST(test_the_language_is_saved_or_nothing_changes);
+    RUN_TEST(test_an_answer_with_only_past_dates_erases_nothing);
+    RUN_TEST(test_only_the_attempt_that_was_saved_counts_as_saved);
+    RUN_TEST(test_the_led_goes_on_while_the_settings_are_open);
+    RUN_TEST(test_the_led_follows_the_address_while_the_settings_are_open);
     RUN_TEST(test_only_a_working_api_key_is_saved_and_none_is_ever_shown);
     RUN_TEST(test_a_key_that_stops_working_is_reported);
     RUN_TEST(test_suggests_streets);

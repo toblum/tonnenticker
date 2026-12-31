@@ -254,6 +254,8 @@ void Setup::check_api_key(const std::string& key) {
 bool Setup::remove_api_key() {
     if (!platform_.save("api_key", "")) return false;
     location_.api_key.clear();
+    saved_attempt_ = ++attempt_;
+    ++revision_;
     address_failure_.reset();
     new_location_ = true;
     return true;
@@ -302,6 +304,7 @@ void Setup::accept_location(std::optional<Schedule> dates) {
     if (other && !dates) dates.emplace();
     dates_ = std::move(dates);
     new_location_ = true;
+    saved_attempt_ = attempt_;
     other_address_ = other;
     enter(Step::kFinished);
 }
