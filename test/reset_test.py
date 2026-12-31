@@ -163,6 +163,7 @@ def change_wifi(tester):
 
     tester.open_settings()
     tester.tap("WLAN ändern")
+    tester.wait_for("WLAN wählen")  # the settings show the name of the network, too
     wait_for_secret(tester, ssid)
     tester.tap(ssid, "the network")
     tester.enter_password("test-xxxxx")
