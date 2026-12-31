@@ -136,7 +136,7 @@ class StandIn:
                                 break
                             self.connections += 1
                             if self.gate:
-                                self.gate.wait(10)
+                                self.gate.wait(20)
                             connection.settimeout(20)
                             with self.tls.wrap_socket(connection, server_side=True) as secure:
                                 Handler(secure, None, self)

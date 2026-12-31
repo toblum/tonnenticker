@@ -57,7 +57,7 @@ Mit eingerichtetem Gerät:
 - [ ] Antippen einer freien Stelle öffnet die Einstellungen. Beim normalen Bedienen passiert das nicht ungewollt, auch nicht neben „Abholung erledigt“.
 - [ ] „WLAN ändern“ und zurück: Termine und Verbindung sind noch da.
 - [ ] Router für eine Viertelstunde ausschalten: „WLAN getrennt“ erscheint neben den Terminen und verschwindet von selbst, wenn der Router wieder läuft.
-- [ ] Ganz zuletzt: Beim Zurücksetzen lässt sich der rote Button gut drei Sekunden halten und füllt sich dabei sichtbar. Danach fragt das Gerät nach der Sprache.
+- [ ] Ganz zuletzt: Beim Zurücksetzen lässt sich der rote Button gut drei Sekunden halten und füllt sich dabei sichtbar. Dann steht dort „Jetzt loslassen“. Wegziehen löscht nichts, Loslassen schon: Das Gerät fragt das Gerät nach der Sprache.
 
 ## LED
 

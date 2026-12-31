@@ -177,10 +177,12 @@ python3 test/phone_test.py SSID_DATEI PASSWORT_DATEI     # etwa eineinhalb Minut
 
 ```sh
 python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI                 # etwa eineinhalb Minuten
+python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --memory        # etwa vier Minuten
 python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei Minuten
 ```
 
 - Die Ausgabe nennt nur, was gefunden wurde, nie den Wert. Die Kopie des Speichers wird sofort gelöscht.
+- `--memory` misst zwanzigmal den freien Speicher, während ein Abruf der Termine läuft und jemand das WLAN ändert. Statt binable antwortet der Rechner. Bleiben weniger als 20 KB frei, schlägt der Test fehl.
 - `--power-cuts` hält den Chip zu verschiedenen Zeitpunkten während des Löschens an und prüft, dass der nächste Start es zu Ende bringt.
 - `--whole-flash` durchsucht danach den ganzen Flash samt Firmware. Das dauert etwa sechs Minuten länger.
 - Am Ende ist das Board wieder verbunden, Adresse und Termine sind gelöscht.
@@ -249,12 +251,13 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/packed_image.cpp` | zeichnet die komprimierten Bilder zeilenweise |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
 | `lib/web_server` | Webserver und Namensdienst des Hotspots, für Board und PC dieselben |
+| `lib/pending_reset` | bringt ein begonnenes Zurücksetzen zu Ende, auch wenn der Speicher Fehler meldet |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
 | `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
 | `src/device/network_clock.cpp` | Uhrzeit aus dem Internet (NTP) |
 | `src/device/wifi_connection.cpp` | WLANs suchen, ausprobieren, verbinden, Zugangsdaten |
-| `src/device/factory_reset.cpp` | löscht den Speicher, auch über einen Stromausfall hinweg |
+| `src/device/factory_reset.cpp` | Marke und Löschen im Flash für das Zurücksetzen |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
 | `web` | Seite des Web-Flashers, zusammengestellt von `scripts/build_flasher.py` |
@@ -265,7 +268,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige, Web-Flasher und die Seite für das Handy rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
 - WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn der Router es dreimal abweist, weil eine einzelne Abweisung auch mit richtigem Passwort vorkommt.
 - Auf dem Display ist immer nur eine von drei Ansichten: Einrichtung, Einstellungen oder Hauptansicht. Die Hauptansicht gibt ihre Objekte so lange frei und behält nur die Termine.
-- Einen Wert im NVS zu löschen, markiert ihn nur, die Bytes bleiben im Flash. Das Zurücksetzen schreibt deshalb eine Marke in den Bereich `reset` und startet neu. Findet der Start die Marke, löscht er das ganze NVS und zuletzt die Marke. Neue Daten gehören ins NVS oder müssen in `factory_reset.cpp` mitgelöscht werden.
+- Einen Wert im NVS zu löschen, markiert ihn nur, die Bytes bleiben im Flash. Das Zurücksetzen schreibt deshalb eine Marke in den Bereich `reset` und startet neu. Findet der Start die Marke, löscht er das ganze NVS und zuletzt die Marke. Ist sie nicht lesbar, versucht er es jede Sekunde wieder und öffnet den Speicher so lange nicht. Er löscht dann nichts, startet nicht neu und zeigt nach fünf Sekunden einen Hinweis. Neue Daten gehören ins NVS oder müssen in `factory_reset.cpp` mitgelöscht werden.
 - Für Speicherabbilder nach einem Absturz gibt es absichtlich keinen Bereich in `partitions.csv`. Sie enthielten Zugangsdaten.
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
 - Die Termine aus der Prüfung der Adresse werden gleich gespeichert, ein zweiter Abruf entfällt.

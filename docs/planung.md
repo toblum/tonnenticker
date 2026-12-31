@@ -113,8 +113,8 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 ### Werkseinstellungen
 
 - Das Zurücksetzen löscht alles: WLAN, Adresse, Termine, Einstellungen, API-Key und das Passwort des Hotspots. Danach beginnt die Ersteinrichtung.
-- Zur Bestätigung hält man einen Button drei Sekunden lang. Mit Tippen allein lässt es sich nicht auslösen.
-- Die Daten sind auch im Speicherchip nicht mehr zu finden, denn das Gerät löscht den ganzen Bereich statt einzelner Werte. Fällt dabei der Strom aus, löscht es beim nächsten Start weiter, bevor es irgendetwas liest.
+- Zur Bestätigung hält man einen Button drei Sekunden lang, bis dort „Jetzt loslassen“ steht. Erst das Loslassen auf dem Button löscht. Wer den Finger vorher wegzieht oder nur tippt, löscht nichts. Ein hängender Touch-Chip, der nie ein Loslassen meldet, ebenso wenig.
+- Die Daten sind auch im Speicherchip nicht mehr zu finden, denn das Gerät löscht den ganzen Bereich statt einzelner Werte. Fällt dabei der Strom aus, löscht es beim nächsten Start weiter, bevor es irgendetwas liest. Lässt sich der Speicher dabei nicht lesen, startet das Gerät nicht mit halben Daten, sondern bittet am Display darum, den Stecker neu einzustecken.
 - Die Firmware bleibt, wie sie ist.
 
 ### Weboberfläche
