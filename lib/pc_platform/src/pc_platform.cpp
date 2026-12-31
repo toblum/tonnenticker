@@ -33,6 +33,12 @@ bool PcPlatform::load(const char* key, const Receiver& receiver) {
     return true;
 }
 
+bool PcPlatform::save(const char* key, std::string_view value) {
+    if (storage_broken_) return false;
+    stored_[key] = value;
+    return true;
+}
+
 const PcNetwork* PcPlatform::find_network(const std::string& ssid) const {
     for (const PcNetwork& network : networks_) {
         if (network.ssid == ssid) return &network;
@@ -64,6 +70,7 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
     if (!network) return WifiResult::kNotFound;
     if (network->broken) return WifiResult::kFailed;
     if (network->password != attempted_password_) return WifiResult::kWrongPassword;
+    if (storage_broken_) return WifiResult::kNotStored;
     stored_ssid_ = attempted_ssid_;
     return WifiResult::kConnected;
 }
@@ -76,7 +83,7 @@ bool PcPlatform::start_http(const HttpRequest& request) {
 }
 
 std::optional<HttpResult> PcPlatform::poll_http(const Receiver& receiver) {
-    if (!answer_ || static_cast<int32_t>(uptime_ms_ - answered_at_ms_) < 0) return std::nullopt;
+    if (!answer_ || uptime_ms_ < answered_at_ms_) return std::nullopt;
     const Answer answer = std::move(*answer_);
     answer_.reset();
     pass_on(answer.body, receiver);

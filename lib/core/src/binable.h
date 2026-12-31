@@ -22,14 +22,16 @@ public:
 
 private:
     void on_key(const JsonReader::Path& path);
+    void on_value(const JsonReader::Path& path, JsonReader::Type type);
     void on_string(const JsonReader::Path& path, const std::string& value);
+    void take_space(size_t size);
     void add_date(const std::string& key, const std::string& value);
 
     JsonReader json_;
     Schedule schedule_;
-    std::vector<std::string> keys_;  // for each bin in the schedule
     std::vector<std::pair<std::string, std::string>> unknown_names_;  // by key
     bool has_collections_ = false;
+    size_t stored_size_ = 0;  // of the short response below, at most
     bool valid_ = true;
 };
 

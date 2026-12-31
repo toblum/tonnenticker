@@ -352,11 +352,14 @@ void SetupScreen::build_failure() {
     const Texts& text = texts(setup_.language());
     const bool password = *setup_.failure() == WifiResult::kWrongPassword;
     const bool missing = *setup_.failure() == WifiResult::kNotFound;
+    const bool not_stored = *setup_.failure() == WifiResult::kNotStored;
     add_message(password  ? text.wrong_password
                 : missing ? text.wifi_not_found
+                : not_stored ? text.wifi_not_stored
                           : text.wifi_failed,
                 password  ? text.wrong_password_hint
                 : missing ? text.wifi_not_found_hint
+                : not_stored ? text.wifi_not_stored_hint
                           : text.wifi_failed_hint);
     add_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kChooseNetwork,
                text.other_wifi);

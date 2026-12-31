@@ -213,6 +213,107 @@ static void test_a_bad_response_never_replaces_future_dates() {
     }
 }
 
+// The names would fill the memory of the device, and so would the dates.
+static void test_an_endless_response_is_refused_as_a_whole() {
+    std::vector<Dates> many_types, many_dates{{"paper", {"2027-01-07"}}};
+    for (int i = 0; i < 200; ++i) many_types.push_back({"t" + std::to_string(i), {"2027-01-07"}});
+    for (int i = 0; i < 5000; ++i) many_dates[0].dates.push_back("2027-01-07");
+    std::vector<Dates> long_names;
+    for (int i = 0; i < 30; ++i) {
+        long_names.push_back(
+            {"t" + std::to_string(i) + std::string(240, 'k'), {"2027-01-07"}, std::string(250, 'n')});
+    }
+    std::vector<Dates> only_names = many_types;
+    for (Dates& type : only_names) type.dates.clear();
+    only_names.push_back({"paper", {"2027-01-07"}});
+    for (const auto& types : {many_types, many_dates, long_names, only_names}) {
+        Device device(ok(response(types)), paper({"2027-01-06"}));
+        ASSERT_SHOWS(device.app, "6. Januar");
+    }
+}
+
+static void test_a_full_calendar_is_no_problem() {
+    std::vector<Dates> types;
+    for (const Known& type : kKnown) {
+        types.push_back({type.key, {}});
+        for (int week = 0; week < 53; ++week) {
+            const std::time_t day = kStart + (3 + 7 * week) * 86400;
+            char date[11];
+            std::strftime(date, sizeof date, "%Y-%m-%d", std::gmtime(&day));
+            types.back().dates.push_back(date);
+        }
+    }
+    Device device(ok(response(types)));
+    ASSERT_SHOWS(device.app, "7. Januar");
+    device.app.restart();
+    ASSERT_SHOWS(device.app, "7. Januar");
+}
+
+static void test_escaped_characters_count_towards_the_longest_text() {
+    std::string name;
+    for (int i = 0; i < 1000; ++i) name += "\\u00e4\\n";
+    Device device(ok(response({{"x", {"2027-01-07"}, name}})), paper({"2027-01-06"}));
+    ASSERT_SHOWS(device.app, "6. Januar");
+}
+
+static void test_a_partly_broken_response_is_refused_as_a_whole() {
+    const auto dates = [](const std::string& value) {
+        return "{\"typeMap\":{},\"collections\":{\"paper\":{\"dates\":" + value + "}}}";
+    };
+    const std::string good = dates("[\"2027-01-07\"]");
+    const auto with = [&](const std::string& value) {
+        return good.substr(0, good.size() - 1) + ",\"next\":" + value + "}";
+    };
+    const auto refused = [](const std::string& body) {
+        Device device(ok(body), paper({"2027-01-06"}));
+        TEST_ASSERT_TRUE_MESSAGE(device.app.shows("6. Januar"), body.c_str());
+    };
+    for (const char* value : {"[\"2027-01-07\",null]", "[\"2027-01-07\",5]", "[\"2027-01-07\",{}]",
+                              "[\"2027-01-07\",[\"2027-01-08\"]]", "{\"a\":\"2027-01-07\"}", "null",
+                              "\"2027-01-07\"", "[\"2027-01-07\"],\"next\":{\"a\":tru}"}) {
+        refused(dates(value));
+    }
+    refused("{\"typeMap\":null," + good.substr(good.find("\"coll")));
+    refused("{\"typeMap\":{\"x\":5}," + good.substr(good.find("\"coll")));
+    refused("[" + good + "]");
+    refused("{\"collections\":{\"bio\":null,\"paper\":{\"dates\":[\"2027-01-07\"]}}}");
+    for (const char* value : {"tru", "truee", "nul", "-", "01", "1.", ".5", "1e", "1-2", "+1"}) {
+        refused(with(value));
+    }
+    for (const char* value : {"true", "false", "null", "0", "-0.5", "12e+3", "1.25E-7"}) {
+        Device device(ok(with(value)), paper({"2027-01-06"}));
+        TEST_ASSERT_TRUE_MESSAGE(device.app.shows("7. Januar"), value);
+    }
+}
+
+static void test_dates_that_cannot_be_stored_are_fetched_again() {
+    Device device(ok(paper({"2027-01-07"})), paper({"2027-01-06"}), kStart, false);
+    device.app.platform.set_storage_broken(true);
+    device.app.platform.set_online(true);
+    device.app.run_for(1500);
+    ASSERT_SHOWS(device.app, "7. Januar");
+    device.app.pass_hours(0.1);
+    TEST_ASSERT_EQUAL(2, device.requests.size());
+
+    device.app.platform.set_storage_broken(false);
+    device.app.pass_hours(0.3);
+    TEST_ASSERT_EQUAL(3, device.requests.size());
+    device.app.pass_hours(10);  // stored now, so there is no reason to ask again today
+    TEST_ASSERT_EQUAL(3, device.requests.size());
+    device.app.platform.set_online(false);
+    device.app.restart();
+    ASSERT_SHOWS(device.app, "7. Januar");
+}
+
+static void test_an_unknown_type_called_like_a_known_one_stays_unknown() {
+    Device device(ok(response({{"x1", {"2027-01-06"}, "paper"}, {"x2", {"2027-01-06"}, "paper"}})));
+    const std::vector<std::string> before = device.app.visible_texts();
+    ASSERT_SHOWS(device.app, "paper");
+    device.app.platform.set_online(false);
+    device.app.restart();
+    assert_texts(device.app, before);
+}
+
 static void test_no_dates_yet_is_not_a_failure_once_the_old_ones_are_over() {
     for (const PcPlatform::Answer& answer : {ok(paper({"2026-12-30"})), failed(404)}) {
         Device device(answer, paper({"2026-12-30"}));
@@ -308,6 +409,23 @@ static void test_the_hint_fits_with_few_dates_and_with_none() {
     }
 }
 
+// The uptime starts again at zero after 49 days.
+static void test_time_and_networks_survive_a_wrap_of_the_uptime() {
+    PcPlatform platform;
+    platform.set_networks({{"Test", "example-pass"}});
+    platform.advance(UINT32_MAX - 1000);
+    platform.set_utc_time(kStart);
+    platform.start_wifi_scan();
+    platform.start_wifi("Test", "example-pass");
+    TEST_ASSERT_FALSE(platform.poll_wifi_scan().has_value());
+    TEST_ASSERT_FALSE(platform.poll_wifi().has_value());
+    platform.advance(3000);
+    TEST_ASSERT_TRUE(platform.poll_wifi_scan().has_value());
+    TEST_ASSERT_TRUE(platform.poll_wifi().has_value());
+    platform.advance(UINT32_MAX - 2999);
+    TEST_ASSERT_EQUAL(kStart + UINT32_MAX / 1000, *platform.utc_time());
+}
+
 static void test_recovers_from_a_clock_that_was_wrong() {
     Device device(ok(bremen()), "", utc(2030, 1, 1, 12, 0));
     TEST_ASSERT_EQUAL(1, device.requests.size());
@@ -378,6 +496,12 @@ void run_fetch_tests() {
     RUN_TEST(test_waits_as_long_as_the_server_says);
     RUN_TEST(test_a_rate_limit_without_a_usable_time);
     RUN_TEST(test_a_bad_response_never_replaces_future_dates);
+    RUN_TEST(test_an_endless_response_is_refused_as_a_whole);
+    RUN_TEST(test_a_full_calendar_is_no_problem);
+    RUN_TEST(test_escaped_characters_count_towards_the_longest_text);
+    RUN_TEST(test_a_partly_broken_response_is_refused_as_a_whole);
+    RUN_TEST(test_dates_that_cannot_be_stored_are_fetched_again);
+    RUN_TEST(test_an_unknown_type_called_like_a_known_one_stays_unknown);
     RUN_TEST(test_no_dates_yet_is_not_a_failure_once_the_old_ones_are_over);
     RUN_TEST(test_stored_dates_survive_a_restart_without_internet);
     RUN_TEST(test_shows_the_stored_dates_without_a_known_time);
@@ -385,5 +509,6 @@ void run_fetch_tests() {
     RUN_TEST(test_a_missed_request_is_made_up_for_when_the_network_is_back);
     RUN_TEST(test_says_after_three_days_that_the_dates_are_old);
     RUN_TEST(test_the_hint_fits_with_few_dates_and_with_none);
+    RUN_TEST(test_time_and_networks_survive_a_wrap_of_the_uptime);
     RUN_TEST(test_recovers_from_a_clock_that_was_wrong);
 }

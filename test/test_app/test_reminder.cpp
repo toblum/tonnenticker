@@ -262,6 +262,14 @@ static void test_done_survives_a_restart() {
     TEST_ASSERT_TRUE(reminds(app));  // the next collection is a new one
 }
 
+static void test_done_survives_a_restart_whatever_the_name_contains() {
+    AppDriver app(utc(2027, 1, 5, 18, 0),
+                  response({{"x", {"2027-01-06"}, "Alte\\nKleider \\\\n \\\"A\\\""}}));
+    app.tap("Abholung erledigt");
+    app.restart();
+    ASSERT_SHOWS(app, "Erledigt");
+}
+
 static void test_a_new_bin_opens_a_done_collection_again() {
     AppDriver app(utc(2027, 1, 5, 18, 0),
                   response({{"paper", {"2027-01-06"}}, {"x", {"2027-01-06"}, "Alte Kleider"}}));
@@ -452,6 +460,7 @@ void run_reminder_tests() {
     RUN_TEST(test_done_can_be_corrected_after_the_reminder);
     RUN_TEST(test_a_double_tap_marks_as_done_only_once);
     RUN_TEST(test_done_survives_a_restart);
+    RUN_TEST(test_done_survives_a_restart_whatever_the_name_contains);
     RUN_TEST(test_a_new_bin_opens_a_done_collection_again);
     RUN_TEST(test_damaged_stored_data_does_no_harm);
     RUN_TEST(test_the_next_reminder_replaces_the_collection_of_today);

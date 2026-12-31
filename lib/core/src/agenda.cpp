@@ -4,11 +4,11 @@
 #include <charconv>
 #include <optional>
 
+#include "location.h"
+
 namespace tonnenticker {
 
 namespace {
-
-bool same(const Bin& a, const Bin& b) { return a.type == b.type && a.name == b.name; }
 
 // Takes a number and the space after it off the front.
 std::optional<int> take_number(std::string_view& line) {
@@ -22,7 +22,7 @@ std::optional<int> take_number(std::string_view& line) {
 
 }  // namespace
 
-// One line per bin: day, waste type and, only for unknown types, the name.
+// One line per bin: day, waste type and the name in JSON, which may contain a line break itself.
 DoneCollections::DoneCollections(std::string_view text) {
     while (!text.empty()) {
         const size_t end = std::min(text.find('\n'), text.size());
@@ -32,30 +32,33 @@ DoneCollections::DoneCollections(std::string_view text) {
         if (!day) continue;
         const std::optional<int> type = take_number(line);
         if (!type || *type < 0 || *type >= kWasteTypeCount) continue;
-        bins_.push_back({*day, {static_cast<WasteType>(*type), std::string(line)}});
+        bins_.push_back({*day, static_cast<WasteType>(*type), std::string(line)});
     }
 }
 
 std::string DoneCollections::text() const {
     std::string text;
     for (const DoneBin& done : bins_) {
-        text += std::to_string(done.day) + " " + std::to_string(static_cast<int>(done.bin.type)) +
-                " " + done.bin.name + "\n";
+        text += std::to_string(done.day) + " " + std::to_string(static_cast<int>(done.type)) +
+                " " + done.name + "\n";
     }
     return text;
 }
 
 bool DoneCollections::contains(const Collection& collection) const {
     return std::all_of(collection.bins.begin(), collection.bins.end(), [&](const Bin& bin) {
+        const std::string name = json_string(bin.name);
         return std::any_of(bins_.begin(), bins_.end(), [&](const DoneBin& done) {
-            return done.day == collection.day && same(done.bin, bin);
+            return done.day == collection.day && done.type == bin.type && done.name == name;
         });
     });
 }
 
 void DoneCollections::add(const Collection& collection) {
     remove(collection.day);
-    for (const Bin& bin : collection.bins) bins_.push_back({collection.day, bin});
+    for (const Bin& bin : collection.bins) {
+        bins_.push_back({collection.day, bin.type, json_string(bin.name)});
+    }
 }
 
 void DoneCollections::remove(Day day) {

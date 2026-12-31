@@ -1,7 +1,6 @@
 #include "binable.h"
 
 #include <algorithm>
-#include <limits>
 #include <utility>
 
 namespace tonnenticker {
@@ -28,6 +27,11 @@ constexpr struct {
     {"fleaMarket", WasteType::kFleaMarket},
 };
 
+// A response beyond this is refused as a whole, so it cannot fill the memory. Fourteen types with
+// weekly dates for a year need 10 KB in the short form.
+constexpr size_t kLargestStored = 12 * 1024;
+constexpr size_t kMostTypes = 40;  // that are unknown, or have dates
+
 WasteType waste_type(const std::string& key) {
     for (const auto& known : kWasteTypes) {
         if (key == known.key) return known.type;
@@ -41,7 +45,8 @@ Binable::Binable()
     : json_([this](const JsonReader::Path& path) { on_key(path); },
             [this](const JsonReader::Path& path, const std::string& value) {
                 on_string(path, value);
-            }) {}
+            },
+            [this](const JsonReader::Path& path, JsonReader::Type type) { on_value(path, type); }) {}
 
 HttpRequest Binable::request(const Location& location) const {
     return {"https://binable.app/api/fetch", to_json(location.address),
@@ -68,12 +73,11 @@ void Binable::read(std::string_view piece) { json_.read(piece); }
 
 std::optional<Schedule> Binable::finish() {
     if (!json_.complete() || !has_collections_ || !valid_) return std::nullopt;
-    for (size_t i = 0; i < keys_.size(); ++i) {
-        Bin& bin = schedule_.bins[i];
+    for (Bin& bin : schedule_.bins) {
         if (bin.type != WasteType::kUnknown) continue;
-        bin.name = keys_[i];
+        bin.name = bin.key;
         for (const auto& [key, name] : unknown_names_) {
-            if (key == keys_[i] && !name.empty()) bin.name = name;
+            if (key == bin.key && !name.empty()) bin.name = name;
         }
     }
     return std::move(schedule_);
@@ -83,25 +87,47 @@ void Binable::on_key(const JsonReader::Path& path) {
     if (path.size() == 1 && path[0] == "collections") has_collections_ = true;
 }
 
+// A value of another type than expected means that dates are missing.
+void Binable::on_value(const JsonReader::Path& path, JsonReader::Type type) {
+    using Type = JsonReader::Type;
+    Type expected = Type::kObject;
+    if (path.size() == 2 && path[0] == "typeMap") {
+        expected = Type::kString;
+    } else if (path.size() > 2 && path[0] == "collections" && path[2] == "dates") {
+        expected = path.size() == 3 ? Type::kArray : Type::kString;
+    } else if (path.size() > 2 || (!path.empty() && path[0] != "typeMap" && path[0] != "collections")) {
+        return;
+    }
+    if (type != expected) valid_ = false;
+}
+
 void Binable::on_string(const JsonReader::Path& path, const std::string& value) {
     if (path.size() == 2 && path[0] == "typeMap") {
-        if (waste_type(path[1]) == WasteType::kUnknown) unknown_names_.emplace_back(path[1], value);
+        if (waste_type(path[1]) != WasteType::kUnknown) return;
+        take_space(json_string(path[1]).size() + json_string(value).size() + 2);
+        if (unknown_names_.size() == kMostTypes) valid_ = false;
+        if (valid_) unknown_names_.emplace_back(path[1], value);
     } else if (path.size() == 4 && path[0] == "collections" && path[2] == "dates") {
         add_date(path[1], value);
     }
 }
 
+void Binable::take_space(size_t size) {
+    stored_size_ += size;
+    if (stored_size_ > kLargestStored) valid_ = false;
+}
+
 void Binable::add_date(const std::string& key, const std::string& value) {
     const std::optional<Day> day = parse_day(value);
-    const size_t bin = std::find(keys_.begin(), keys_.end(), key) - keys_.begin();
-    if (!day || bin > std::numeric_limits<uint8_t>::max()) {
-        valid_ = false;
-        return;
-    }
-    if (bin == keys_.size()) {
-        keys_.push_back(key);
-        schedule_.bins.push_back({waste_type(key), ""});
-    }
+    std::vector<Bin>& bins = schedule_.bins;
+    const size_t bin = std::find_if(bins.begin(), bins.end(),
+                                    [&](const Bin& known) { return known.key == key; }) -
+                       bins.begin();
+    take_space(value.size() + 3);
+    if (bin == bins.size()) take_space(json_string(key).size() + 14);  // ,"key":{"dates":[]}
+    if (!day || bin == kMostTypes) valid_ = false;
+    if (!valid_) return;
+    if (bin == bins.size()) bins.push_back({waste_type(key), "", key});
     schedule_.pickups.push_back({*day, static_cast<uint8_t>(bin)});
 }
 
@@ -116,14 +142,9 @@ std::string to_binable_response(const Schedule& schedule) {
             dates += (dates.empty() ? "\"" : ",\"") + format_iso(pickup.day) + "\"";
         }
         if (dates.empty()) continue;
-        std::string key;
-        if (bin.type == WasteType::kUnknown) {
-            key = json_string(bin.name);
-            names += (names.empty() ? "" : ",") + key + ":" + key;
-        } else {
-            for (const auto& known : kWasteTypes) {
-                if (known.type == bin.type) key = json_string(known.key);
-            }
+        const std::string key = json_string(bin.key);
+        if (bin.type == WasteType::kUnknown && bin.name != bin.key) {
+            names += (names.empty() ? "" : ",") + key + ":" + json_string(bin.name);
         }
         collections += (collections.empty() ? "" : ",") + key + ":{\"dates\":[" + dates + "]}";
     }

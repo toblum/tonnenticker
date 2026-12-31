@@ -30,6 +30,8 @@ public:
     void store(const std::string& key, const std::string& value) { stored_[key] = value; }
     void set_networks(std::vector<PcNetwork> networks) { networks_ = std::move(networks); }
     void store_wifi(const std::string& ssid) { stored_ssid_ = ssid; }
+    // From now on nothing can be stored, as with a full or worn-out flash.
+    void set_storage_broken(bool broken) { storage_broken_ = broken; }
     void press(Point point) { touch_ = point; }
     void release() { touch_.reset(); }
 
@@ -55,10 +57,10 @@ public:
     bool save_png(const std::string& path) const;
 
     // Platform
-    uint32_t uptime_ms() override { return uptime_ms_; }
+    uint32_t uptime_ms() override { return static_cast<uint32_t>(uptime_ms_); }
     std::optional<std::time_t> utc_time() override;
     bool load(const char* key, const Receiver& receiver) override;
-    void save(const char* key, std::string_view value) override { stored_[key] = value; }
+    bool save(const char* key, std::string_view value) override;
     void set_led(Color color) override { led_ = color; }
     uint32_t random() override { return random_; }
     bool online() override { return online_.value_or(find_network(stored_ssid_) != nullptr); }
@@ -78,20 +80,22 @@ private:
 
     const PcNetwork* find_network(const std::string& ssid) const;
 
-    uint32_t uptime_ms_ = 0;
-    uint32_t time_set_at_ms_ = 0;
+    // 64 bits, so that everything measured with it survives the wrap of uptime_ms()
+    uint64_t uptime_ms_ = 0;
+    uint64_t time_set_at_ms_ = 0;
     std::optional<std::time_t> time_;
     std::map<std::string, std::string> stored_;
+    bool storage_broken_ = false;
     std::vector<PcNetwork> networks_;
     std::string stored_ssid_;
-    std::optional<uint32_t> scan_ends_at_ms_;
-    std::optional<uint32_t> attempt_ends_at_ms_;
+    std::optional<uint64_t> scan_ends_at_ms_;
+    std::optional<uint64_t> attempt_ends_at_ms_;
     std::string attempted_ssid_;
     std::string attempted_password_;
     std::optional<bool> online_;  // otherwise the stored network decides
     Server server_;
     std::optional<Answer> answer_;  // of the running request
-    uint32_t answered_at_ms_ = 0;
+    uint64_t answered_at_ms_ = 0;
     uint32_t random_ = 0;
     std::optional<Point> touch_;
     Color led_{};
