@@ -6,6 +6,7 @@
   board.py screenshot FILE.png      what the display memory holds
   board.py tap X Y                  touch and let go, 320x240, origin top left
   board.py touch X Y / release      the same in two steps, for dragging and holding
+  board.py touch-test               shows where the finger touches, until Ctrl+C
   board.py wifi SSID_FILE PASSWORD_FILE
                                     stores the credentials on the board and connects
   board.py forget-wifi              removes them; the setup starts there after the next start
@@ -43,6 +44,7 @@ BAUD = 115200
 CH340 = 0x1A86
 ROWS_PER_REQUEST = 8
 ATTEMPTS = 6
+MAC_ADDRESS = re.compile(r"\b[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\1){4,6}[0-9a-f]{2}\b", re.I)
 ANSWER = re.compile(rb"@(\d+) ([0-9a-f]{8}) (.*)")
 
 
@@ -208,6 +210,16 @@ class Board:
         time.sleep(0.5)  # until button animations have finished
 
 
+def run_masked(command):
+    """Shows the output without the MAC address, which identifies the board."""
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+    ) as process:
+        for line in process.stdout:
+            print(MAC_ADDRESS.sub("(hidden)", line), end="", flush=True)
+    return process.returncode
+
+
 def flash(port_name, variant):
     """esptool verifies every part. USB forwarding sometimes loses data, so repeat and slow down."""
     build = ROOT / ".pio" / "build" / variant
@@ -223,7 +235,7 @@ def flash(port_name, variant):
     for baud in (460800, 460800, 230400, 115200):
         command = [sys.executable, "-m", "esptool", "--chip", "esp32", "--port", port_name]
         command += ["--baud", str(baud), "write-flash", *files]
-        if subprocess.run(command).returncode == 0:
+        if run_masked(command) == 0:
             return
         print(f"Flashing at {baud} baud failed.", file=sys.stderr)
     raise BoardError("Flashing failed.")
@@ -270,7 +282,7 @@ def main():
     )
     parser.add_argument("--port")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("info", "release", "pattern", "forget-wifi"):
+    for name in ("info", "release", "pattern", "forget-wifi", "touch-test"):
         commands.add_parser(name)
     commands.add_parser("flash").add_argument("variant", choices=("dev", "release"))
     commands.add_parser("screenshot").add_argument("file")
@@ -319,6 +331,12 @@ def main():
             if options.reset:
                 reset(port)
             show_log(port, options.seconds)
+        elif options.command == "touch-test":
+            board.request("touch-test 1")
+            try:
+                show_log(port, None)
+            finally:
+                board.request("touch-test 0")
         elif options.command == "wifi":
             files = (options.ssid_file, options.password_file)
             board.set_wifi(*(file.read_bytes().rstrip(b"\r\n") for file in files))

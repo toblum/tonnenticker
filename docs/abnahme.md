@@ -21,7 +21,7 @@ Stimmt etwas nicht, die genannte Zeile in `src/device/board.h` ändern und neu f
 
 ## Touch
 
-`python3 scripts/board.py log` zeigt zu jeder Berührung die erkannte Stelle, zum Beispiel `Touch: 12 8`.
+`python3 scripts/board.py touch-test` zeigt zu jeder Berührung die erkannte Stelle, zum Beispiel `Touch: 12 8`. Strg+C beendet den Test. Außerhalb davon meldet das Board keine Berührungen, weil sich daraus ein getipptes Passwort ablesen ließe.
 
 - [ ] Oben links ergibt Werte nahe `0 0`, unten rechts nahe `319 239`.
   - Gedreht oder gespiegelt: `config.offset_rotation` beim Touch ändern, `2` dreht um 180°, ab `4` ist gespiegelt
