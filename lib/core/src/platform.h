@@ -82,7 +82,8 @@ using WebHandler = std::function<WebResponse(const WebRequest&)>;
 
 // Where the device is found in its hotspot. Some Android phones only offer to open the page of a
 // hotspot if its address is not a private one. While it is on, the few devices on the internet
-// with an address like this are out of reach, which does not matter.
+// with an address like this are out of reach, which does not matter. Nor may a phone that has left
+// the hotspot send anything personal to this address, see recognise() in web/setup.html.
 constexpr char kHotspotAddress[] = "4.3.2.1";
 
 // Everything the app core needs from the outside world. One implementation runs
@@ -130,13 +131,14 @@ public:
     virtual std::string wifi_ssid() = 0;
 
     // Opens a WPA2 network in which every name leads to kHotspotAddress, so that phones show the page
-    // of the device. The other network remains. Both may be called again.
-    virtual void start_hotspot(const std::string& ssid, const std::string& password) = 0;
+    // of the device. The other network remains. Both may be called again. False if that failed.
+    virtual bool start_hotspot(const std::string& ssid, const std::string& password) = 0;
     virtual void stop_hotspot() = 0;
 
     // Lets `handler` answer what has arrived at the web server since the last call. Only devices in
-    // the hotspot can reach it.
-    virtual void serve_web(const WebHandler& handler) = 0;
+    // the hotspot can reach it. False while web or name server do not run; just after the start
+    // that may take a moment.
+    virtual bool serve_web(const WebHandler& handler) = 0;
 
     // Starts a request in the background. False if one is still running.
     virtual bool start_http(const HttpRequest& request) = 0;

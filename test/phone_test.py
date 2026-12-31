@@ -2,12 +2,11 @@
 
   python3 test/phone_test.py SSID_FILE PASSWORD_FILE [--serve]
 
-This computer cannot join the hotspot, so the board passes its requests on, see HotspotRelay in
-src/device/test_relay.h: over USB for the network and its password, later over the home network with
-as much load as a phone can cause. Instead of binable and OpenPLZ this computer answers, encrypted
-and with recorded answers. Name and password never appear in the output. Ends with a working
-connection and without an address. With --serve it stops at the address and prints where a browser
-finds the page.
+This computer cannot join the hotspot. So the board takes the requests for the network and its
+password over USB, and later opens the same servers in the home network, too, for as much load as
+phones can cause. Instead of binable and OpenPLZ this computer answers, encrypted and with recorded
+answers. Name and password never appear in the output. Ends with a working connection and without an
+address. With --serve it stops at the address, for a look at the page with a browser.
 """
 
 import base64
@@ -29,7 +28,9 @@ from setup_test import SetupFailed, User  # noqa: E402
 
 HOST = "4.3.2.1"
 WEB_PORT, DNS_PORT = 8080, 8053
-CHECKS = 12
+CHECKS_WHILE_RELOADING = 4
+CHECKS_WITH_SLOW_PHONES = 10
+MOST_CONNECTIONS = 3  # as in web_server.cpp
 ADDRESS = {"country": "DE", "zip": "28195", "city": "Bremen", "street": "Am Markt", "house_number": "21"}
 BINS = ("Restmüll", "Papier", "Bio", "Wertstoff", "Weihnachtsbaum")
 
@@ -94,8 +95,7 @@ class Phone:
 
 
 class Reloading:
-    """Somebody who keeps reloading the page. Together with the phone that follows the state these are
-    all the connections the relay can take: each needs three of the 16 sockets of the board."""
+    """Somebody who keeps reloading the page."""
 
     def __init__(self, address):
         self.address = address
@@ -122,6 +122,37 @@ class Reloading:
                 self.errors += 1
                 phone.connection.close()
             time.sleep(0.1)
+
+
+class SlowPhone:
+    """Asks for the largest answers again and again but hardly takes anything, so that they pile up on
+    the board."""
+
+    def __init__(self, address, target, connection=None):
+        self.socket = connection or self.connect(address)
+        request = f"GET {target} HTTP/1.1\r\nHost: {HOST}\r\n\r\n".encode()
+        self.socket.sendall(request * 4)
+        self.received = 0
+
+    @staticmethod
+    def connect(address):
+        connection = socket.socket()
+        connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least possible
+        connection.settimeout(8)
+        connection.connect((address, WEB_PORT))
+        return connection
+
+    def sip(self):
+        """Keeps the board from giving up. False if it has hung up."""
+        self.socket.settimeout(0.01)
+        try:
+            data = self.socket.recv(200)
+        except TimeoutError:
+            return True
+        except OSError:
+            return False
+        self.received += len(data)
+        return bool(data)
 
 
 def run(user, ssid, password, serve):
@@ -171,7 +202,7 @@ def run(user, ssid, password, serve):
     with open(RESPONSE, "rb") as file:
         server = StandIn(file.read())
     address = board.request("relay")
-    board.request("hotspot-relay")
+    board.request("serve-at-home")
     board.trust(server.root_bundle)
     board.request("stand-in " + base64.b64encode(server.url.encode()).decode())
     stop = threading.Event()
@@ -179,8 +210,8 @@ def run(user, ssid, password, serve):
     serving.start()
     try:
         if serve:
-            print(f"Page for a browser at port {WEB_PORT} of the board. Enter ends this.")
             Path(ROOT / ".pio/board_address.txt").write_text(address)  # not for the log
+            print(f"Page for a browser at port {WEB_PORT} of the board. Enter ends this.", flush=True)
             sys.stdin.readline()
             return
         check_servers(address)
@@ -199,7 +230,7 @@ def check_servers(address):
         client.settimeout(3)
         question = b"\0\1\1\0\0\1\0\0\0\0\0\0\7example\3com\0\0\1\0\1"
         client.sendto(question, (address, DNS_PORT))
-        expect(client.recv(600).endswith(socket.inet_aton("127.0.0.1")), "Names lead elsewhere.")
+        expect(client.recv(600).endswith(socket.inet_aton(address)), "Names lead elsewhere.")
     phone = Phone(address)
     response, _ = phone.ask("/generate_204", host="connectivitycheck.gstatic.com")
     expect(response.status == 302 and response.headers["Location"] == f"http://{HOST}/", "No redirect.")
@@ -214,36 +245,89 @@ def enter_address(user, server, phone, address, done):
         expect(time.monotonic() < deadline, "No suggestions.")
         time.sleep(0.3)
     lowest = [done("street suggested")]
-    states = 0
+    sizes = {target: len(phone.ask(target)[1]) for target in ("/countries", "/texts", "/state")}
+    largest = max(sizes, key=sizes.get)
+    print(f"Sizes of the answers: {sizes}")
+    times = []
+    for _ in range(5):
+        since = time.monotonic()
+        for target in ("/", "/state", "/texts", "/countries"):
+            phone.ask(target)
+        times.append(round((time.monotonic() - since) * 1000))
+    print(f"Page with all it needs: {sorted(times)[2]} ms")
 
-    def until(condition, what, seconds=20):
-        nonlocal states
-        deadline = time.monotonic() + seconds
-        while not condition(phone.json("/state")):
-            states += 1
-            expect(time.monotonic() < deadline, what)
-            time.sleep(0.1)
+    def start_check(status):
+        server.status = status
+        count = len(server.requests)
+        expect(phone.json("/address", ADDRESS).get("accepted"), "Refused.")
+        return count
+
+    def follow(count, meanwhile):
+        """Until the display shows the failure."""
+        deadline = time.monotonic() + 20
+        while not user.sees("Adresse unbekannt"):
+            meanwhile()
+            expect(time.monotonic() < deadline, "No result.")
+        expect(len(server.requests) == count + 1, "The board has not asked for the dates.")
 
     with Reloading(address) as load:
-        for i in range(CHECKS):
-            server.status = 400
-            count = len(server.requests)
-            expect(phone.json("/address", ADDRESS).get("problem") is None, "Refused.")
+        for i in range(CHECKS_WHILE_RELOADING):
+            count = start_check(400)
             user.wait_for("Suche Termine")
             user.board.request("redraw")
-            until(lambda _: len(server.requests) > count, "The board does not ask for the dates.")
-            until(lambda state: "failure" in state, "No explanation on the page.")
-            user.wait_for("Adresse unbekannt")
-            lowest.append(done(f"address check {i + 1}"))
-        server.status = 200
-        phone.json("/address", ADDRESS)
-        until(lambda state: state["step"] == "finished", "The page does not get to the end.")
-        user.wait_for(*BINS)
-        lowest.append(done("dates at the display"))
-    print(f"Load: {load.files} files of the page, {states} states, {load.errors} lost connections")
-    expect(load.files > 3 * CHECKS, "There was hardly any load.")
-    print(f"Least free memory: {min(lowest)} bytes, median of the checks {sorted(lowest[1:-1])[CHECKS // 2]}")
+            follow(count, lambda: phone.json("/state"))
+            lowest.append(done(f"address check {i + 1}, page reloaded all the time"))
+    print(f"Load: {load.files} files of the page, {load.errors} lost connections")
+    expect(load.files > 3 * CHECKS_WHILE_RELOADING, "There was hardly any load.")
 
+    crowded = []
+
+    def crowd():
+        """All but one of the connections are taken by slow phones, the check has started."""
+        deadline = time.monotonic() + 15
+        while True:
+            slow = []
+            try:
+                phone.connection.close()
+                phone.connection.sock = SlowPhone.connect(address)
+                slow += [SlowPhone(address, largest) for _ in range(MOST_CONNECTIONS - 1)]
+                return slow, start_check(400)
+            except (OSError, http.client.HTTPException):
+                # The board still waits for phones of the last round whose goodbye got lost.
+                expect(time.monotonic() < deadline, "The board does not take new phones.")
+                for one in slow:
+                    one.socket.close()
+                time.sleep(1)
+
+    for i in range(CHECKS_WITH_SLOW_PHONES):
+        slow, count = crowd()
+        slow.append(SlowPhone(address, largest, phone.connection.sock))
+        one_too_many = SlowPhone(address, largest)  # has to wait
+        user.board.request("redraw")
+        served = [True] * len(slow)
+
+        def sip():
+            for k, one in enumerate(slow):
+                served[k] = one.sip() and served[k]
+
+        follow(count, sip)
+        expect(all(served) and all(one.received for one in slow), f"Not all phones stayed connected: {served}, {[one.received for one in slow]}")
+        crowded.append(done(f"address check {i + 1}, {len(slow)} slow phones and one waiting"))
+        for one in [*slow, one_too_many]:
+            one.socket.close()
+        phone.connection.close()
+        time.sleep(0.5)  # until the board has noticed
+    print(f"Least free memory with {MOST_CONNECTIONS} slow phones: {min(crowded)} bytes, "
+          f"median {sorted(crowded)[len(crowded) // 2]}")
+    lowest += crowded
+
+    start_check(200)
+    user.wait_for(*BINS, seconds=20)
+    expect(phone.json("/state")["step"] == "finished", "The page does not get to the end.")
+    lowest.append(done("dates at the display"))
+    print(f"Least free memory: {min(lowest)} bytes")
+    phone.json("/finished", {})
+    phone.connection.close()
     time.sleep(5)
     try:
         UsbPhone(user.board).ask("/state")
@@ -252,6 +336,7 @@ def enter_address(user, server, phone, address, done):
     else:
         raise SetupFailed("The hotspot is still open.")
     expect(user.board.info()["online"] == "1", "The connection got lost with the hotspot.")
+    expect(user.board.info()["hotspot"] == "0", "The hotspot is still open.")
     done("hotspot closed, still online")
     return min(lowest)
 
@@ -263,8 +348,8 @@ def main():
         failed = False
         try:
             run(user, ssid.decode(), password.decode(), "--serve" in sys.argv)
-        except (SetupFailed, board_tool.BoardError) as error:
-            print(f"Failed: {error}", flush=True)
+        except (SetupFailed, board_tool.BoardError, OSError, http.client.HTTPException) as error:
+            print(f"Failed: {type(error).__name__ if isinstance(error, OSError) else error}", flush=True)
             failed = True
         for key in ("address", "time_zone", "fetch", "response", "done", "today"):
             user.board.save(key)

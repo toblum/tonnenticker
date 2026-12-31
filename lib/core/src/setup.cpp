@@ -180,6 +180,7 @@ InputProblem Setup::connect(const std::string& ssid, const std::string& password
     password_ = password;
     failure_.reset();
     connecting_ = true;
+    ++attempt_;
     platform_.start_wifi(ssid_, password_);
     ++revision_;
     return problem;
@@ -237,6 +238,7 @@ InputProblem Setup::check_address(const Address& address, const std::string& tim
 void Setup::start_check() {
     address_failure_.reset();
     checking_ = true;
+    ++attempt_;
     street_lookup_.stop();
     ++revision_;
 }

@@ -37,6 +37,7 @@ private:
         kFinished,
         kPhoneCode,
         kPhoneProgress,
+        kPhoneFailure,
     };
 
     // What a button does. The numbers from kFirstNetwork on choose a network from the list.
@@ -74,6 +75,7 @@ private:
     void build_finished();
     void build_phone_code();
     void build_phone_progress();
+    void build_phone_failure();
 
     Setup& setup_;
     PhoneSetup& phone_;

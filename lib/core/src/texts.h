@@ -122,6 +122,8 @@ struct Texts {
     const char* network;
     const char* password;
     const char* web_page;
+    const char* hotspot_failed;
+    const char* hotspot_failed_hint;
     const char* continue_on_phone;
     const char* continue_on_phone_hint;
     const char* step_wifi;

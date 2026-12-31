@@ -1,6 +1,7 @@
 #include "web_setup.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
 #include <optional>
 #include <utility>
@@ -150,6 +151,15 @@ struct WebSetup::Entries {
     }
 };
 
+void WebSetup::start_session() {
+    session_.clear();
+    for (int i = 0; i < 4; ++i) {
+        char part[9];
+        std::snprintf(part, sizeof part, "%08lx", static_cast<unsigned long>(platform_.random()));
+        session_ += part;
+    }
+}
+
 WebResponse WebSetup::answer(const WebRequest& request, const std::string& host) {
     if (request.host != host) return {403};
     if (request.method == "GET") return get(request.target);
@@ -195,9 +205,17 @@ WebResponse WebSetup::post(const std::string& target, const Entries& entries) {
     } else if (target == "/change-wifi") {
         if (address) setup_.change_wifi();
     } else if (target == "/address") {
-        if (address) return json(state(check_address(entries)));
+        if (address) {
+            const std::string problem = check_address(entries);
+            return json(state(problem, problem.empty()));
+        }
     } else if (target == "/save-anyway") {
-        if (address) setup_.save_address_anyway();
+        // Meanwhile another phone may have checked another address.
+        if (address && entries["attempt"] == std::to_string(setup_.attempt())) {
+            setup_.save_address_anyway();
+        }
+    } else if (target == "/finished") {
+        // Only of interest to PhoneSetup
     } else if (target == "/places" || target == "/streets") {
         const std::string country = entries["country"];
         const std::string zip = entries["zip"];
@@ -246,15 +264,18 @@ std::string WebSetup::check_address(const Entries& entries) {
 }
 
 // Only what the page needs for the current step.
-std::string WebSetup::state(const std::string& problem) const {
+std::string WebSetup::state(const std::string& problem, bool accepted) const {
     const bool wifi = setup_.step() == Setup::Step::kWifi;
     const bool address = setup_.step() == Setup::Step::kAddress;
     JsonObject json;
+    json.add_text("session", session_);
+    json.add_text("attempt", std::to_string(setup_.attempt()));
     json.add_text("language", setup_.language() == Language::kEnglish ? "en" : "de");
     json.add_text("step", wifi ? "wifi" : address ? "address" : "finished");
     json.add("connecting", setup_.connecting());
     json.add("checking", setup_.checking());
     if (!problem.empty()) json.add_text("problem", problem);
+    if (accepted) json.add("accepted", true);
     if (setup_.failure() || setup_.address_failure()) json.add("failure", failure());
     if (wifi) {
         json.add_text("ssid", readable(setup_.ssid()));

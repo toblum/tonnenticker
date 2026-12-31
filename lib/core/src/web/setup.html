@@ -29,7 +29,8 @@ small { display: block; color: #445664; font-size: 15px; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; font-weight: 400; }
 .check input { width: 24px; min-height: 24px; margin: 0; }
 .note { margin: 0 0 16px; padding: 12px; border-left: 6px solid #b3261e; background: #fff; }
-.note p { margin: 0; }
+.note p, .note small { margin: 0; }
+button:disabled { opacity: .5; }
 .note b { font-weight: 600; }
 .problem { margin: 12px 0 0; color: #b3261e; font-weight: 600; }
 .note button { margin-top: 12px; }
@@ -44,7 +45,7 @@ small { display: block; color: #445664; font-size: 15px; }
 <noscript>Bitte JavaScript einschalten oder die Einrichtung am Display fortsetzen. / Please turn on JavaScript or continue on the display.</noscript>
 <div role="alert">
 <div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div>
-<div id="failure" class="note" hidden><b></b><p></p><button id="save-anyway" data-t="save_anyway" hidden></button></div>
+<div id="failure" class="note" hidden><b></b><small></small><p></p><button id="save-anyway" data-t="save_anyway" hidden></button></div>
 </div>
 
 <section id="networks" hidden>
@@ -110,53 +111,105 @@ small { display: block; color: #445664; font-size: 15px; }
 const $ = (id) => document.getElementById(id);
 const fields = ["country", "zone", "zip", "city", "street", "house_number"];
 let texts = {}, state = {}, countries = [];
+let session = ""; // of the hotspot, see recognise()
 let language = "", view = "", shownNetworks = "";
 let network = null; // chosen in the list, or {} to type a name
-let lookedAt = ""; // the failure somebody has turned away from
-let missed = 0, timer = 0;
+let attempt = ""; // the latest one seen, whoever has made it
+let lookedAt = ""; // the attempt whose failure somebody has turned away from
+let checked = {}; // attempt and form of the address checked from here
+let missed = 0, lost = false, timer = 0, goodbyes = 20;
 
-async function ask(path, data) {
+async function request(path, data, patience = 6000) {
   const stop = new AbortController();
-  const patience = setTimeout(() => stop.abort(), 6000);
+  const alarm = setTimeout(() => stop.abort(), patience);
   try {
     const response = await fetch(path, {
       signal: stop.signal,
+      cache: "no-store",
       ...(data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
     });
     if (response.status === 400) return { ...state, problem: texts.invalid_entry };
     if (!response.ok) throw new Error(response.status);
-    const answer = await response.json();
-    missed = 0;
-    $("lost").hidden = true;
-    return answer;
+    return await response.json();
+  } finally {
+    clearTimeout(alarm);
+  }
+}
+
+function setLost(now) {
+  lost = now;
+  $("lost").hidden = !lost || view === "finished";
+  for (const button of document.querySelectorAll("button.main")) button.disabled = lost;
+}
+
+// Asks for the state. Only this counts as contact: the address belongs to somebody else on the
+// internet, where a phone ends up that has left the hotspot. Nobody there knows the session.
+async function recognise(patience) {
+  let next;
+  try {
+    next = await request("/state", undefined, patience);
+    if (!next.session) throw new Error("another server");
   } catch (error) {
     // The radio of the device may be on another channel for a moment.
-    if (++missed > 1 && view !== "finished") $("lost").hidden = false;
+    if (++missed > 1) setLost(true);
     throw error;
-  } finally {
-    clearTimeout(patience);
   }
+  missed = 0;
+  setLost(false);
+  if (session && next.session !== session) startOver();
+  session = next.session;
+  return next;
+}
+
+// Sends something once, and only to the device this page has come from. Never tries again: until
+// then the phone may be elsewhere.
+async function post(path, data) {
+  if (lost) throw new Error("no contact");
+  const mine = session;
+  try {
+    await recognise(2500);
+  } catch (error) {
+    setLost(true);
+    throw error;
+  }
+  if (session !== mine) throw new Error("the device has started again");
+  return request(path, data);
+}
+
+// The hotspot has been opened again. What was typed was meant for the earlier one.
+function startOver() {
+  document.querySelectorAll("form").forEach((form) => form.reset());
+  $("password").type = "password";
+  for (const id of ["login-problem", "address-problem", "street-status"]) $(id).textContent = "";
+  for (const id of ["places", "streets"]) $(id).hidden = true;
+  $("country").replaceChildren();
+  network = null;
+  checked = {};
+  language = view = attempt = lookedAt = foundPlace = "";
 }
 
 // Asks for the state again and again. Whatever happens to the connection, it goes on.
 async function follow() {
   clearTimeout(timer);
   try {
-    await show(await ask("/state"));
+    await show(await recognise());
+    // The device keeps the hotspot open until somebody has seen the end.
+    if (view === "finished") return void (await post("/finished", {}));
   } catch {}
-  if (view === "finished") return;
+  if (view === "finished" && !--goodbyes) return;
   clearTimeout(timer);
-  timer = setTimeout(follow, missed || state.connecting || state.checking || state.scanning ? 1000 : 3000);
+  timer = setTimeout(follow, missed || view === "finished" || state.connecting || state.checking || state.scanning ? 1000 : 3000);
 }
 
-// Sends something and shows the state that follows. Returns why it was refused, if it was.
+// Sends something and shows the state that follows. Returns that, or nothing if it was not sent.
 async function send(path, data = {}) {
   try {
-    const answer = await ask(path, data);
+    const answer = await post(path, data);
+    if (answer.session !== session) return null;
     await show(answer);
-    return answer.problem || "";
+    return answer;
   } catch {
-    return "";
+    return null;
   } finally {
     clearTimeout(timer);
     timer = setTimeout(follow, 1000);
@@ -184,9 +237,9 @@ function choices(list, names, choose) {
 }
 
 async function translate() {
-  texts = await ask("/texts");
+  texts = await request("/texts");
   const chosen = $("country").value;
-  countries = await ask("/countries");
+  countries = await request("/countries");
   language = document.documentElement.lang = state.language;
   document.querySelectorAll("[data-t]").forEach((element) => (element.textContent = texts[element.dataset.t]));
   for (const code of ["de", "en"]) $(code).setAttribute("aria-pressed", code === language);
@@ -199,28 +252,40 @@ async function translate() {
 async function show(next) {
   state = next;
   if (language !== state.language) await translate();
-  if (state.connecting) network = { ssid: state.ssid }; // to correct the password afterwards
-  const failure = state.failure ? JSON.stringify(state.failure) + state.ssid : "";
-  if (!failure) lookedAt = "";
-  $("failure").hidden = !failure || failure === lookedAt;
-  if (failure) {
-    $("failure").children[0].textContent = state.failure.title;
-    $("failure").children[1].textContent = state.failure.hint;
-    $("save-anyway").hidden = !state.failure.save_anyway;
+  if (state.attempt !== attempt) {
+    if (state.step === "wifi") {
+      // The password typed here can be corrected afterwards. But if somebody else has tried another
+      // network, it must not end up there.
+      if (network && (network.ssid || $("ssid").value) === state.ssid) network = { ssid: state.ssid };
+      else if (attempt) leaveLogin();
+    }
+    attempt = state.attempt;
   }
-  if (state.step === "wifi" && !network && failure && failure !== lookedAt) network = { ssid: state.ssid };
+  $("failure").hidden = !state.failure || attempt === lookedAt;
+  if (state.failure) {
+    const [title, subject, hint] = $("failure").children;
+    title.textContent = state.failure.title;
+    subject.textContent = state.step === "wifi" ? state.ssid : addressLine();
+    hint.textContent = state.failure.hint;
+  }
 
   if (state.step === "finished") open("finished");
   else if (state.connecting) busy(texts.connecting, state.ssid);
-  else if (state.checking) busy(texts.checking_address, `${state.address.street} ${state.address.house_number}, ${state.address.zip} ${state.address.city}`);
+  else if (state.checking) busy(texts.checking_address, addressLine());
   else if (state.step === "address") openAddress();
   else if (network) openLogin();
   else openNetworks();
+  offerSaving();
 }
+
+const addressLine = () => `${state.address.street} ${state.address.house_number}, ${state.address.zip} ${state.address.city}`;
+
+let opened = false;
 
 function open(name) {
   if (view === name) return false;
-  const first = !view;
+  const first = !opened;
+  opened = true;
   view = name;
   document.querySelectorAll("section").forEach((section) => (section.hidden = section.id !== name));
   if (!first) {
@@ -247,11 +312,11 @@ function openNetworks() {
   const networks = JSON.stringify(state.networks) + language;
   if (networks === shownNetworks) return; // never moves the focus without need
   shownNetworks = networks;
-  choices($("list"), state.networks.map(({ ssid }) => ssid), (ssid) => {
+  choices($("list"), state.networks.map(({ ssid }) => ssid), async (ssid) => {
     lookAway();
     network = state.networks.find((other) => other.ssid === ssid);
     if (network.secured) openLogin();
-    else send("/connect", { ssid, password: "" });
+    else if (!await send("/connect", { ssid, password: "" })) network = null;
   });
   state.networks.forEach(({ signal, secured }, i) => {
     const details = document.createElement("small");
@@ -261,8 +326,13 @@ function openNetworks() {
 }
 
 function lookAway() {
-  lookedAt = state.failure ? JSON.stringify(state.failure) + state.ssid : "";
+  if (state.failure) lookedAt = attempt;
   $("failure").hidden = true;
+}
+
+function leaveLogin() {
+  network = null;
+  $("ssid").value = $("password").value = $("login-problem").textContent = "";
 }
 
 function openLogin() {
@@ -273,39 +343,41 @@ function openLogin() {
 
 $("other").onclick = () => {
   lookAway();
+  leaveLogin();
   network = {};
-  $("ssid").value = $("password").value = "";
   openLogin();
 };
 $("scan").onclick = () => send("/scan");
 $("keep-wifi").onclick = () => send("/keep-wifi");
 $("back").onclick = () => {
   lookAway();
-  network = null;
-  $("password").value = $("login-problem").textContent = "";
+  leaveLogin();
   openNetworks();
 };
 $("show").onchange = () => ($("password").type = $("show").checked ? "text" : "password");
 document.querySelector("#login form").onsubmit = async (event) => {
   event.preventDefault();
   $("login-problem").textContent = "";
-  $("login-problem").textContent = await send("/connect", {
+  const answer = await send("/connect", {
     ssid: network.ssid || $("ssid").value,
     password: $("password").value,
   });
+  $("login-problem").textContent = answer?.problem || "";
 };
 
 // --- Address ---
 
 function openAddress() {
   if (!open("address")) return;
-  network = null;
-  $("password").value = "";
+  leaveLogin();
   if (state.address.country && !$("zip").value) {
     for (const id of fields.slice(2)) $(id).value = state.address[id];
     $("country").value = state.address.country;
+    showZones(state.address.zone);
+    checked = { attempt, form: form() }; // the page has been opened again
+  } else if (!$("zone").options.length) {
+    showZones(state.address.zone);
   }
-  showZones(state.address.zone);
 }
 
 const country = () => countries.find(({ code }) => code === $("country").value);
@@ -319,6 +391,12 @@ function showZones(chosen) {
 
 const entries = () => Object.fromEntries(fields.map((id) => [id, $(id).value]));
 
+const form = () => JSON.stringify(entries());
+
+// Saves what has been checked, so the form must still show exactly that.
+const canSave = () => state.failure?.save_anyway && checked.attempt === state.attempt && checked.form === form();
+const offerSaving = () => ($("save-anyway").hidden = !canSave());
+
 // Suggestions after a pause in typing. Whatever goes wrong here, everything can be typed.
 function suggester(path, show) {
   let wait = 0, latest = 0;
@@ -329,12 +407,12 @@ function suggester(path, show) {
     wait = setTimeout(async () => {
       try {
         const { country, zip, city, street } = entries();
-        let answer = await ask(path, { country, zip, city, street });
+        let answer = await post(path, { country, zip, city, street });
         while (mine === latest) {
           show(answer);
           if (!answer.searching) return;
           await new Promise((resolve) => setTimeout(resolve, 500));
-          answer = await ask(path);
+          answer = await request(path);
         }
       } catch {}
     }, 300);
@@ -350,6 +428,7 @@ const lookForPlaces = suggester("/places", ({ names = [], searching }) => {
     $("city").value = foundPlace = name;
     $("places").hidden = true;
     $("street").focus();
+    offerSaving();
   });
 });
 const lookForStreets = suggester("/streets", ({ names = [], searching, failed }) => {
@@ -362,6 +441,7 @@ const lookForStreets = suggester("/streets", ({ names = [], searching, failed })
     $("street").value = name;
     $("streets").hidden = true;
     $("house_number").focus();
+    offerSaving();
   });
 });
 
@@ -374,12 +454,16 @@ $("country").onchange = () => {
 $("zip").oninput = lookForPlaces;
 $("street").oninput = lookForStreets;
 $("change-wifi").onclick = () => send("/change-wifi");
-$("save-anyway").onclick = () => send("/save-anyway");
+$("address").oninput = offerSaving;
+$("save-anyway").onclick = () => canSave() && send("/save-anyway", { attempt });
 document.querySelector("#address form").onsubmit = async (event) => {
   event.preventDefault();
   $("address-problem").textContent = "";
   $("streets").hidden = true;
-  $("address-problem").textContent = await send("/address", entries());
+  const sent = form();
+  const answer = await send("/address", entries());
+  if (answer?.accepted) checked = { attempt: answer.attempt, form: sent };
+  $("address-problem").textContent = answer?.problem || "";
 };
 
 for (const code of ["de", "en"]) $(code).onclick = () => send("/language", { language: code });

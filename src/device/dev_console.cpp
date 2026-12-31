@@ -136,17 +136,19 @@ std::string DevConsole::execute(const std::string& command) {
         return "ok";
     }
     if (command == "serve-inside") {
-        platform_.serve_inside();
+        platform_.serve_also_at("127.0.0.1", 80, 53);
         return "ok";
     }
-    if (command == "hotspot-relay") {
-        return HotspotRelay::start() ? "ok" : "error port not available";
+    if (command == "serve-at-home") {  // for a test with more load than USB can cause
+        UsbPhone::hang_up();
+        platform_.serve_also_at(WiFi.localIP().toString().c_str(), 8080, 8053);
+        return "ok";
     }
     if (name == "phone-ask") {  // may carry credentials
-        return HotspotRelay::ask(from_base64(arguments)) ? "ok" : "error no web server";
+        return UsbPhone::ask(from_base64(arguments)) ? "ok" : "error no web server";
     }
     if (command == "phone-answer") {
-        const std::string answer = HotspotRelay::answer();
+        const std::string answer = UsbPhone::answer();
         return "ok " + base64({answer.begin(), answer.end()});
     }
     if (name == "stand-in") {

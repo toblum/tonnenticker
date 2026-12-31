@@ -200,6 +200,130 @@ async function failures(page, picture, device) {
   await page.getByText("No contact with the device").waitFor({ timeout: 15000 });
 }
 
-const results = await Promise.allSettled([run("de", keyboard), run("en", failures)]);
+// The phone has left the hotspot, but the address leads to some other server.
+async function elsewhere(page, picture, device) {
+  let foreign = [];
+  const leave = async (answer) => {
+    foreign = [];
+    await page.route("**/*", (route) => {
+      foreign.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill(answer);
+    });
+  };
+  const nothingSent = () => assert.deepEqual(foreign.filter((request) => request !== "GET /state"), []);
+  const password = page.getByLabel("Passwort", { exact: true });
+  const lost = page.getByText("Kein Kontakt zum Gerät");
+  const answers = [
+    { status: 200, body: "<p>Hello</p>", contentType: "text/html" },
+    { status: 200, body: "{}", contentType: "application/json" },
+    { status: 200, body: JSON.stringify({ session: "0".repeat(32), step: "wifi" }), contentType: "application/json" },
+  ];
+  for (const answer of answers) {
+    await page.getByRole("button", { name: "Beispielnetz" }).click();
+    await password.fill("test1234");
+    await leave(answer);
+    await page.getByRole("button", { name: "Verbinden" }).click();
+    if (answer === answers[2]) {
+      // A server that behaves like another device gets to see nothing, and nothing remains.
+      await page.waitForFunction(() => document.getElementById("password").value === "");
+      nothingSent();
+      break;
+    }
+    await lost.waitFor();
+    assert.ok(await page.getByRole("button", { name: "Verbinden" }).isDisabled());
+    await password.press("Enter");
+    await page.waitForTimeout(2500);
+    assert.equal(await password.inputValue(), "test1234");
+    nothingSent();
+    await page.unroute("**/*");
+    await lost.waitFor({ state: "hidden" });
+    // Sent only when somebody asks for it again
+    await page.waitForTimeout(1500);
+    assert.equal(await password.inputValue(), "test1234");
+    assert.ok(await page.getByRole("button", { name: "Verbinden" }).isEnabled());
+    await page.getByRole("button", { name: "Zurück" }).click();
+  }
+  await page.unroute("**/*");
+  await heading(page, "Schritt 1 von 2: WLAN");
+  await page.getByRole("button", { name: "Beispielnetz" }).click();
+  await password.fill("test1234");
+  await page.getByRole("button", { name: "Verbinden" }).click();
+  await heading(page, "Schritt 2 von 2: Adresse");
+  await page.getByLabel("Postleitzahl").fill("28195");
+  await page.waitForFunction(() => document.getElementById("city").value === "Bremen");
+  await leave(answers[0]);
+  await page.getByLabel("Straße").fill("am");
+  await lost.waitFor();
+  await page.getByLabel("Straße").fill("am m");
+  await page.waitForTimeout(1000);
+  nothingSent();
+  await page.unroute("**/*");
+  await lost.waitFor({ state: "hidden" });
+  assert.equal(await page.getByLabel("Straße").inputValue(), "am m");
+
+  // The hotspot is opened again, so everything typed for the earlier one goes.
+  await device.touch(240, 200); // Am Display weiter
+  await lost.waitFor();
+  await device.touch(30, 20); // back to the networks
+  await new Promise((resolve) => setTimeout(resolve, 2200));
+  await device.touch(160, 70);
+  await lost.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#street").inputValue(), "");
+  await heading(page, "Schritt 1 von 2: WLAN");
+}
+
+async function twoPhones(page, picture) {
+  const other = await page.context().browser().newPage({ viewport: page.viewportSize() });
+  other.setDefaultTimeout(8000);
+  await other.goto("http://4.3.2.1/");
+  const password = page.getByLabel("Passwort", { exact: true });
+  const connect = async (on, name, text) => {
+    await on.getByRole("button", { name }).click();
+    await on.getByLabel("Passwort", { exact: true }).fill(text);
+    await on.getByRole("button", { name: "Verbinden" }).click();
+  };
+  await page.getByRole("button", { name: "Beispielnetz" }).click();
+  await password.fill("test-first");
+  await connect(other, "Kaputter Router", "test1234");
+  await page.getByText("Keine Verbindung").waitFor();
+  await heading(page, "Schritt 1 von 2: WLAN"); // has to choose again
+  assert.equal(await page.locator("#password").inputValue(), "");
+  await picture("other-phone");
+  // An older failure does not take away what is being typed.
+  await page.getByRole("button", { name: "Beispielnetz" }).click();
+  await password.fill("test1234");
+  await page.waitForTimeout(3500);
+  assert.equal(await password.inputValue(), "test1234");
+  await page.getByRole("button", { name: "Verbinden" }).click();
+  await heading(page, "Schritt 2 von 2: Adresse");
+  await heading(other, "Schritt 2 von 2: Adresse");
+
+  const check = async (on, number) => {
+    await on.getByLabel("Postleitzahl").fill("28195");
+    await on.waitForFunction(() => document.getElementById("city").value === "Bremen");
+    await on.getByLabel("Straße").fill("Leer");
+    await on.getByLabel("Hausnummer").fill(number);
+    await on.getByRole("button", { name: "Prüfen" }).click();
+    await on.getByText(`Leer ${number}, 28195 Bremen`).first().waitFor();
+    await heading(on, "Schritt 2 von 2: Adresse");
+  };
+  const save = page.getByRole("button", { name: "Trotzdem speichern" });
+  await check(page, "1");
+  await save.waitFor();
+  await picture("save-anyway");
+  await page.getByLabel("Hausnummer").fill("2");
+  await save.waitFor({ state: "hidden" });
+  await page.getByLabel("Hausnummer").fill("1");
+  await save.waitFor();
+  await check(other, "3");
+  await save.waitFor({ state: "hidden" });
+  await page.getByText("Leer 3, 28195 Bremen").waitFor(); // whose failure this is
+  assert.equal(await page.getByLabel("Hausnummer").inputValue(), "1");
+  await other.getByRole("button", { name: "Trotzdem speichern" }).click();
+  await heading(page, "Fertig!");
+}
+
+const results = await Promise.allSettled([
+  run("de", keyboard), run("en", failures), run("elsewhere", elsewhere), run("two", twoPhones)]);
 for (const { reason } of results) if (reason) console.error(reason);
 process.exit(results.some(({ reason }) => reason) ? 1 : 0);

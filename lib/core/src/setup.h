@@ -72,6 +72,10 @@ public:
     std::optional<WifiResult> failure() const { return failure_; }
     void dismiss_failure();
 
+    // Different for every attempt to connect and every check of an address since the start.
+    // Whoever refers to a result later can tell whether it is still the same one.
+    uint32_t attempt() const { return attempt_; }
+
     // The network of the latest attempt, otherwise the stored one.
     const std::string& ssid() const { return ssid_; }
 
@@ -123,6 +127,7 @@ private:
 
     Platform& platform_;
     uint32_t revision_ = 0;
+    uint32_t attempt_ = 0;
     Step step_;
     Language language_;
     std::vector<WifiNetwork> networks_;

@@ -81,6 +81,17 @@ struct PhoneSetup : AppDriver {
         return response.body;
     }
 
+    std::string value(const std::string& state, const std::string& name) {
+        const std::string start = "\"" + name + "\":\"";
+        const size_t at = state.find(start);
+        TEST_ASSERT_TRUE_MESSAGE(at != std::string::npos, state.c_str());
+        return state.substr(at + start.size(), state.find('"', at + start.size()) - at - start.size());
+    }
+
+    std::string save_anyway(const std::string& attempt) {
+        return post("/save-anyway", "{\"attempt\":\"" + attempt + "\"}");
+    }
+
     void connect() {
         post("/connect", "{\"ssid\":\"Müllers Funknetz\",\"password\":\"example-pass\"}");
         run_for(2500);
@@ -217,10 +228,115 @@ static void test_the_phone_leads_from_the_network_to_the_dates() {
     assert_contains(state, "\"step\":\"finished\"");
     assert_contains_not(state, "Markt");
     assert_contains_not(state, "Funknetz");
+    // Neither another phone nor opening the page again says that somebody has seen it.
+    app.ask({"GET", "/", "4.3.2.1"});
+    app.get("/texts");
+    app.post("/language", "{\"language\":\"de\"}");
+    app.run_for(10000);
     TEST_ASSERT_TRUE(app.platform.hotspot().has_value());
-    app.run_for(5000);
+    app.post("/finished");
+    app.run_for(2000);
+    TEST_ASSERT_TRUE(app.platform.hotspot().has_value());
+    app.run_for(2000);
     TEST_ASSERT_FALSE(app.platform.hotspot().has_value());
     ASSERT_SHOWS(app, "Wertstoff");
+}
+
+static void test_an_early_goodbye_does_not_count() {
+    PhoneSetup app;
+    app.post("/finished");
+    app.connect();
+    app.post("/finished");
+    app.post("/address", kTownHall);
+    app.run_for(20000);
+    TEST_ASSERT_TRUE(app.platform.hotspot().has_value());
+}
+
+static void test_each_hotspot_can_be_recognised() {
+    PhoneSetup app;
+    std::set<std::string> sessions;
+    for (int i = 0; i < 3; ++i) {
+        const std::string session = app.value(app.get("/state"), "session");
+        TEST_ASSERT_EQUAL(32, session.size());
+        TEST_ASSERT_TRUE(app.value(app.post("/scan"), "session") == session);
+        sessions.insert(session);
+        app.run_for(16000);
+        app.tap(kIconBack);
+        app.run_for(2000);
+        app.tap("Per Handy einrichten");
+    }
+    app.restart();
+    app.run_for(2000);
+    app.tap("Per Handy einrichten");
+    sessions.insert(app.value(app.get("/state"), "session"));
+    TEST_ASSERT_EQUAL(4, sessions.size());
+}
+
+static void test_only_the_address_just_checked_can_be_saved_anyway() {
+    PhoneSetup app;
+    app.connect();
+    app.dates = {{404}};
+    const auto check = [&](const std::string& street) {
+        std::string json = kTownHall;
+        json.replace(json.find("Am Markt"), std::string("Am Markt").size(), street);
+        const std::string answer = app.post("/address", json);
+        app.run_for(1500);
+        return answer;
+    };
+    const std::string first = check("Am Markt");
+    assert_contains(first, "\"accepted\":true");
+    const std::string second = check("Wall");  // by another phone
+    TEST_ASSERT_TRUE(app.value(first, "attempt") != app.value(second, "attempt"));
+
+    for (const std::string& stale : {app.value(first, "attempt"), std::string()}) {
+        assert_contains(app.save_anyway(stale), "\"step\":\"address\"");
+        TEST_ASSERT_EQUAL_STRING("", app.stored("address").c_str());
+    }
+    assert_contains(app.save_anyway(app.value(second, "attempt")), "\"step\":\"finished\"");
+    assert_contains(app.stored("address"), "\"street\":\"Wall\"");
+}
+
+static void test_a_check_during_another_one_is_not_accepted() {
+    PhoneSetup app;
+    app.connect();
+    const std::string first = app.post("/address", kTownHall);
+    const std::string second = app.post("/address", kTownHall);
+    assert_contains_not(second, "accepted");
+    TEST_ASSERT_TRUE(app.value(first, "attempt") == app.value(second, "attempt"));
+}
+
+static void test_the_display_explains_a_hotspot_that_does_not_open() {
+    for (const std::string language : {"de", "en"}) {
+        for (const bool network : {false, true}) {  // or only its servers
+            PhoneSetup app(language);
+            app.tap(kIconBack);
+            app.platform.set_hotspot_works(network, false);
+            app.tap(language == "en" ? "Set up with a phone" : "Per Handy einrichten");
+            app.run_for(network ? 3000 : 100);
+            const char* failed = language == "en" ? "No hotspot" : "Kein Hotspot";
+            TEST_ASSERT_TRUE(app.shows(failed));
+            ASSERT_SHOWS_NOT(app, "http://4.3.2.1");
+            TEST_ASSERT_FALSE(app.platform.hotspot().has_value());
+            app.save(language + "-no-hotspot");
+
+            const char* again = language == "en" ? "Try again" : "Nochmal";
+            app.tap(again);
+            app.run_for(3000);
+            TEST_ASSERT_TRUE(app.shows(failed));
+            app.platform.set_hotspot_works(true, true);
+            app.tap(again);
+            app.run_for(3000);
+            ASSERT_SHOWS(app, "http://4.3.2.1");
+            assert_contains(app.get("/state"), "\"step\":\"wifi\"");
+        }
+    }
+    PhoneSetup app;
+    app.tap(kIconBack);
+    app.platform.set_hotspot_works(false, false);
+    app.tap("Per Handy einrichten");
+    app.tap("Am Display weiter");
+    ASSERT_SHOWS(app, "WLAN wählen");
+    ASSERT_SHOWS(app, "Café Offen");
 }
 
 static void test_the_hotspot_ends_although_the_phone_has_gone() {
@@ -269,8 +385,9 @@ static void test_both_sides_explain_a_failure() {
     app.dates = {{404}};
     app.post("/address", kTownHall);
     app.run_for(1500);
-    assert_contains(app.get("/state"), "\"save_anyway\":true");
-    app.post("/save-anyway");
+    state = app.get("/state");
+    assert_contains(state, "\"save_anyway\":true");
+    app.save_anyway(app.value(state, "attempt"));
     assert_contains(app.stored("address"), "\"street\":\"Am Markt\"");
     assert_contains(app.get("/state"), "\"step\":\"finished\"");
 }
@@ -391,6 +508,7 @@ static void test_the_state_tells_no_secrets() {
     assert_contains_not(app.get("/state"), "Markt");
 
     // Afterwards nobody answers any more.
+    app.post("/finished");
     app.run_for(5000);
     app.platform.send_web({"GET", "/state", "4.3.2.1"});
     app.run_for(100);
@@ -508,6 +626,11 @@ void run_phone_tests() {
     RUN_TEST(test_the_code_escapes_special_characters);
     RUN_TEST(test_the_checks_of_phones_and_computers_lead_to_the_page);
     RUN_TEST(test_the_phone_leads_from_the_network_to_the_dates);
+    RUN_TEST(test_an_early_goodbye_does_not_count);
+    RUN_TEST(test_each_hotspot_can_be_recognised);
+    RUN_TEST(test_only_the_address_just_checked_can_be_saved_anyway);
+    RUN_TEST(test_a_check_during_another_one_is_not_accepted);
+    RUN_TEST(test_the_display_explains_a_hotspot_that_does_not_open);
     RUN_TEST(test_the_hotspot_ends_although_the_phone_has_gone);
     RUN_TEST(test_both_sides_explain_a_failure);
     RUN_TEST(test_the_phone_gets_the_same_checks_as_the_display);

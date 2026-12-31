@@ -45,35 +45,34 @@ bool DevicePlatform::save(const char* key, std::string_view value) {
     return storage_.putBytes(key, value.data(), value.size()) == value.size();
 }
 
-void DevicePlatform::start_hotspot(const std::string& ssid, const std::string& password) {
+bool DevicePlatform::start_hotspot(const std::string& ssid, const std::string& password) {
     hotspot_ = wifi_.start_hotspot(ssid, password);
+    return hotspot_;
 }
 
 void DevicePlatform::stop_hotspot() {
     web_server_.reset();
     dns_.reset();
 #ifdef TONNENTICKER_DEV
-    inner_web_server_.reset();
-    inner_dns_.reset();
+    other_web_server_.reset();
+    other_dns_.reset();
 #endif
     wifi_.stop_hotspot();
     hotspot_ = false;
 }
 
-void DevicePlatform::serve_web(const WebHandler& handler) {
-    if (!hotspot_) return;
+bool DevicePlatform::serve_web(const WebHandler& handler) {
+    if (!hotspot_) return false;
     // Here and not at the start, because the address may take a moment to be available.
     if (!web_server_) web_server_ = WebServer::open(kHotspotAddress, kWebPort);
     if (!dns_) dns_ = HotspotDns::open(kHotspotAddress, kDnsPort);
     if (web_server_) web_server_->poll(millis(), handler);
     if (dns_) dns_->poll();
 #ifdef TONNENTICKER_DEV
-    if (!serve_inside_) return;
-    if (!inner_web_server_) inner_web_server_ = WebServer::open("127.0.0.1", kWebPort);
-    if (!inner_dns_) inner_dns_ = HotspotDns::open("127.0.0.1", kDnsPort);
-    if (inner_web_server_) inner_web_server_->poll(millis(), handler);
-    if (inner_dns_) inner_dns_->poll();
+    if (other_web_server_) other_web_server_->poll(millis(), handler);
+    if (other_dns_) other_dns_->poll();
 #endif
+    return web_server_ && dns_;
 }
 
 bool DevicePlatform::start_http(const HttpRequest& request) {
@@ -132,6 +131,13 @@ void DevicePlatform::write_usb(std::string_view data) {
 int DevicePlatform::light() { return analogRead(kLightSensorPin); }
 
 #ifdef TONNENTICKER_DEV
+void DevicePlatform::serve_also_at(const std::string& address, int web_port, int dns_port) {
+    other_web_server_.reset();
+    other_dns_.reset();
+    other_web_server_ = WebServer::open(address.c_str(), web_port);
+    other_dns_ = HotspotDns::open(address.c_str(), dns_port);
+}
+
 Color DevicePlatform::led() {
     const auto read = [](int pin) { return static_cast<uint8_t>(ledcRead(pin)); };
     return {read(kLedRedPin), read(kLedGreenPin), read(kLedBluePin)};

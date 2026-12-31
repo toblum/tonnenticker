@@ -18,21 +18,16 @@ public:
     static bool start();
 };
 
-// Lets the developer's computer reach web and name server of the hotspot without joining it:
-// kWebPort on the board leads to port 80, kDnsPort (UDP) to port 53. The network stack does not let
-// the board call its own address in the hotspot, so DevicePlatform::serve_inside() has to open the
-// same servers for connections within the board. Runs until the next restart.
-class HotspotRelay {
+// Asks the web server of the hotspot over USB, which needs no network and is the only way for
+// credentials. The network stack does not let the board call its own address in the hotspot, so
+// DevicePlatform::serve_also_at() has to open the servers at 127.0.0.1, too.
+class UsbPhone {
 public:
-    static constexpr int kWebPort = 8080;
-    static constexpr int kDnsPort = 8053;
-
-    static bool start();
-
-    // The same over USB, which needs no network and is the only way for credentials: sends one
-    // request as it is, then returns what has come back since the last call.
+    // Sends one request as it is.
     static bool ask(const std::string& request);
+    // What has come back since the last call.
     static std::string answer();
+    static void hang_up();
 };
 
 }  // namespace tonnenticker

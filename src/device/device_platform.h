@@ -35,9 +35,9 @@ public:
     }
     std::optional<WifiResult> poll_wifi() override { return wifi_.poll_attempt(); }
     std::string wifi_ssid() override { return wifi_.ssid(); }
-    void start_hotspot(const std::string& ssid, const std::string& password) override;
+    bool start_hotspot(const std::string& ssid, const std::string& password) override;
     void stop_hotspot() override;
-    void serve_web(const WebHandler& handler) override;
+    bool serve_web(const WebHandler& handler) override;
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override {
         return http_.poll(receiver);
@@ -66,8 +66,8 @@ public:
     // Reports where real touches are over USB. Off at the start, because with the keyboard on the
     // screen this would give away a password.
     void report_touches(bool on) { report_touches_ = on; }
-    // Opens web and name server of the hotspot a second time, at 127.0.0.1.
-    void serve_inside() { serve_inside_ = true; }
+    // Opens web and name server of the hotspot a second time at another address of the board.
+    void serve_also_at(const std::string& address, int web_port, int dns_port);
     // Whether both have been opened in the hotspot itself.
     bool hotspot_serves() const { return web_server_ && dns_; }
     // From now on another server gets all requests, for example "https://127.0.0.1:8443".
@@ -87,9 +87,8 @@ private:
 #ifdef TONNENTICKER_DEV
     std::string usb_copy_;
     std::string stand_in_;
-    bool serve_inside_ = false;
-    std::unique_ptr<WebServer> inner_web_server_;
-    std::unique_ptr<HotspotDns> inner_dns_;
+    std::unique_ptr<WebServer> other_web_server_;
+    std::unique_ptr<HotspotDns> other_dns_;
     std::optional<Point> simulated_touch_;
     bool was_touched_ = false;
     bool report_touches_ = false;

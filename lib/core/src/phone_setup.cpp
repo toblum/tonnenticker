@@ -13,8 +13,9 @@ constexpr int kPasswordLength = 10;
 
 // The page asks every few seconds, but the phone may be away while the radio changes its channel.
 constexpr uint32_t kInUseMs = 15000;
-constexpr uint32_t kLongestGoodbyeMs = 60000;  // until the phone knows that all is done
-constexpr uint32_t kGoodbyeMs = 3000;          // afterwards, to let the answer arrive
+constexpr uint32_t kLongestGoodbyeMs = 60000;  // until a page has shown the end
+constexpr uint32_t kGoodbyeMs = 3000;          // afterwards, for other phones and the last answer
+constexpr uint32_t kServersStartMs = 2000;
 
 constexpr std::string_view kToThePage =
     "Location: http://4.3.2.1/\r\n"  // kHotspotAddress
@@ -38,8 +39,10 @@ PhoneSetup::PhoneSetup(Platform& platform, Setup& setup)
 
 void PhoneSetup::start() {
     if (password_.empty()) password_ = load_password(platform_);
-    platform_.start_hotspot(kHotspotName, password_);
+    web_.start_session();
     on_ = true;
+    failed_ = !platform_.start_hotspot(kHotspotName, password_);
+    served_at_ms_ = platform_.uptime_ms();
     asked_at_ms_.reset();
     finished_at_ms_.reset();
     told_at_ms_.reset();
@@ -47,21 +50,28 @@ void PhoneSetup::start() {
 
 void PhoneSetup::stop() {
     if (!on_) return;
-    platform_.stop_hotspot();
-    on_ = false;
+    if (!failed_) platform_.stop_hotspot();
+    on_ = failed_ = false;
 }
 
 void PhoneSetup::update() {
     if (!on_) return;
-    platform_.serve_web([this](const WebRequest& request) { return answer(request); });
+    const uint32_t now_ms = platform_.uptime_ms();
+    if (!failed_) {
+        if (platform_.serve_web([this](const WebRequest& request) { return answer(request); })) {
+            served_at_ms_ = now_ms;
+        } else if (now_ms - served_at_ms_ > kServersStartMs) {
+            platform_.stop_hotspot();  // nobody shall join a network that leads nowhere
+            failed_ = true;
+        }
+    }
     if (setup_.step() != Setup::Step::kFinished) {
         finished_at_ms_.reset();
         told_at_ms_.reset();
         return;
     }
-    const uint32_t now_ms = platform_.uptime_ms();
     if (!finished_at_ms_) finished_at_ms_ = now_ms;
-    if ((told_at_ms_ && now_ms - *told_at_ms_ > kGoodbyeMs) ||
+    if (failed_ || (told_at_ms_ && now_ms - *told_at_ms_ > kGoodbyeMs) ||
         now_ms - *finished_at_ms_ > kLongestGoodbyeMs) {
         stop();
     }
@@ -78,7 +88,10 @@ WebResponse PhoneSetup::answer(const WebRequest& request) {
     const WebResponse response = web_.answer(request, kHotspotAddress);
     if (response.status == 200) {
         asked_at_ms_ = platform_.uptime_ms();
-        if (setup_.step() == Setup::Step::kFinished && !told_at_ms_) told_at_ms_ = asked_at_ms_;
+        if (setup_.step() == Setup::Step::kFinished && request.method == "POST" &&
+            request.target == "/finished" && !told_at_ms_) {
+            told_at_ms_ = asked_at_ms_;
+        }
     }
     return response;
 }

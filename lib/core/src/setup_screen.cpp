@@ -50,6 +50,7 @@ SetupScreen::~SetupScreen() {
 SetupScreen::Page SetupScreen::page() const {
     if (setup_.step() == Setup::Step::kLanguage) return Page::kLanguage;
     if (phone_.on() && setup_.step() != Setup::Step::kFinished) {
+        if (phone_.failed()) return Page::kPhoneFailure;
         const bool news = setup_.connecting() || setup_.checking() || setup_.failure() ||
                           setup_.address_failure();
         const bool code_wanted = code_wanted_at_ == setup_.revision();
@@ -212,6 +213,7 @@ void SetupScreen::build(Page page) {
         case Page::kFinished: build_finished(); break;
         case Page::kPhoneCode: build_phone_code(); break;
         case Page::kPhoneProgress: build_phone_progress(); break;
+        case Page::kPhoneFailure: build_phone_failure(); break;
     }
 }
 
@@ -347,6 +349,12 @@ void SetupScreen::build_phone_progress() {
                       text.show_code);
     add_action_button(root_, area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight),
                       kLeavePhone, text.continue_here);
+}
+
+void SetupScreen::build_phone_failure() {
+    const Texts& text = texts(setup_.language());
+    add_message(root_, text.hotspot_failed, "", text.hotspot_failed_hint);
+    add_choice(root_, kLeavePhone, text.continue_here, kUsePhone, text.try_again);
 }
 
 }  // namespace tonnenticker

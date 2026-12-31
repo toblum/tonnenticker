@@ -60,6 +60,11 @@ public:
         std::string ssid;
         std::string password;
     };
+    // Lets the start of the hotspot or of its servers fail from now on.
+    void set_hotspot_works(bool network, bool servers) {
+        hotspot_works_ = network;
+        servers_work_ = servers;
+    }
     const std::optional<Hotspot>& hotspot() const { return hotspot_; }
     void send_web(WebRequest request) { web_request_ = std::move(request); }
     std::optional<WebResponse> receive_web() { return std::exchange(web_response_, std::nullopt); }
@@ -89,14 +94,15 @@ public:
     void start_wifi(const std::string& ssid, const std::string& password) override;
     std::optional<WifiResult> poll_wifi() override;
     std::string wifi_ssid() override { return stored_ssid_; }
-    void start_hotspot(const std::string& ssid, const std::string& password) override {
-        hotspot_ = Hotspot{ssid, password};
+    bool start_hotspot(const std::string& ssid, const std::string& password) override {
+        if (hotspot_works_) hotspot_ = Hotspot{ssid, password};
+        return hotspot_works_;
     }
     void stop_hotspot() override {
         hotspot_.reset();
         web_request_.reset();
     }
-    void serve_web(const WebHandler& handler) override;
+    bool serve_web(const WebHandler& handler) override;
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
     std::optional<Point> touch() override { return touch_; }
@@ -129,6 +135,8 @@ private:
     uint64_t answered_at_ms_ = 0;
     uint32_t random_ = 0;
     std::optional<Hotspot> hotspot_;
+    bool hotspot_works_ = true;
+    bool servers_work_ = true;
     std::optional<WebRequest> web_request_;
     std::optional<WebResponse> web_response_;
     std::optional<Point> touch_;
