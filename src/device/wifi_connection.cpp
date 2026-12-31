@@ -16,6 +16,9 @@ constexpr char kCredentials[] = "credentials";  // length of the name, name, pas
 constexpr size_t kLongestSsid = 32;
 constexpr size_t kLongestPassword = 64;
 constexpr uint32_t kRetryAfterMs = 10000;  // longer than a search on all channels
+// Phones lose the hotspot while the radio searches on other channels.
+constexpr uint32_t kRetryWithHotspotAfterMs = 60000;
+constexpr int kMostPhones = 2;  // each one takes memory
 
 constexpr uint32_t kLongestScanWaitMs = 5000;
 constexpr uint32_t kLongestAttemptMs = 30000;
@@ -97,7 +100,8 @@ void WifiConnection::update() {
     update_attempt();
     const bool busy = scan_ == Scan::kWanted || scan_ == Scan::kRunning ||
                       attempt_ == Attempt::kWanted || attempt_ == Attempt::kRunning;
-    if (busy || stored_ssid_.empty() || !lost_ || millis() - lost_at_ms_ < kRetryAfterMs) return;
+    if (busy || stored_ssid_.empty() || !lost_) return;
+    if (millis() - lost_at_ms_ < (hotspot_ ? kRetryWithHotspotAfterMs : kRetryAfterMs)) return;
     lost_at_ms_ = millis();
     if (stored_in_use_) {
         WiFi.reconnect();
@@ -108,6 +112,24 @@ void WifiConnection::update() {
 
 bool WifiConnection::online() const {
     return attempt_ != Attempt::kRunning && WiFi.status() == WL_CONNECTED;
+}
+
+bool WifiConnection::start_hotspot(const std::string& ssid, const std::string& password) {
+    IPAddress address;
+    address.fromString(kHotspotAddress);
+    IPAddress first_phone = address;
+    first_phone[3] += 1;
+    // Name server for the phones is the board itself, see HotspotDns.
+    hotspot_ = WiFi.softAPConfig(address, address, IPAddress(255, 255, 255, 0), first_phone,
+                                 address) &&
+               WiFi.softAP(ssid.c_str(), password.c_str(), /*channel=*/1, /*hidden=*/0, kMostPhones);
+    if (!hotspot_) stop_hotspot();
+    return hotspot_;
+}
+
+void WifiConnection::stop_hotspot() {
+    hotspot_ = false;
+    WiFi.softAPdisconnect(/*wifioff=*/true);  // the connection to the router remains
 }
 
 void WifiConnection::start_scan() {

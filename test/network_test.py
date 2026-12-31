@@ -9,7 +9,6 @@ are made up for each run and only the developer version accepts them.
 
 import contextlib
 import datetime
-import http.client
 import http.server
 import ipaddress
 import json
@@ -108,12 +107,14 @@ class Chain:
 
 
 class StandIn:
-    """Answers every POST with the recorded response, in chunks like binable."""
+    """Answers every POST with the recorded response, in chunks like binable, and questions to the
+    street directory with recorded answers."""
 
     url = f"https://127.0.0.1:{RELAY_PORT}"  # as seen by the board
 
     def __init__(self, body):
         self.body = body
+        self.status = 200  # of the recorded response
         self.requests = []
         self.connections = 0  # with at least one byte from the board
         chain = Chain()
@@ -148,7 +149,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(0.5)
             self.wfile.write(b"HTTP/1.1 200 OK\r\nX-Drip: "[self.drops : self.drops + 1] or b"x")
             self.drops += 1
-        self.send_response(200)
+        self.send_response(self.server.status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
@@ -168,6 +169,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._chunk(b" " * 512)
         self._chunk(body[half:])
         self._chunk(b"")
+
+    def do_GET(self):
+        name = "places_28195" if "/Localities?" in self.path else "streets_28195_am"
+        with open(os.path.join(ROOT, "test", "fixtures", f"openplz_de_{name}.json"), "rb") as file:
+            body = file.read()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _chunk(self, data):
         self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
@@ -350,36 +361,6 @@ class NetworkTest(unittest.TestCase):
         self.show_main_screen()
         self.fetch_repeatedly(20, "Oberfläche und WLAN")
         self.assertEqual(ADDRESS, self.server.requests[-1])
-
-    def test_memory_during_setup(self):
-        """Access point, web server under load and a form with a keyboard at the same time."""
-        self.board.trust(self.server.root_bundle)
-        self.assert_complete(self.board.fetch(self.server.url, ADDRESS))
-        print("\n" + self.board.request("setup-load", timeout=10))
-        stop = threading.Event()
-        pages = []
-
-        def load_pages():
-            while not stop.is_set():
-                with contextlib.suppress(OSError, http.client.HTTPException):
-                    connection = http.client.HTTPConnection(self.board_address, timeout=3)
-                    with contextlib.closing(connection):
-                        connection.request("GET", "/")
-                        response = connection.getresponse()
-                        page = response.read()
-                        if response.status == 200 and page.startswith(b"<p>Tonnenticker</p>"):
-                            pages.append(page)
-                time.sleep(0.05)
-
-        browser = threading.Thread(target=load_pages)
-        browser.start()
-        try:
-            self.fetch_repeatedly(20, "zusätzlich Hotspot, Webserver, Tastatur")
-        finally:
-            stop.set()
-            browser.join()
-        print(f"{len(pages)} pages from the board's web server")
-        self.assertGreater(len(pages), 20, "there was hardly any load")
 
 
 if __name__ == "__main__":

@@ -25,6 +25,10 @@ public:
     bool online() const;
     const std::string& ssid() const { return stored_ssid_; }
 
+    // See Platform. False if the hotspot could not be opened.
+    bool start_hotspot(const std::string& ssid, const std::string& password);
+    void stop_hotspot();
+
     // See Platform. Only one of these runs at a time, an attempt waits for the end of a scan.
     void start_scan();
     std::optional<std::vector<WifiNetwork>> poll_scan();
@@ -58,6 +62,7 @@ private:
     void finish_attempt(WifiResult result);
 
     std::string stored_ssid_;
+    bool hotspot_ = false;
     bool stored_in_use_ = false;  // the driver knows the stored credentials, not others
 
     Scan scan_ = Scan::kIdle;

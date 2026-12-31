@@ -3,7 +3,6 @@
 #ifdef TONNENTICKER_DEV
 
 #include <cstddef>
-#include <string>
 
 namespace tonnenticker {
 
@@ -20,15 +19,6 @@ public:
     static void restart();
     static size_t lowest_free();
     static size_t lowest_block();
-};
-
-// Occupies about as much memory as the setup will when it checks an address: access point, web
-// server, DNS server, mDNS and a form with a keyboard. Runs until the next restart.
-class SetupLoad {
-public:
-    // Returns what each part costs in bytes.
-    static std::string start();
-    static void update();
 };
 
 }  // namespace tonnenticker

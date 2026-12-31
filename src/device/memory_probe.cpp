@@ -3,18 +3,9 @@
 #include "memory_probe.h"
 
 #include <Arduino.h>
-#include <DNSServer.h>
-#include <ESPmDNS.h>
-#include <WebServer.h>
-#include <WiFi.h>
 #include <esp_heap_caps.h>
-#include <lvgl.h>
 
 #include <atomic>
-#include <memory>
-#include <optional>
-
-#include "text_input.h"
 
 namespace tonnenticker {
 
@@ -40,20 +31,6 @@ void watch(void*) {
     }
 }
 
-std::unique_ptr<WebServer> web_server;
-std::unique_ptr<DNSServer> dns_server;
-
-std::optional<TextInput> input;
-
-void show_form() {
-    lv_obj_t* form = lv_obj_create(lv_layer_top());
-    lv_obj_remove_style_all(form);
-    lv_obj_set_size(form, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_style_bg_opa(form, LV_OPA_COVER, 0);  // hides the app behind it
-    input.emplace(form, TextInput::Options{"Test", "", "OK"}, Language::kGerman,
-                  TextInput::Actions{[] {}, [] {}});
-}
-
 }  // namespace
 
 size_t free_memory() { return heap_caps_get_free_size(kUsable); }
@@ -73,38 +50,6 @@ void MemoryProbe::restart() {
 
 size_t MemoryProbe::lowest_free() { return lowest_free_memory; }
 size_t MemoryProbe::lowest_block() { return lowest_largest_block; }
-
-std::string SetupLoad::start() {
-    static std::string costs;
-    if (web_server) return costs;
-    size_t before = free_memory();
-    const auto note = [&](const char* part) {
-        delay(300);  // some of it starts in the background
-        costs += std::string(part) + "=" +
-                 std::to_string(static_cast<int>(before) - static_cast<int>(free_memory())) + " ";
-        before = free_memory();
-    };
-    show_form();
-    note("form");
-    const std::string password = "test" + std::to_string(100000000 + esp_random() % 900000000);
-    WiFi.softAP("Tonnenticker-Test", password.c_str());
-    note("access_point");
-    MDNS.begin("tonnenticker");
-    note("mdns");
-    dns_server = std::make_unique<DNSServer>();
-    dns_server->start();
-    web_server = std::make_unique<WebServer>(80);
-    web_server->onNotFound([] {
-        web_server->send(200, "text/html", String("<p>Tonnenticker</p>") + millis());
-    });
-    web_server->begin();
-    note("servers");
-    return costs;
-}
-
-void SetupLoad::update() {
-    if (web_server) web_server->handleClient();
-}
 
 }  // namespace tonnenticker
 

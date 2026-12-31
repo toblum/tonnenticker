@@ -9,6 +9,8 @@ namespace tonnenticker {
 namespace {
 
 constexpr int kLedFrequency = 5000;
+constexpr int kWebPort = 80;
+constexpr int kDnsPort = 53;
 
 }  // namespace
 
@@ -41,6 +43,49 @@ bool DevicePlatform::load(const char* key, const Receiver& receiver) {
 bool DevicePlatform::save(const char* key, std::string_view value) {
     if (value.empty()) return !storage_.isKey(key) || storage_.remove(key);  // cannot be stored
     return storage_.putBytes(key, value.data(), value.size()) == value.size();
+}
+
+void DevicePlatform::start_hotspot(const std::string& ssid, const std::string& password) {
+    hotspot_ = wifi_.start_hotspot(ssid, password);
+}
+
+void DevicePlatform::stop_hotspot() {
+    web_server_.reset();
+    dns_.reset();
+#ifdef TONNENTICKER_DEV
+    inner_web_server_.reset();
+    inner_dns_.reset();
+#endif
+    wifi_.stop_hotspot();
+    hotspot_ = false;
+}
+
+void DevicePlatform::serve_web(const WebHandler& handler) {
+    if (!hotspot_) return;
+    // Here and not at the start, because the address may take a moment to be available.
+    if (!web_server_) web_server_ = WebServer::open(kHotspotAddress, kWebPort);
+    if (!dns_) dns_ = HotspotDns::open(kHotspotAddress, kDnsPort);
+    if (web_server_) web_server_->poll(millis(), handler);
+    if (dns_) dns_->poll();
+#ifdef TONNENTICKER_DEV
+    if (!serve_inside_) return;
+    if (!inner_web_server_) inner_web_server_ = WebServer::open("127.0.0.1", kWebPort);
+    if (!inner_dns_) inner_dns_ = HotspotDns::open("127.0.0.1", kDnsPort);
+    if (inner_web_server_) inner_web_server_->poll(millis(), handler);
+    if (inner_dns_) inner_dns_->poll();
+#endif
+}
+
+bool DevicePlatform::start_http(const HttpRequest& request) {
+#ifdef TONNENTICKER_DEV
+    if (!stand_in_.empty()) {
+        HttpRequest other = request;
+        const size_t path = other.url.find('/', std::string("https://").size());
+        other.url = stand_in_ + (path == std::string::npos ? "" : other.url.substr(path));
+        return http_.start(other);
+    }
+#endif
+    return http_.start(request);
 }
 
 std::optional<Point> DevicePlatform::touch() {

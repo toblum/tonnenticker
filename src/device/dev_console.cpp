@@ -73,7 +73,6 @@ std::pair<std::string, std::string> split(const std::string& text) {
 void DevConsole::update() {
     longest_pause_ms_ = std::max<uint32_t>(longest_pause_ms_, millis() - last_update_ms_);
     continue_fetch();
-    SetupLoad::update();
     for (const char next : platform_.usb_copy()) {
         if (next == '\n') {
             handle(line_);
@@ -136,10 +135,23 @@ std::string DevConsole::execute(const std::string& command) {
         MemoryProbe::restart();
         return "ok";
     }
-    if (command == "setup-load") {
-        main_screen_.reset();
-        lv_obj_clean(lv_layer_top());
-        return "ok " + SetupLoad::start();
+    if (command == "serve-inside") {
+        platform_.serve_inside();
+        return "ok";
+    }
+    if (command == "hotspot-relay") {
+        return HotspotRelay::start() ? "ok" : "error port not available";
+    }
+    if (name == "phone-ask") {  // may carry credentials
+        return HotspotRelay::ask(from_base64(arguments)) ? "ok" : "error no web server";
+    }
+    if (command == "phone-answer") {
+        const std::string answer = HotspotRelay::answer();
+        return "ok " + base64({answer.begin(), answer.end()});
+    }
+    if (name == "stand-in") {
+        platform_.set_stand_in(from_base64(arguments));
+        return "ok";
     }
     if (command == "relay") {
         // For a computer that is connected by USB anyway. Never write this address to a log.
@@ -202,14 +214,15 @@ std::string DevConsole::info() {
     const Color led = platform_.led();
     return format("uptime_ms=%lu display=%s touch_id=%s light=%d led=%d,%d,%d online=%d time=%lld "
                   "free=%u block=%u low_free=%u low_block=%u app_stack=%u pause_ms=%lu "
-                  "wifi_status=%d wifi_losses=%d wifi_reason=%d",
+                  "wifi_status=%d wifi_losses=%d wifi_reason=%d hotspot=%d",
                   millis(), display.is_ili9341() ? "ILI9341" : "unknown",
                   touch_id ? format("%02x", *touch_id).c_str() : "none", platform_.light(),
                   led.red, led.green, led.blue, platform_.online(),
                   static_cast<long long>(std::time(nullptr)), free_memory(), largest_free_block(),
                   MemoryProbe::lowest_free(), MemoryProbe::lowest_block(),
                   uxTaskGetStackHighWaterMark(nullptr), pause_ms, WiFi.status(),
-                  platform_.wifi().losses(), platform_.wifi().last_loss_reason());
+                  platform_.wifi().losses(), platform_.wifi().last_loss_reason(),
+                  platform_.hotspot_serves());
 }
 
 // <ssid> <password>, both base64
