@@ -5,6 +5,7 @@
 
 #include "dates_request.h"
 #include "location.h"
+#include "schedule.h"
 
 using namespace tonnenticker;
 
@@ -277,6 +278,9 @@ static void test_a_partly_broken_response_is_refused_as_a_whole() {
     refused("{\"typeMap\":{\"x\":5}," + good.substr(good.find("\"coll")));
     refused("[" + good + "]");
     refused("{\"collections\":{\"bio\":null,\"paper\":{\"dates\":[\"2027-01-07\"]}}}");
+    refused("{\"collections\":{\"bio\":{},\"paper\":{\"dates\":[\"2027-01-07\"]}}}");
+    refused("{\"collections\":{\"paper\":{\"dates\":[\"2027-01-07\"]},\"bio\":{\"next\":null}}}");
+    refused("{\"typeMap\":{\"x\":\"line\nbreak\"}," + good.substr(good.find("\"coll")));
     for (const char* value : {"tru", "truee", "nul", "-", "01", "1.", ".5", "1e", "1-2", "+1"}) {
         refused(with(value));
     }
@@ -303,6 +307,17 @@ static void test_dates_that_cannot_be_stored_are_fetched_again() {
     device.app.platform.set_online(false);
     device.app.restart();
     ASSERT_SHOWS(device.app, "7. Januar");
+}
+
+// Copying the name once per date would need far more memory than the device has.
+static void test_a_repeated_date_with_a_long_name_needs_little_memory() {
+    Schedule schedule;
+    schedule.bins.push_back({WasteType::kUnknown, std::string(250, 'n'), std::string(250, 'k')});
+    schedule.pickups.assign(800, {*parse_day("2027-01-07"), 0});
+    const std::vector<Collection> collections = upcoming(schedule, *parse_day("2027-01-01"), 1);
+    TEST_ASSERT_EQUAL(1, collections.size());
+    TEST_ASSERT_EQUAL(1, collections[0].bins.size());
+    TEST_ASSERT_EQUAL(1, collections[0].bins.capacity());
 }
 
 static void test_an_unknown_type_called_like_a_known_one_stays_unknown() {
@@ -501,6 +516,7 @@ void run_fetch_tests() {
     RUN_TEST(test_escaped_characters_count_towards_the_longest_text);
     RUN_TEST(test_a_partly_broken_response_is_refused_as_a_whole);
     RUN_TEST(test_dates_that_cannot_be_stored_are_fetched_again);
+    RUN_TEST(test_a_repeated_date_with_a_long_name_needs_little_memory);
     RUN_TEST(test_an_unknown_type_called_like_a_known_one_stays_unknown);
     RUN_TEST(test_no_dates_yet_is_not_a_failure_once_the_old_ones_are_over);
     RUN_TEST(test_stored_dates_survive_a_restart_without_internet);

@@ -53,6 +53,8 @@ void JsonReader::read(char c) {
                 string_done();
             } else if (c == '\\') {
                 state_ = State::kEscape;
+            } else if (static_cast<unsigned char>(c) < 0x20) {
+                state_ = State::kError;  // only allowed as an escape
             } else {
                 append(c);
             }
