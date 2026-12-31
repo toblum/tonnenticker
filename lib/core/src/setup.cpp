@@ -56,6 +56,7 @@ Setup::Step Setup::first_missing_step() const {
 void Setup::enter(Step step) {
     step_ = step;
     ++revision_;
+    if (step == Step::kFinished) street_lookup_.clear();  // needs a lot of memory
     if (step == Step::kWifi) scan();
 }
 

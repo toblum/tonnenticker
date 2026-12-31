@@ -47,8 +47,8 @@ struct App::State {
     HttpClient http;  // outlives everything that makes requests
     std::optional<DatesUpdater> updater;
     uint32_t last_uptime_ms;
-    std::optional<Setup> setup;  // while there are no dates
-    std::optional<SetupScreen> setup_screen;
+    Setup setup;  // also later, so that whatever it has started can end
+    std::optional<SetupScreen> setup_screen;  // while there are no dates
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
     std::optional<MainScreen> main_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
@@ -57,7 +57,8 @@ struct App::State {
     alignas(LV_DRAW_BUF_ALIGN) uint16_t draw_buffer[kScreenWidth * kDrawBufferLines];
 
     explicit State(Platform& platform, const Settings& settings)
-        : platform(platform), settings(settings), http(platform), last_uptime_ms(platform.uptime_ms()) {
+        : platform(platform), settings(settings), http(platform),
+          last_uptime_ms(platform.uptime_ms()), setup(platform, http) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -81,8 +82,7 @@ struct App::State {
         if (std::optional<Schedule> schedule = load_schedule(platform)) {
             show_dates(std::move(*schedule));
         } else {
-            setup.emplace(platform, http);
-            setup_screen.emplace(lv_screen_active(), *setup, platform);
+            setup_screen.emplace(lv_screen_active(), setup, platform);
         }
     }
 
@@ -97,7 +97,6 @@ struct App::State {
             return;
         }
         setup_screen.reset();
-        setup.reset();
         main_screen.emplace(lv_screen_active(), std::move(schedule),
                             load_language(platform).value_or(Language::kGerman), platform,
                             settings);
@@ -156,19 +155,16 @@ void App::update() {
     state_->last_uptime_ms = uptime_ms;
 
     state_->http.update();
+    state_->setup.update();
     const std::optional<std::time_t> utc_time = state_->platform.utc_time();
     std::optional<MainScreen>& main_screen = state_->main_screen;
-    std::optional<Setup>& setup = state_->setup;
-    if (setup) {
-        setup->update();
-        if (std::optional<Schedule> dates = setup->take_dates()) {
-            apply_time_zone(state_->platform);
-            state_->updater.emplace(state_->platform, state_->http);
-            state_->checked_dates = std::move(dates);
-        }
+    if (std::optional<Schedule> dates = state_->setup.take_dates()) {
+        apply_time_zone(state_->platform);
+        state_->updater.emplace(state_->platform, state_->http);
+        state_->checked_dates = std::move(dates);
     }
     // The first dates must not replace the setup while somebody uses it.
-    const bool ready = !setup || setup->step() == Setup::Step::kFinished;
+    const bool ready = !state_->setup_screen || state_->setup.step() == Setup::Step::kFinished;
     if (ready && state_->checked_dates && utc_time) {
         state_->show_dates(state_->updater->adopt(std::move(*state_->checked_dates), *utc_time));
         state_->checked_dates.reset();
