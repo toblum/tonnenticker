@@ -208,7 +208,10 @@ class Device:
         time.sleep(0.5)
         hello = self.browser.json("/hello")
         expect(hello == before, f"{what}: the firmware has changed.")
-        expect(self.user.sees("Erledigt"), f"{what}: the display shows something else.")
+        if not self.user.sees("Erledigt"):
+            others = ("Update", "Einstellungen", "Abholung erledigt", "Erledigt?", "WLAN wählen", "Land wählen")
+            shown = [text for text in others if self.user.sees(text)]
+            raise SetupFailed(f"{what}: the display shows something else: {shown}")
 
 
 def test_good(device):
