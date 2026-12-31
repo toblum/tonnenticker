@@ -16,7 +16,7 @@ void HttpClient::update() {
 }
 
 bool HttpCall::start(const HttpRequest& request, Platform::Receiver receiver) {
-    if (running() || client_.running_ || !client_.platform_.start_http(request)) return false;
+    if (running() || client_.held_ || client_.running_ || !client_.platform_.start_http(request)) return false;
     receiver_ = std::move(receiver);
     client_.running_ = true;
     client_.caller_ = this;

@@ -50,6 +50,7 @@ void SettingsScreen::build() {
     } else {
         add_info(text.wifi_offline, "");
     }
+    add_info(text.version, platform_.firmware().version);
 }
 
 void SettingsScreen::add_info(const char* name, const std::string& value) {

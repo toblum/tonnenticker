@@ -178,6 +178,28 @@ constexpr Texts kGerman = {
     /*no_encryption=*/
     "Die Verbindung ist nicht verschlüsselt. Bitte nur in einem WLAN nutzen, dem du vertraust.",
     /*no_contact_home_hint=*/"Ist der Tonnenticker an und im selben WLAN?",
+    /*choose_file=*/"Firmware-Datei",
+    /*version=*/"Version",
+    /*update_title=*/"Update",
+    /*update_hint=*/
+    "Die Datei „tonnenticker-….bin“ liegt bei jedem Release auf GitHub. Einstellungen und Termine bleiben erhalten.",
+    /*install=*/"Installieren",
+    /*installing=*/"Wird übertragen",
+    /*checking_update=*/"Wird geprüft …",
+    /*keep_plugged_in=*/"Bitte nicht ausstecken.",
+    /*restarting=*/"Neustart",
+    /*update_no_firmware=*/
+    "Das ist keine Firmware-Datei. Gebraucht wird die Datei „tonnenticker-….bin“, nicht die ZIP-Datei.",
+    /*update_other_firmware=*/"Diese Firmware ist für ein anderes Gerät oder Projekt.",
+    /*update_too_large=*/"Diese Datei ist zu groß für das Gerät.",
+    /*update_damaged=*/
+    "Die Datei ist beschädigt oder unvollständig. Bitte noch einmal herunterladen.",
+    /*update_interrupted=*/"Die Übertragung ist abgebrochen. Die bisherige Firmware läuft weiter.",
+    /*update_trial=*/
+    "Das Gerät prüft diese Version noch etwa eine halbe Minute. Bitte so lange nicht ausstecken.",
+    /*update_done=*/"Das Update ist fertig.",
+    /*update_returned=*/
+    "Die neue Firmware ist nicht richtig gestartet. Deshalb läuft wieder die vorherige.",
     /*bins=*/
     {{"Restmüll", "Restmüll"},
      {"Restmüll (seltener)", "Rest selten"},
@@ -365,6 +387,27 @@ constexpr Texts kEnglish = {
     /*check_outdated=*/"Something else has been checked in the meantime. Please check again.",
     /*no_encryption=*/"The connection is not encrypted. Please only use it in a Wi-Fi you trust.",
     /*no_contact_home_hint=*/"Is the Tonnenticker on and in the same Wi-Fi?",
+    /*choose_file=*/"Firmware file",
+    /*version=*/"Version",
+    /*update_title=*/"Update",
+    /*update_hint=*/
+    "The file “tonnenticker-….bin” comes with each release on GitHub. Settings and dates remain.",
+    /*install=*/"Install",
+    /*installing=*/"Sending",
+    /*checking_update=*/"Checking …",
+    /*keep_plugged_in=*/"Please do not unplug the device.",
+    /*restarting=*/"Restart",
+    /*update_no_firmware=*/
+    "This is no firmware file. It takes the file “tonnenticker-….bin”, not the ZIP file.",
+    /*update_other_firmware=*/"This firmware is for another device or project.",
+    /*update_too_large=*/"This file is too large for the device.",
+    /*update_damaged=*/"The file is damaged or incomplete. Please download it again.",
+    /*update_interrupted=*/"The transfer was interrupted. The firmware stays as it was.",
+    /*update_trial=*/
+    "The device is still checking this version, for about half a minute. Please do not unplug it until then.",
+    /*update_done=*/"The update is done.",
+    /*update_returned=*/
+    "The new firmware did not start properly. So the one before is running again.",
     /*bins=*/
     {{"Residual waste", "Residual"},
      {"Residual waste (less often)", "Rest, rare"},

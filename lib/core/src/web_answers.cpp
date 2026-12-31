@@ -86,8 +86,9 @@ bool comes_from_own_page(const WebRequest& request, const std::string& host) {
     if (request.method == "GET") return true;
     // Browsers name the page behind each POST. A foreign one could also send JSON only after asking
     // for permission, which it never gets.
+    // The same goes for the type of a file.
     return request.method == "POST" && request.origin == "http://" + host &&
-           request.content_type.compare(0, 16, "application/json") == 0;
+           (request.file_size || request.content_type.compare(0, 16, "application/json") == 0);
 }
 
 WebResponse web_page(std::string_view packed) { return {200, kPageHeaders, "", packed}; }

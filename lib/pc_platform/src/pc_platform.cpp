@@ -1,7 +1,9 @@
 #include "pc_platform.h"
 
+#include <algorithm>
 #include <fstream>
 
+#include "firmware_image.h"
 #include "png.h"
 
 namespace tonnenticker {
@@ -78,9 +80,79 @@ std::optional<WifiResult> PcPlatform::poll_wifi() {
 
 bool PcPlatform::serve_web(const WebHandler& handler) {
     if (hotspot_ ? !servers_work_ : !online()) return false;
-    if (web_request_) web_response_ = handler(*web_request_);
+    if (web_request_) {
+        web_response_ = handler(*web_request_);
+        if (!file_.empty()) file_receiver_ = std::exchange(web_response_->receiver, nullptr);
+        if (file_receiver_) web_response_.reset();
+    }
     web_request_.reset();
+    pass_file_on();
     return true;
+}
+
+void PcPlatform::send_file(WebRequest request, std::string file, size_t stop_after) {
+    request.file_size = file.size();
+    file_ = std::move(file);
+    file_sent_ = 0;
+    file_stop_ = stop_after;
+    send_web(std::move(request));
+}
+
+void PcPlatform::hang_up() {
+    if (file_receiver_) std::exchange(file_receiver_, nullptr)->cancel();
+    file_.clear();
+}
+
+void PcPlatform::pass_file_on() {
+    constexpr size_t kPieceSize = 509;
+    for (int i = 0; i < 8 && file_receiver_ && file_receiver_->ready(); ++i) {
+        const size_t size = std::min({kPieceSize, file_.size() - file_sent_, file_stop_ - file_sent_});
+        if (size == 0) return;
+        const bool wanted = file_receiver_->write(std::string_view(file_).substr(file_sent_, size));
+        file_sent_ += size;
+        if (wanted && file_sent_ < file_.size()) continue;
+        web_response_ = std::exchange(file_receiver_, nullptr)->finish();
+        file_.clear();
+    }
+}
+
+void PcPlatform::start_firmware_slot() {
+    file_receiver_ = nullptr;
+    file_.clear();
+    restart_wanted_ = false;
+    slot_open_ = false;
+    if (std::exchange(switched_, false)) {
+        firmware_ = {version_of(free_slot_), Firmware::State::kOnTrial};
+    } else if (firmware_.state == Firmware::State::kOnTrial) {
+        firmware_ = {proven_version_, Firmware::State::kReturned};
+    }
+}
+
+bool PcPlatform::start_firmware(size_t size) {
+    if (size > firmware_limit() || firmware_.state == Firmware::State::kOnTrial) return false;
+    free_slot_.clear();
+    slot_open_ = true;
+    return true;
+}
+
+bool PcPlatform::write_firmware(std::string_view piece) {
+    if (!slot_open_ || (slot_works_until_ && free_slot_.size() + piece.size() > *slot_works_until_)) {
+        return false;
+    }
+    if (slot_damages_ && free_slot_.size() > 1000) {
+        free_slot_ += std::string(piece.size(), '\0');
+    } else {
+        free_slot_ += piece;
+    }
+    return true;
+}
+
+FirmwareResult PcPlatform::finish_firmware() {
+    if (!std::exchange(slot_open_, false)) return FirmwareResult::kNotStored;
+    if (!is_whole_image(free_slot_)) return FirmwareResult::kDamaged;
+    proven_version_ = firmware_.version;
+    switched_ = true;
+    return FirmwareResult::kInstalled;
 }
 
 bool PcPlatform::start_http(const HttpRequest& request) {

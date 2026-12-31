@@ -2,16 +2,9 @@
 
 #include <string_view>
 
-// Set when a release is built.
-#ifndef TONNENTICKER_VERSION
-#define TONNENTICKER_VERSION ""
-#endif
-
 namespace tonnenticker {
 
 namespace {
-
-constexpr std::string_view kVersion{TONNENTICKER_VERSION};
 
 constexpr std::string_view kHeader{"IMPROV\x01"};
 // Header, type, length, data, checksum
@@ -102,8 +95,7 @@ void Improv::execute(int command, const std::string& data) {
             break;
         case kAskInfo:
             // The web flasher compares name and version with its own.
-            send_result(command, {"Tonnenticker",
-                                  std::string(kVersion.empty() ? "unreleased" : kVersion), "ESP32",
+            send_result(command, {"Tonnenticker", platform_.firmware().version, "ESP32",
                                   "Tonnenticker"});
             break;
         case kAskNetworks:

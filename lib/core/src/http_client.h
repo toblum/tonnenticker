@@ -19,11 +19,16 @@ public:
     // Call continuously.
     void update();
 
+    bool running() const { return running_; }
+    // While this is on, nobody can start a request.
+    void hold(bool on) { held_ = on; }
+
 private:
     friend class HttpCall;
 
     Platform& platform_;
     bool running_ = false;
+    bool held_ = false;
     HttpCall* caller_ = nullptr;  // null if nobody waits for the answer any more
 };
 
@@ -36,7 +41,7 @@ public:
     HttpCall& operator=(const HttpCall&) = delete;
 
     // `receiver` gets the pieces of the answer. False while any request is running, also an
-    // abandoned one.
+    // abandoned one, or none may start.
     bool start(const HttpRequest& request, Platform::Receiver receiver);
 
     // From the start until poll() has returned the result.

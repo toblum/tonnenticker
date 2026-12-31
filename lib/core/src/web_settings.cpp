@@ -28,13 +28,18 @@ constexpr WebText kPageTexts[] = {
     {"check", &Texts::check_address},
     {"check_outdated", &Texts::check_outdated},
     {"checking", &Texts::checking_address},
+    {"checking_update", &Texts::checking_update},
+    {"choose_file", &Texts::choose_file},
     {"choose_time_zone", &Texts::choose_time_zone},
     {"city", &Texts::city},
     {"country", &Texts::search_country},
     {"house_number", &Texts::house_number_empty},
+    {"install", &Texts::install},
+    {"installing", &Texts::installing},
     {"invalid_api_key", &Texts::invalid_api_key},
     {"invalid_api_key_hint", &Texts::invalid_api_key_hint},
     {"invalid_entry", &Texts::invalid_entry},
+    {"keep_plugged_in", &Texts::keep_plugged_in},
     {"led_brightness", &Texts::led_brightness},
     {"log_in", &Texts::log_in},
     {"log_out", &Texts::log_out},
@@ -42,8 +47,8 @@ constexpr WebText kPageTexts[] = {
     {"no_contact", &Texts::no_contact},
     {"no_contact_hint", &Texts::no_contact_home_hint},
     {"no_encryption", &Texts::no_encryption},
-    {"not_stored", &Texts::not_stored},
     {"no_streets", &Texts::no_streets},
+    {"not_stored", &Texts::not_stored},
     {"nothing_changed", &Texts::nothing_changed},
     {"pin", &Texts::pin},
     {"pin_hint", &Texts::pin_hint},
@@ -51,6 +56,7 @@ constexpr WebText kPageTexts[] = {
     {"reminder_end", &Texts::reminder_end},
     {"reminder_start", &Texts::reminder_start},
     {"remove", &Texts::remove},
+    {"restarting", &Texts::restarting},
     {"save", &Texts::save},
     {"save_anyway", &Texts::save_anyway},
     {"saved", &Texts::saved},
@@ -59,6 +65,17 @@ constexpr WebText kPageTexts[] = {
     {"street", &Texts::street},
     {"street_lookup_failed", &Texts::street_lookup_failed},
     {"suggestions", &Texts::suggestions},
+    {"update_damaged", &Texts::update_damaged},
+    {"update_done", &Texts::update_done},
+    {"update_hint", &Texts::update_hint},
+    {"update_interrupted", &Texts::update_interrupted},
+    {"update_no_firmware", &Texts::update_no_firmware},
+    {"update_other_firmware", &Texts::update_other_firmware},
+    {"update_returned", &Texts::update_returned},
+    {"update_title", &Texts::update_title},
+    {"update_too_large", &Texts::update_too_large},
+    {"update_trial", &Texts::update_trial},
+    {"version", &Texts::version},
     {"zip", &Texts::zip},
 };
 
@@ -113,8 +130,10 @@ bool set(Settings& settings, std::string_view name, std::string_view value) {
 
 }  // namespace
 
-WebSettings::WebSettings(Platform& platform, Setup& setup, WebLogin& login, Settings& settings)
-    : platform_(platform), setup_(setup), login_(login), settings_(settings), address_(setup) {}
+WebSettings::WebSettings(Platform& platform, Setup& setup, WebLogin& login, Settings& settings,
+                         FirmwareUpdate& update)
+    : platform_(platform), setup_(setup), login_(login), settings_(settings), update_(update),
+      address_(setup) {}
 
 WebResponse WebSettings::answer(const WebRequest& request, const Status& status) {
     const std::optional<HomeAddress> home = platform_.home_address();
@@ -126,7 +145,13 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
         if (request.target == "/") return web_page({settings_page, settings_page_size});
         if (request.target == "/hello") {
             if (session_.empty()) session_ = random_token(platform_);
-            return json(JsonObject().add_text("session", session_).finish());
+            const Firmware firmware = platform_.firmware();
+            return json(JsonObject()
+                            .add_text("session", session_)
+                            .add_text("version", firmware.version)
+                            .add("trial", firmware.state == Firmware::State::kOnTrial)
+                            .add("returned", firmware.state == Firmware::State::kReturned)
+                            .finish());
         }
         // The language of the device is a setting, too, so before the login the page has to choose.
         if (request.target == "/texts/de") return web_texts(kPageTexts, texts(Language::kGerman));
@@ -134,6 +159,9 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
         return login_.allows(request.authorization) ? get(request.target, status) : WebResponse{401};
     }
     if (request.target != "/login" && !login_.allows(request.authorization)) return {401};
+    if (request.file_size) {
+        return request.target == "/update" ? receive_firmware(request, status) : WebResponse{404};
+    }
     const std::optional<WebEntries> entries = WebEntries::read(request.body);
     if (!entries) return {400};
     if (request.target == "/login") return log_in(request, *entries);
@@ -166,11 +194,24 @@ WebResponse WebSettings::get(const std::string& target, const Status& status) {
     return address_.get(target);
 }
 
+// Another page or somebody at the display may be changing the address or the WiFi right now.
+bool WebSettings::idle() const {
+    return setup_.step() == Setup::Step::kFinished && !setup_.checking() && !setup_.connecting();
+}
+
+WebResponse WebSettings::receive_firmware(const WebRequest& request, const Status& status) {
+    const char* problem = idle() && !status.resetting ? update_.start(*request.file_size, text())
+                                                      : text().device_busy;
+    if (problem) return json(JsonObject().add_text("problem", problem).finish());
+    WebResponse response;
+    response.receiver = &update_;
+    return response;
+}
+
 WebResponse WebSettings::post(const std::string& target, const WebEntries& entries,
                               const Status& status) {
-    // Another page or somebody at the display may be changing the address right now.
-    const bool idle = setup_.step() == Setup::Step::kFinished && !setup_.checking() &&
-                      !setup_.connecting();
+    if (update_.active()) return json(state(text().device_busy));
+    const bool idle = this->idle();
     if (target == "/places" || target == "/streets") return address_.look_up(target, entries, idle);
     if (target == "/settings") {
         const std::string problem = change(entries);
@@ -247,6 +288,7 @@ std::string WebSettings::settings(const Status& status) const {
         .add("bins", bins + "]")
         .add("api_key", !location.api_key.empty())
         .add("api_key_rejected", status.key_rejected)
+        .add("update_limit", std::to_string(platform_.firmware_limit()))
         .finish();
 }
 

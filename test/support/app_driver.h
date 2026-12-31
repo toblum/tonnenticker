@@ -59,7 +59,7 @@ public:
     // Only what the platform has stored survives. The clock keeps running.
     void restart() {
         app_.reset();
-        platform.restart();
+        platform.power_cycle();
         app_ = std::make_unique<App>(platform);
         run_for(200);
     }

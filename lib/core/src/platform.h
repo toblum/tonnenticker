@@ -109,6 +109,23 @@ struct WebResponse {
     WebReceiver* receiver = nullptr;
 };
 
+// The firmware that is running right now.
+struct Firmware {
+    enum class State {
+        kProven,
+        kOnTrial,   // new; without confirm_firmware() the next restart leads back to the one before
+        kReturned,  // the one before a newer one that has not proven itself
+    };
+    std::string version;  // "1.2.3" or "unreleased"
+    State state;
+};
+
+enum class FirmwareResult {
+    kInstalled,  // starts next
+    kDamaged,
+    kNotStored,  // the flash does not work
+};
+
 using WebHandler = std::function<WebResponse(const WebRequest&)>;
 
 // Where the device is found in its hotspot. Some Android phones only offer to open the page of a
@@ -190,6 +207,21 @@ public:
 
     // Light output of each colour, 0 is off. Called only when something changes.
     virtual void set_led(Color color) = 0;
+
+    virtual Firmware firmware() = 0;
+    virtual void confirm_firmware() = 0;
+
+    // Writes a new firmware into the slot that is not running, at most of this size. Until
+    // finish_firmware() has returned kInstalled, the running one stays in charge, whatever happens. That
+    // checks the whole image as it is in the flash with the hash inside, and that nothing follows it.
+    // It may block for some seconds.
+    virtual size_t firmware_limit() = 0;
+    virtual bool start_firmware(size_t size) = 0;
+    virtual bool write_firmware(std::string_view piece) = 0;
+    virtual FirmwareResult finish_firmware() = 0;
+    virtual void cancel_firmware() = 0;  // also if nothing has been started
+
+    virtual void restart() = 0;
 
     // The serial line over USB: what has arrived since the last call, and what to send. Both can
     // carry anything, not only text. Others write their logs there, too.

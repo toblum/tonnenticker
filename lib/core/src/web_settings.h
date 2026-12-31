@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 
+#include "firmware_update.h"
 #include "platform.h"
 #include "schedule.h"
 #include "settings.h"
@@ -17,7 +18,8 @@ namespace tonnenticker {
 // opens it. Without the token from there nobody learns more than the page itself and its texts.
 //
 //   GET  /            the page, see web/settings.html
-//   GET  /hello       {"session":...}, random and new with each start of the device
+//   GET  /hello       {"session":...,"version":"1.2.3","trial":false,"returned":false}: the first is
+//                     random and new with each start of the device, the others are about its firmware
 //   GET  /texts/de, /texts/en
 //   POST /login       {"pin":"123456","language":"de"} -> {"token":...} or {"problem":...}
 //
@@ -33,10 +35,13 @@ namespace tonnenticker {
 //   GET  /state       how the latest check goes: its "attempt", whether it is still "checking", its
 //                     "failure", and the latest attempt "saved"
 //   GET  /countries, GET and POST /places, /streets, see WebAddress
+//   POST /update      a new firmware as "application/octet-stream", see FirmwareUpdate. Until then or
+//                     until the restart everything else that changes something is refused
 //   POST /logout
 class WebSettings {
 public:
-    WebSettings(Platform& platform, Setup& setup, WebLogin& login, Settings& settings);
+    WebSettings(Platform& platform, Setup& setup, WebLogin& login, Settings& settings,
+                FirmwareUpdate& update);
     WebSettings(const WebSettings&) = delete;
     WebSettings& operator=(const WebSettings&) = delete;
 
@@ -44,6 +49,7 @@ public:
     struct Status {
         const Schedule* schedule;
         bool key_rejected;
+        bool resetting;  // somebody at the display is about to erase everything
     };
     WebResponse answer(const WebRequest& request, const Status& status);
 
@@ -54,6 +60,8 @@ private:
     WebResponse log_in(const WebRequest& request, const WebEntries& entries);
     WebResponse get(const std::string& target, const Status& status);
     WebResponse post(const std::string& target, const WebEntries& entries, const Status& status);
+    WebResponse receive_firmware(const WebRequest& request, const Status& status);
+    bool idle() const;
     std::string change(const WebEntries& entries);
     std::string check_api_key(const std::string& key);
     std::string settings(const Status& status) const;
@@ -64,6 +72,7 @@ private:
     Setup& setup_;
     WebLogin& login_;
     Settings& settings_;
+    FirmwareUpdate& update_;
     WebAddress address_;
     std::string session_;
     bool changed_ = false;

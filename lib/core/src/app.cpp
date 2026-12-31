@@ -10,6 +10,7 @@
 
 #include "binable.h"
 #include "dates_updater.h"
+#include "firmware_update.h"
 #include "http_client.h"
 #include "improv.h"
 #include "led_signal.h"
@@ -20,6 +21,7 @@
 #include "setup.h"
 #include "settings_screen.h"
 #include "setup_screen.h"
+#include "update_screen.h"
 #include "web_login.h"
 #include "web_settings.h"
 
@@ -56,12 +58,15 @@ struct App::State {
     Improv improv;
     PhoneSetup phone;
     WebLogin login;
+    FirmwareUpdate update;
+    FirmwareTrial trial;
     WebSettings web;
     // Exactly one of these is on the screen.
     std::optional<SetupScreen> setup_screen;  // while there are no dates
     std::optional<Schedule> checked_dates;  // from the setup, until the time is known
     std::optional<MainScreen> main_screen;  // from then on, hidden while there are the settings
     std::optional<SettingsScreen> settings_screen;
+    std::optional<UpdateScreen> update_screen;
     std::vector<Color> led_colors;  // of the bins to be put out, usually none
     uint32_t led_started_ms = 0;
     std::optional<Color> led;
@@ -71,7 +76,7 @@ struct App::State {
         : platform(platform), settings(load_settings(platform)), http(platform),
           last_uptime_ms(platform.uptime_ms()), setup(platform, http), improv(platform, setup),
           phone(platform, setup), login(platform),
-          web(platform, setup, login, settings) {
+          update(platform, http), trial(platform), web(platform, setup, login, settings, update) {
         apply_time_zone(platform);
         updater.emplace(platform, http);
 
@@ -102,6 +107,7 @@ struct App::State {
     ~State() {
         setup_screen.reset();
         settings_screen.reset();
+        update_screen.reset();
         lv_deinit();
     }
 
@@ -117,14 +123,38 @@ struct App::State {
 
     // The page for the network at home. The hotspot has its own, see PhoneSetup.
     void serve_home() {
-        if (phone.on()) return;
-        platform.serve_web([this](const WebRequest& request) {
+        if (phone.on()) return trial.update(true);
+        const bool served = platform.serve_web([this](const WebRequest& request) {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
-                                        updater->key_rejected()});
+                                        updater->key_rejected(), /*resetting=*/false});
         });
+        update.update();
+        http.hold(update.active());
+        trial.update(served || !platform.online());
         if (!web.take_change() || !main_screen) return;
         settings_screen.reset();  // so that the change can be seen at once
         main_screen->configure(setup.language(), settings);
+    }
+
+    // While a new firmware arrives, instead of all other screens. False if there is none.
+    bool show_update(std::optional<std::time_t> utc_time) {
+        if (!update.active()) {
+            if (update_screen) {
+                update_screen.reset();
+                if (!main_screen) setup_screen.emplace(lv_screen_active(), setup, phone, platform);
+            }
+            return false;
+        }
+        if (!update_screen) {
+            settings_screen.reset();
+            setup_screen.reset();
+            if (main_screen) main_screen->hide();
+            update_screen.emplace(lv_screen_active(), update, texts(setup.language()));
+        }
+        update_screen->show();
+        // The LED reminds all the same.
+        if (main_screen && main_screen->follow(utc_time)) choose_led_colors(main_screen->reminder());
+        return true;
     }
 
     void choose_led_colors(const Collection* reminder) {
@@ -200,7 +230,8 @@ void App::update() {
         state_->checked_dates = std::move(dates);
     }
     // The first dates must not replace the setup while somebody uses it.
-    const bool ready = !state_->setup_screen || state_->setup.step() == Setup::Step::kFinished;
+    const bool ready = !state_->update.active() &&
+                       (!state_->setup_screen || state_->setup.step() == Setup::Step::kFinished);
     if (ready && state_->checked_dates && utc_time) {
         std::optional<Schedule> dates =
             state_->updater->adopt(std::move(*state_->checked_dates), *utc_time,
@@ -214,26 +245,28 @@ void App::update() {
             state_->show_dates(std::move(*schedule));
         }
     }
-    if (main_screen && main_screen->take_settings_tap()) {
-        main_screen->hide();
-        state_->settings_screen.emplace(lv_screen_active(), state_->setup, state_->login,
-                                        state_->platform);
-    }
-    if (state_->settings_screen) {
-        state_->settings_screen->show();
-        if (state_->settings_screen->closed()) state_->settings_screen.reset();
-    }
-    if (state_->settings_screen) {
-        // The LED reminds all the same.
-        if (main_screen && main_screen->follow(utc_time)) {
-            state_->choose_led_colors(main_screen->reminder());
+    if (!state_->show_update(utc_time)) {
+        if (main_screen && main_screen->take_settings_tap()) {
+            main_screen->hide();
+            state_->settings_screen.emplace(lv_screen_active(), state_->setup, state_->login,
+                                            state_->platform);
         }
-    } else if (main_screen) {
-        if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
-            state_->choose_led_colors(main_screen->reminder());
+        if (state_->settings_screen) {
+            state_->settings_screen->show();
+            if (state_->settings_screen->closed()) state_->settings_screen.reset();
         }
-    } else {
-        state_->setup_screen->show();
+        if (state_->settings_screen) {
+            // The LED reminds all the same.
+            if (main_screen && main_screen->follow(utc_time)) {
+                state_->choose_led_colors(main_screen->reminder());
+            }
+        } else if (main_screen) {
+            if (main_screen->show(utc_time, state_->updater->outdated_since(utc_time))) {
+                state_->choose_led_colors(main_screen->reminder());
+            }
+        } else {
+            state_->setup_screen->show();
+        }
     }
     state_->update_led();
     lv_timer_handler();
