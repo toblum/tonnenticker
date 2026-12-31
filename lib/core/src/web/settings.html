@@ -188,8 +188,11 @@ function sendFile(file) {
       $("sent").value = loaded / total;
       if (loaded < total) return;
       tell("update", "", texts.checking_update);
-      // If the answer gets lost, nothing else would ever tell.
+      // If the answer gets lost, nothing else would ever tell. recognise() loads the page of the new
+      // session after the restart.
       request.timeout = performance.now() - since + 60000;
+      const watch = setInterval(() => recognise(2500).catch(() => {}), 5000);
+      request.onloadend = () => clearInterval(watch);
     };
     request.onload = () => {
       if (request.status === 401) logOut();

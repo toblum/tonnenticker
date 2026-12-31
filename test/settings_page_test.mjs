@@ -364,7 +364,7 @@ async function update(page, picture, device) {
   assert.ok(await page.locator("#lost").isHidden());
   await shows(device, "Neustart");
   // The page comes back by itself, together with the device.
-  await page.locator("#login").getByText("Version 1.4.0").waitFor();
+  await page.locator("#login").getByText("Version 1.4.0").waitFor({ timeout: 20000 });
   await status.getByText("prüft diese Version noch").waitFor();
   await picture("trial");
   await logIn(page, device);
@@ -380,7 +380,7 @@ async function update(page, picture, device) {
   // This one is cut off from the power before it has proven itself.
   await page.getByRole("button", { name: "Deutsch" }).click();
   await send("tonnenticker-1.5.0.bin", firmwareFile("1.5.0"));
-  await page.locator("#login").getByText("Version 1.5.0").waitFor();
+  await page.locator("#login").getByText("Version 1.5.0").waitFor({ timeout: 20000 });
   await device.powerCycle();
   await status.getByText("Version 1.4.0. Die neue Firmware ist nicht richtig gestartet.").waitFor();
   await picture("returned");

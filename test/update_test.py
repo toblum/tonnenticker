@@ -162,11 +162,11 @@ class Device:
             f"Authorization: Bearer {self.browser.token}\r\nContent-Type: application/octet-stream\r\n"
             f"Content-Length: {len(data)}\r\n\r\n".encode()
         )
+        link.settimeout(seconds)  # for everything together
         link.sendall(data[:stop_after])
         if stop_after is not None:
             return link
         with link:
-            link.settimeout(seconds)
             response = http.client.HTTPResponse(link)
             response.begin()
             expect(response.status == 200, f"The upload answers {response.status}.")
@@ -220,7 +220,7 @@ def test_good(device):
         device.user.wait_for(f"Version {version}", seconds=5)
         while not result:
             expect(thread.is_alive() or result, "The upload has failed.")
-            expect(device.user.sees("Update"), "The display shows something else.")
+            expect(device.user.sees("Update") or device.user.sees("Neustart"), "The display shows something else.")
             info = device.board.info()
             pause = max(int(info["pause_ms"]), pause)
             time.sleep(0.3)

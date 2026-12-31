@@ -76,7 +76,7 @@ struct Browser : Home {
         Parts parts;
         parts.version = version;
         assert_contains(upload(build_image(parts)), "\"version\":\"" + version + "\"");
-        run_for(2500);
+        run_for(7500);
         token.clear();
         assert_contains(get("/hello"), "\"version\":\"" + version + "\",\"trial\":true");
     }
@@ -121,7 +121,7 @@ static void test_an_update_is_seen_everywhere_and_keeps_everything() {
         ASSERT_SHOWS(app, language == "de" ? "Neustart" : "Restart");
 
         const std::string session = app.get("/hello");
-        app.run_for(2500);
+        app.run_for(7500);
         app.token.clear();
         TEST_ASSERT_FALSE(app.get("/hello") == session);
         TEST_ASSERT_EQUAL_STRING("\"version\":\"1.4.0\",\"trial\":true,\"returned\":false}",
@@ -241,7 +241,7 @@ static void test_an_interrupted_update_leaves_everything_as_it_is() {
         app.post("/settings", "{\"led_brightness\":\"50\"}");  // everything works as before
 
         app.platform.send_file(app.to_update(), image, size);
-        app.run_for(3000);
+        app.run_for(7500);
         app.restart();  // a power cut
         app.token.clear();
         ASSERT_SHOWS(app, "Mittwoch");

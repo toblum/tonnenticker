@@ -9,8 +9,9 @@ namespace tonnenticker {
 
 namespace {
 
-// Long enough for the browser to get its answer and for a look at the display
-constexpr uint32_t kRestartAfterMs = 2000;
+// The network stack repeats a lost packet only after three seconds. Without its answer the browser would
+// not know what happened.
+constexpr uint32_t kRestartAfterMs = 7000;
 constexpr uint32_t kTrialMs = 30000;
 
 // The beginning of an image: 24 bytes about the image, 8 about its first segment, which starts with
