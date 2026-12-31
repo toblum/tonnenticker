@@ -38,7 +38,7 @@ DOCUMENTATION_NETWORKS = [
     for net in ("127.0.0.0/8", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "255.0.0.0/8")
 ]
 ALLOWED_MACS = {"000000000000", "ffffffffffff", "aabbccddeeff", "010203040506"}
-NOT_A_SECRET = re.compile(r"read|write|none|null|true|false|str|string|bytes|bool|int", re.I)  # in YAML, types
+NOT_A_SECRET = re.compile(r"read|write|none|null|true|false|str|string|bytes|bool|int", re.I)  # unquoted YAML: permissions, types
 MADE_UP_SECRET = re.compile(r"test|example|dummy|beispiel|placeholder|changeme", re.I)
 
 
@@ -59,7 +59,11 @@ def private_ip(match):
 
 
 def real_secret(match):
-    return not MADE_UP_SECRET.search(match["value"]) and not NOT_A_SECRET.fullmatch(match["value"])
+    return not MADE_UP_SECRET.search(match["value"])
+
+
+def real_yaml_secret(match):
+    return real_secret(match) and not NOT_A_SECRET.fullmatch(match["value"])
 
 
 def not_public(match):
@@ -112,7 +116,7 @@ RULES = [
             r"(?P<value>[^\s\"'`#$<{\[(!&*|>%…].*?)(?<![,;{()])\s*(?:\s#.*)?$",
             re.I,
         ),
-        real_secret,
+        real_yaml_secret,
     ),
     (
         "credential",

@@ -29,6 +29,8 @@ FORBIDDEN = {
     "unquoted, wifi": "wifi_pass" + "word: hunter2hunter2",
     "unquoted, network": "  - ss" + "id: Familie Muster  # at home",
     "unquoted, key": "  api-k" + "ey: 0123456789abcdef",
+    "quoted word": 'SS' + 'ID="None"',
+    "quoted word in YAML": "pass" + 'word: "write"',
     "github": "ghp_" + "a1B2" * 9,
     "private key": "-----BEGIN RSA " + "PRIVATE KEY-----",
     "german address": "Er wohnt in der Lindenstraße" + " 12a.",

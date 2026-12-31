@@ -32,6 +32,7 @@ private:
     std::vector<std::pair<std::string, std::string>> unknown_names_;  // by key
     bool has_collections_ = false;
     size_t stored_size_ = 0;  // of the short response below, at most
+    bool dates_missing_ = false;  // in the waste type being read
     bool valid_ = true;
 };
 
