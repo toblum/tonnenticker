@@ -33,9 +33,9 @@ private:
 
     Platform& platform_;
     int room_level_;  // what suits the light in the room
-    int least_;       // that any reading has asked for since window_since_ms_
+    int least_;       // that any of the latest readings has asked for
     int most_;
-    uint32_t window_since_ms_;
+    int looks_ = 0;  // so many
     uint32_t looked_at_ms_;
     uint32_t updated_at_ms_;
     std::optional<int> wanted_;  // other than the room wants it

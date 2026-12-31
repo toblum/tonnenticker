@@ -19,8 +19,8 @@ constexpr int kLitRoom = 100;
 constexpr int kDarkRoom = 1500;
 
 constexpr uint32_t kLookMs = 100;
-// Longer than a pulse of the LED
-constexpr uint32_t kWindowMs = 4000;
+// Together longer than a pulse of the LED
+constexpr int kLooks = 40;
 
 // From dark to full
 constexpr float kSlowMs = 5000;
@@ -44,8 +44,7 @@ bool is_night(const Settings& settings, std::optional<std::time_t> utc_time) {
 
 Backlight::Backlight(Platform& platform)
     : platform_(platform), room_level_(level_for(platform.light())), least_(kFull), most_(0),
-      window_since_ms_(platform.uptime_ms()), looked_at_ms_(window_since_ms_),
-      updated_at_ms_(window_since_ms_) {}
+      looked_at_ms_(platform.uptime_ms()), updated_at_ms_(looked_at_ms_) {}
 
 void Backlight::look_at_room() {
     const uint32_t now_ms = platform_.uptime_ms();
@@ -54,13 +53,13 @@ void Backlight::look_at_room() {
     const int level = level_for(platform_.light());
     least_ = std::min(least_, level);
     most_ = std::max(most_, level);
-    if (now_ms - window_since_ms_ < kWindowMs) return;
+    if (++looks_ < kLooks) return;
     const int tolerance = room_level_ / 8;
     if (least_ > room_level_ + tolerance) room_level_ = least_;
     if (most_ < room_level_ - tolerance) room_level_ = most_;
     least_ = kFull;
     most_ = 0;
-    window_since_ms_ = now_ms;
+    looks_ = 0;
 }
 
 void Backlight::update(const Settings& settings, bool dark) {

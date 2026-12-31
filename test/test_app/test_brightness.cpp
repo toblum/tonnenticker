@@ -99,6 +99,12 @@ static void test_nothing_flickers() {
         number = 0;
         TEST_ASSERT_EQUAL(0, watch(app, 30, [&] { return number++ % 150 < 75 ? other : 500; }).changes);
     }
+    // A single reading after the device has been busy for long
+    app.platform.set_light(kDark);
+    app.stall(5000);
+    app.run_for(100);
+    app.platform.set_light(500);
+    TEST_ASSERT_EQUAL(0, watch(app, 10).changes);
     TEST_ASSERT_EQUAL(level, app.platform.backlight());
 }
 
