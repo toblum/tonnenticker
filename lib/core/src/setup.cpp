@@ -306,7 +306,11 @@ void Setup::accept_location(std::optional<Schedule> dates) {
     new_location_ = true;
     saved_attempt_ = attempt_;
     other_address_ = other;
-    enter(Step::kFinished);
+    if (step_ == Step::kWifi) {  // somebody has begun to change it since the check was started
+        ++revision_;
+    } else {
+        enter(Step::kFinished);
+    }
 }
 
 void Setup::dismiss_address_failure() {

@@ -182,6 +182,53 @@ static void test_the_browser_does_not_disturb_the_question_whether_to_erase_ever
     TEST_ASSERT_TRUE(pin != app.pin());
 }
 
+static void test_the_browser_does_not_disturb_a_change_of_the_wifi() {
+    for (const bool good : {true, false}) {
+        Home app;
+        app.log_in();
+        app.tap(kFreeSpot);
+        if (!good) app.dates = {{400}};
+        app.post("/address", kNewAddress);
+        assert_contains(app.get("/state"), "\"checking\":true");
+        app.tap("WLAN ändern");
+        assert_contains(app.get("/state"), "\"checking\":true");
+        app.run_for(2000);
+        assert_contains(app.get("/state"), "\"checking\":false");
+        app.tap("Beispielnetz");
+        app.type("example-");
+        app.post("/settings", "{\"color_5\":\"#ff0000\"}");
+        app.run_for(100);
+        assert_contains(app.post("/address", kNewAddress), "\"problem\"");  // one after the other
+        app.type("pass");
+        app.tap("Verbinden");
+        app.run_for(3000);
+        ASSERT_SHOWS(app, "Mittwoch");
+        TEST_ASSERT_GREATER_THAN(500, count_color(app, 0xFF0000, {0, 60, kScreenWidth, 90}));
+        assert_contains(app.get("/settings"), good ? "Graz" : "Bremen");  // still logged in
+    }
+}
+
+static void test_a_factory_reset_ends_logins_and_erases_the_settings() {
+    Home app;
+    app.log_in();
+    app.post("/settings", "{\"color_5\":\"#ff0000\"}");
+    app.post("/api-key", "{\"key\":\"example-key\"}");
+    app.run_for(1500);
+    TEST_ASSERT_FALSE(app.stored("settings").empty());
+    TEST_ASSERT_FALSE(app.stored("api_key").empty());
+    app.tap(kFreeSpot);
+    app.tap("Auf Werkseinstellungen zurücksetzen");
+    app.hold("Zum Löschen drei Sekunden halten", 3300);
+    ASSERT_SHOWS(app, "English");
+    for (const char* key : {"settings", "api_key", "address", "response"}) {
+        TEST_ASSERT_TRUE_MESSAGE(app.stored(key).empty(), key);
+    }
+    app.platform.store_wifi("Beispielnetz");  // somebody else sets it up again
+    app.run_for(1000);
+    TEST_ASSERT_TRUE(app.platform.home_address().has_value());
+    TEST_ASSERT_FALSE(app.allowed(app.token));
+}
+
 static void test_without_a_connection_there_is_no_address() {
     Home app;
     app.platform.set_online(false);
@@ -837,6 +884,8 @@ void run_settings_tests() {
     RUN_TEST(test_the_settings_open_from_the_reminder_but_not_with_done);
     RUN_TEST(test_the_settings_close_by_themselves);
     RUN_TEST(test_the_browser_does_not_disturb_the_question_whether_to_erase_everything);
+    RUN_TEST(test_the_browser_does_not_disturb_a_change_of_the_wifi);
+    RUN_TEST(test_a_factory_reset_ends_logins_and_erases_the_settings);
     RUN_TEST(test_without_a_connection_there_is_no_address);
     RUN_TEST(test_each_visit_brings_another_pin);
     RUN_TEST(test_nothing_can_be_read_or_changed_without_the_pin);
