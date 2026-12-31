@@ -81,6 +81,8 @@ python3 scripts/board.py tap 160 200           # Koordinaten wie im Simulator
 python3 scripts/board.py touch 20 200          # halten, bis release folgt
 python3 scripts/board.py release
 python3 scripts/board.py log 10 --reset        # neu starten und 10 Sekunden mitlesen
+python3 scripts/board.py wifi SSID_DATEI PASSWORT_DATEI
+python3 scripts/board.py fetch https://openplzapi.org/de/Localities?postalCode=28195
 python3 scripts/board.py led 255 0 0
 python3 scripts/board.py time 1799168400       # Uhr stellen, UTC in Sekunden, 0 heißt unbekannt
 python3 scripts/board.py save response a.json  # Termine speichern, wirkt nach dem Neustart
@@ -91,6 +93,8 @@ python3 scripts/board.py pattern               # Testbild, bis zum Neustart
 - Den Anschluss findet das Skript selbst. Bei mehreren Boards hilft `--port` oder `TONNENTICKER_PORT`.
 - Der Screenshot kommt aus dem Bildspeicher des Displays. Er zeigt, was angekommen ist, aber nicht, wie das Glas die Farben darstellt.
 - Jede Anfrage und jede Antwort trägt eine Prüfsumme und wird bei Verlust bis zu fünfmal wiederholt. Eine Prüfsumme über das ganze Bild erkennt, ob es sich beim Auslesen geändert hat.
+- `wifi` liest die WLAN-Daten aus zwei Dateien und speichert sie auf dem Board. Sie stehen dabei weder in Prozessliste noch Ausgaben und lassen sich nicht wieder auslesen. Ein erneutes Flashen behält sie.
+- `fetch` lässt das Board eine HTTPS-Anfrage stellen, mit einem zweiten Argument als POST mit JSON. Es meldet Dauer, Prüfsumme, Zahl der verstandenen Termine und den Speicher im ungünstigsten Moment. Echte Dienste nur sparsam abfragen.
 - Bilder von echten Geräten können eine Adresse zeigen. `captures/` ist deshalb von Git ausgenommen.
 - `save` nimmt höchstens etwa 450 Zeichen ohne Zeilenumbruch. Für eine ganze binable-Antwort reicht das nicht, für eine gekürzte schon: `{"typeMap":{},"collections":{"paper":{"dates":["2027-01-06"]}}}`
 - `led` wirkt nur außerhalb der Rausstell-Phase, sonst übernimmt sofort wieder die App.
@@ -102,6 +106,26 @@ Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört 
 pio run -e simulator -e dev
 python3 scripts/board.py flash dev && python3 test/board_test.py
 ```
+
+### Netzwerk und Speicher messen
+
+`test/network_test.py` prüft Zertifikate, unvollständige Antworten, die Bedienbarkeit während des Abrufs und den Speicherbedarf über je 20 Abrufe. Das Board braucht WLAN-Daten und muss im selben Netz sein wie der Rechner:
+
+```sh
+python3 test/network_test.py        # etwa zwei Minuten
+```
+
+- Statt binable antwortet der Rechner mit einer gespeicherten Antwort, verschlüsselt und mit einer gleich langen Zertifikatskette. Die Schlüssel entstehen bei jedem Lauf neu.
+- Der Rechner verbindet sich zum Board, nicht umgekehrt. So stört keine Firewall, zum Beispiel die von WSL. Diese Weiterleitung (`src/device/test_relay.cpp`) und das Vertrauen in das Testzertifikat gibt es nur in der Entwicklerversion und nur bis zum Neustart.
+- Der Fall „Hotspot, Webserver, Tastatur“ steht für den ungünstigsten Moment der Einrichtung.
+
+Speicherregeln für neue Funktionen:
+
+- Ein Abruf braucht vorübergehend etwa 70 KB, davon zweimal 17 KB am Stück. Mindestens 20 KB müssen dabei frei bleiben.
+- Immer nur einen Bildschirm behalten. Eine Liste mit 20 Netzen kostet zum Beispiel 12 KB.
+- Antworten stückweise verarbeiten, nie im Ganzen speichern.
+- Ein neues LVGL-Widget zuerst in `include/lv_conf.h` einschalten. Alle eingeschalteten landen in der Firmware, auch unbenutzte.
+- `ESP.getFreeHeap()` zeigt zu viel an, weil es auch Speicher zählt, der sich nicht für Puffer eignet. `free_memory()` in `src/device/memory_probe.h` zählt richtig.
 
 Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 
@@ -118,9 +142,12 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
 | `lib/core/src/led_signal.cpp` | Farbe und Pulsieren der LED |
+| `lib/core/src/packed_image.cpp` | zeichnet die komprimierten Bilder zeilenweise |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
 | `lib/pc_platform` | Plattform für Simulator und Tests |
 | `src/device` | Plattform für das Board, Pins und Treiber in `board.h` |
+| `src/device/https_request.cpp` | HTTPS-Abruf im Hintergrund |
+| `src/device/wifi_connection.cpp` | WLAN-Verbindung und Zugangsdaten |
 | `src/device/dev_console.cpp` | Testfunktionen per USB, nur in der Entwicklerversion |
 | `src/simulator` | Simulator mit Webseite |
 | `include/lv_conf.h` | LVGL-Einstellungen, für PC und Board dieselben |
