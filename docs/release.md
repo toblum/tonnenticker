@@ -32,7 +32,7 @@ Das Skript flasht genau die Dateien und Adressen, die auch die Seite verwendet, 
 
 ```sh
 pio run -e dev
-python3 test/release_board_test.py entwurf/site SSID_DATEI PASSWORT_DATEI     # einige Minuten, löscht das Board
+python3 test/release_board_test.py entwurf/site SSID_DATEI PASSWORT_DATEI     # etwa fünf Minuten, löscht das Board
 ```
 
 - Die veröffentlichte Firmware bekommt dieselben Testbefehle wie die Entwicklerversion und darf keinen beantworten. Die Entwicklerversion muss zum Schluss jeden erfolgreich ausführen, auch das Speichern, sonst bewiese das Schweigen nichts.
