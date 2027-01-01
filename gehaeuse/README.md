@@ -53,3 +53,25 @@ python gehaeuse/pruefen.py       # Passung, Stützen, Standfestigkeit
 ```
 
 Maße des Boards stehen in `board.toml`, Spiel, Wandstärken und Neigung oben in `case.py`. `ansicht/` enthält die Seite mit dem 3D-Modell, die Daten dazu schreibt `python gehaeuse/case.py view models.json`. `entwurf/` enthält die Grundformen, aus denen gewählt wurde.
+
+## Stand und offene Punkte
+
+Der erste Druck des Vorderteils steht noch aus. Danach klären:
+
+- Gehen die Stifte in die Befestigungslöcher, und passen die Einschmelzgewinde in das Loch von 4,0 mm?
+- Passt das Glas in den Ausschnitt, und schließt es vorn bündig ab? Größe und Höhe des Glases sind geschätzt.
+- Sitzen LED, Lichtsensor und USB-Stecker richtig?
+- Welcher Halter passt, der für 1,2 mm oder der für 1,6 mm?
+- Welcher Leuchteinsatz gefällt? Die LED sitzt nur etwa 2,5 mm hinter der Front, ohne Einsatz bleibt ein heller Fleck.
+- Läuft das Board am USB-Kabel in beiden Stellungen des Schiebeschalters? Laut Schaltplan hängt er am Tasteneingang des Akku-Chips, geprüft ist das nicht. Im geschlossenen Gehäuse ist er nicht erreichbar.
+
+Mit dem Messschieber zu messen und mit `status = "measured"` in `board.toml` einzutragen:
+
+1. Platine: Länge mit Antenne, Breite, Dicke
+2. Löcher: Durchmesser und Abstand von Mitte zu Mitte, längs und quer
+3. Glas: Länge, Breite, Abstand zum Platinenrand auf der LED-Seite
+4. Höhe von der Vorderseite der Platine bis zur Oberfläche des Glases
+5. Höchstes Bauteil auf der Rückseite, ab Platine
+6. USB-C: Abstand der Buchsenmitte zur nächsten langen Kante, Breite und Dicke des Steckers samt Mantel
+
+Hat das Gehäuse einmal gepasst, fehlt noch ein Hinweis darauf im [README](../README.md) des Projekts.
