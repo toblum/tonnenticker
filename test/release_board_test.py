@@ -17,6 +17,7 @@ stays as it is at that moment.
 """
 
 import contextlib
+import functools
 import http.client
 import json
 import sys
@@ -146,6 +147,25 @@ def check_page(address, version):
     done("web page there, with the right version and nothing without a PIN")
 
 
+def clean_up(tester):
+    """Returns what did not work. Tries everything and raises nothing that hides an earlier problem."""
+    steps = {"start the board": lambda: board_tool.reset(tester.port)}
+    for key in ("probe", "address", "fetch", "response", "done", "today"):
+        steps[f"remove {key}"] = functools.partial(tester.board.save, key)
+    steps["start it again"] = tester.restart
+    left = []
+    for name, step in steps.items():
+        try:
+            step()
+        except (board_tool.BoardError, OSError):
+            left.append(name)
+        if step is steps["start the board"]:
+            time.sleep(2)
+    if left:
+        done(f"Cleaning up is incomplete, these steps failed: {', '.join(left)}")
+    return left
+
+
 def run(port_name, site, ssid, password, by_hand):
     erase(port_name)
     manifest = flasher_test.flash(port_name, site)
@@ -193,11 +213,8 @@ def run(port_name, site, ssid, password, by_hand):
             check(MARKER in stored, "The command to store something does nothing.")
             done("the developer version carries out the same commands, its marker is in the flash")
         finally:
-            board_tool.reset(port)
-            time.sleep(2)
-            for key in ("probe", "address", "fetch", "response", "done", "today"):
-                tester.board.save(key)
-            tester.restart()
+            left = clean_up(tester)
+        check(not left, "The test itself went well, but cleaning up did not.")
 
 
 def main():

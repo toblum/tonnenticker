@@ -17,7 +17,6 @@ import base64
 import contextlib
 import io
 import json
-import struct
 import sys
 import threading
 import time
@@ -28,7 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import board as board_tool  # noqa: E402
-from esptool import FatalError  # noqa: E402
 from esptool.cmds import detect_chip  # noqa: E402
 from esptool.reset import UnixTightReset  # noqa: E402
 from network_test import MEMORY_RESERVE, StandIn  # noqa: E402
@@ -132,7 +130,8 @@ class Tester(User):
         return [self._read_area(*area) for area in areas]
 
     def _read_area(self, offset, size):
-        for baud in (230400, 230400, 230400, 115200, 115200):  # 460800 fails too often
+        # 460800 fails too often
+        for attempt, baud in enumerate((230400, 230400, 230400, 115200, 115200), 1):
             self.stop_chip()
             self.port.reset_input_buffer()
             timeout = self.port.timeout
@@ -142,9 +141,11 @@ class Tester(User):
                     if baud != board_tool.BAUD:
                         chip.change_baud(baud)
                     return chip.read_flash(offset, size)  # compares the checksum
-            except (FatalError, OSError, struct.error) as error:
-                reason = board_tool.MAC_ADDRESS.sub("(hidden)", str(error))
-                done(f"reading at {baud} baud failed: {reason[:200]!r}")
+            except KeyboardInterrupt:
+                raise KeyboardInterrupt from None  # hides what esptool was just handling, see below
+            except Exception as error:  # noqa: BLE001
+                # Never its message: esptool puts data it did not expect into it, maybe the password.
+                done(f"reading failed: {type(error).__name__} at {baud} baud, attempt {attempt}")
             finally:
                 self.port.baudrate, self.port.timeout = board_tool.BAUD, timeout
                 self.port.write_timeout = None

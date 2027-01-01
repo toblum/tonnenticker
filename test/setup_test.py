@@ -6,6 +6,7 @@ Needs a network in reach. Name and password never appear in the output, nor does
 pictures. Starts with a new device and ends with a working connection, also if something fails.
 """
 
+import contextlib
 import sys
 import time
 from pathlib import Path
@@ -36,10 +37,21 @@ class User:
 
     def __exit__(self, *_):
         """Also after an error or Ctrl+C. Whoever reads the reports could tell a typed password."""
+        if self._stop_reports():
+            return
+        with contextlib.suppress(OSError):  # a serial error, too
+            board_tool.reset(self.port)  # it never reports after a start
+        if not self._stop_reports():
+            print("Warning: The board may still report where fingers touch. Unplug it and plug it in again.",
+                  flush=True)
+
+    def _stop_reports(self):
+        """Never raises a problem with the board, that would hide the one that ended the test."""
         try:
             self.board.request("touch-test 0")
-        except board_tool.BoardError:
-            board_tool.reset(self.port)  # it never reports after a start
+        except (board_tool.BoardError, OSError):
+            return False
+        return True
 
     def restart(self):
         board_tool.reset(self.port)
