@@ -1,16 +1,6 @@
 # Entwicklung
 
-## Einrichten
-
-Nötig sind Git, Python ab 3.10 und ein C++-Compiler (`g++`). Den Rest lädt PlatformIO beim ersten Build.
-
-```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-git config core.hooksPath .githooks
-```
-
-Die letzte Zeile schaltet die [Datenschutzprüfung](#datenschutzprüfung) vor jedem Commit ein. Sie ist einmal pro Klon nötig.
+Die Referenz für alle, die am Code arbeiten. Der Einstieg samt Einrichtung und Anleitungen für häufige Erweiterungen steht in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Simulator
 
@@ -80,6 +70,20 @@ node test/settings_page_test.mjs                           # etwa 20 Sekunden
 ```
 
 Automatische Tests rufen weder binable noch OpenPLZ auf.
+
+### Bilder der Dokumentation
+
+Die Bilder in `docs/bilder` stammen aus diesen Tests, mit dem Bremer Rathaus und erfundenen WLANs. Ändert sich die Oberfläche, die passenden Bilder aus `.pio/screenshots` neu kopieren und ansehen:
+
+| Bild | Quelle |
+|---|---|
+| `hauptansicht`, `main-view` | `main-bremen-de`, `main-bremen-en` |
+| `rausstellen`, `put-out-today` | `reminder-evening-de`, `reminder-evening-en` |
+| `erledigt` | `reminder-done-de` |
+| `per-handy` | `phone-de-code` |
+| `adresse` | `address-de-overview` |
+| `einstellungen` | `settings-de-version` |
+| `weboberflaeche` | Ausschnitt aus `settings-page-de-settings`, ab „Display“ |
 
 ## Firmware
 

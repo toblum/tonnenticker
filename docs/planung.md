@@ -1,6 +1,6 @@
 # Planung
 
-Stand: 30. Dezember 2026. Die Begriffe stehen im [Glossar](../GLOSSARY.md).
+Was das Gerät kann und warum es sich so verhält. Die Bedienung erklärt das [README](../README.md). Die Begriffe stehen im [Glossar](../GLOSSARY.md).
 
 ## Ziel
 
@@ -99,7 +99,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 ### Adresse
 
 - Möglich sind alle Länder, die binable unterstützt.
-- In Deutschland, Österreich, der Schweiz und Liechtenstein schlägt [OpenPLZ](https://openplzapi.org) nach Eingabe der Postleitzahl Ort und Straßen vor. Gibt es nur einen Ort, wird er ohne Nachfrage übernommen. Die Eingabe von Hand geht immer, auch wenn die Suche langsam oder nicht erreichbar ist.
+- In Deutschland, Österreich, der Schweiz und Liechtenstein schlägt [OpenPLZ](https://www.openplzapi.org) nach Eingabe der Postleitzahl Ort und Straßen vor. Gibt es nur einen Ort, wird er ohne Nachfrage übernommen. Die Eingabe von Hand geht immer, auch wenn die Suche langsam oder nicht erreichbar ist.
 - Die Zeitzone folgt dem Land. Hat ein Land mehrere, wählt man sie aus.
 - Gespeichert wird die Adresse erst, wenn binable dafür Termine liefert. Sonst steht da, woran es liegt, und jede Angabe lässt sich einzeln korrigieren.
 - Kennt binable den Ort, hat aber noch keine Termine, zum Beispiel zum Jahreswechsel, lässt sich die Adresse trotzdem speichern. Das Gerät fragt dann täglich nach.
@@ -154,8 +154,8 @@ Name im Netz:
 - Die Oberfläche läuft auch als Simulator am PC.
 - binable ist die erste **Datenquelle** und sitzt hinter einer eigenen Schnittstelle, damit weitere folgen können.
 - Ein API-Key ist optional. Die Firmware enthält keinen, man kann einen eigenen eintragen.
-- Texte liegen für Übersetzungen an einer zentralen Stelle.
-- Der Speicher ist knapp, deshalb wird der Verbrauch von Anfang an gemessen.
+- Texte liegen für Übersetzungen an einer zentralen Stelle, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#eine-sprache).
+- Der Speicher ist knapp, deshalb messen die Tests am Board den Verbrauch.
 
 ### Beobachtungen zur binable-API
 
@@ -177,15 +177,13 @@ Name im Netz:
 - Updates kommen per Datei-Upload in der Weboberfläche oder über den Web-Flasher. Die Einstellungen bleiben erhalten, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
 - Der Web-Flasher läuft über GitHub Pages in Chrome oder Edge am Desktop.
 - Die Flasher-Seite geht erst nach der Abnahme online, siehe [Release](release.md). Lizenz: MIT.
-- README auf Deutsch mit englischer Kurzfassung, Code und Kommentare auf Englisch.
 
 ## Datenschutz
 
-- Keine persönlichen Daten im Repository: keine Adressen, WLAN-Daten, API-Keys oder privaten E-Mail-Adressen. Eine Prüfung vor jedem Commit und in der CI soll das absichern.
+Welche Daten wohin gehen und was auf dem Gerät liegt, steht unter [Datenschutz](datenschutz.md). Dazu kommt:
+
+- Keine persönlichen Daten im Repository: keine Adressen, WLAN-Daten, API-Keys oder privaten E-Mail-Adressen. Eine Prüfung vor jedem Commit und in der CI sichert das ab.
 - Getestet wird mit öffentlichen Adressen, zum Beispiel von Rathäusern.
-- Die vollständige Adresse geht an binable. Die Straßensuche sendet Postleitzahl und Straßenanfang an OpenPLZ.
-- Die Uhrzeit kommt von `pool.ntp.org`, ersatzweise von `time.cloudflare.com`. Beide sehen nur die IP-Adresse.
-- Einstellungen liegen nur im Gerätespeicher.
 
 ## Kontrolle
 

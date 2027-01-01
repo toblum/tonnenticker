@@ -1,6 +1,6 @@
 # Tonnenticker
 
-Umfang und Verhalten stehen in `docs/planung.md`, Aufbau, Build und Tests in `docs/entwicklung.md`.
+Umfang und Verhalten stehen in `docs/planung.md`, Aufbau, Build und Tests in `docs/entwicklung.md`. `README.md`, `docs/hilfe.md` und `docs/datenschutz.md` richten sich an Nutzer und müssen zum Verhalten passen.
 
 ## Datenschutz
 
