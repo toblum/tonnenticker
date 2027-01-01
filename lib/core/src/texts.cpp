@@ -210,6 +210,8 @@ constexpr Texts kGerman = {
     /*update_trial=*/
     "Das Gerät prüft diese Version noch etwa eine halbe Minute. Bitte so lange nicht ausstecken.",
     /*update_done=*/"Das Update ist fertig.",
+    /*update_same_version=*/
+    "Das Gerät ist neu gestartet. Ob es die Datei übernommen hat, ist nicht bekannt, weil die Version dieselbe ist.",
     /*update_returned=*/
     "Die neue Firmware ist nicht richtig gestartet. Deshalb läuft wieder die vorherige.",
     /*bins=*/
@@ -430,6 +432,8 @@ constexpr Texts kEnglish = {
     /*update_trial=*/
     "The device is still checking this version, for about half a minute. Please do not unplug it until then.",
     /*update_done=*/"The update is done.",
+    /*update_same_version=*/
+    "The device has restarted. Whether it has taken the file is not known, because the version is the same.",
     /*update_returned=*/
     "The new firmware did not start properly. So the one before is running again.",
     /*bins=*/

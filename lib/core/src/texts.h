@@ -207,6 +207,7 @@ struct Texts {
     const char* update_unclear;
     const char* update_trial;
     const char* update_done;
+    const char* update_same_version;
     const char* update_returned;
 
     BinName bins[kWasteTypeCount - 1];  // by WasteType, kUnknown comes with its own name

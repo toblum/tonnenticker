@@ -387,14 +387,17 @@ async function update(page, picture, device) {
   await picture("returned");
 }
 
-// Between browser and device, so that an answer can get lost: with `drop` those to uploads.
+// Between browser and device, so that something can get lost: with `drop` the answers to uploads, with
+// `swallow` the uploads themselves.
 // Browsers send one again by themselves if its connection has been in use before.
 async function withLosses(device) {
-  const between = { ...device, drop: false };
+  const between = { ...device, drop: false, swallow: false };
   const server = net.createServer((browser) => {
     const onward = net.connect(device.page, "127.0.0.1");
-    let lose = false;
+    let lose = false, swallow = false;
     browser.on("data", (data) => {
+      if (between.swallow && data.includes("POST /update")) swallow = true;
+      if (swallow) return;
       if (between.drop && data.includes("POST /update")) lose = true;
       onward.write(data);
     });
@@ -445,6 +448,17 @@ async function unclear(page, picture, device) {
   await status.getByText("prüft diese Version noch").waitFor();
   await device.powerCycle();
   await status.getByText("Version 1.6.0. Die neue Firmware ist nicht richtig gestartet.").waitFor({ timeout: 20000 });
+
+  // The power fails before the device has the whole file, although the browser has sent it all. The
+  // version before and after is the same, so that proves nothing.
+  await logIn(page, device);
+  device.swallow = true;
+  await send(good);
+  await form.getByText("Wird geprüft").waitFor();
+  await device.powerCycle();
+  await status.getByText("ist nicht bekannt, weil die Version dieselbe ist").waitFor({ timeout: 20000 });
+  await picture("same-version");
+  device.swallow = false;
 
   await logIn(page, device);
   const problem = "Die Anmeldung ist zu Ende.";

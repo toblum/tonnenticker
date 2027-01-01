@@ -67,6 +67,7 @@ constexpr WebText kPageTexts[] = {
     {"suggestions", &Texts::suggestions},
     {"update_damaged", &Texts::update_damaged},
     {"update_done", &Texts::update_done},
+    {"update_same_version", &Texts::update_same_version},
     {"update_hint", &Texts::update_hint},
     {"update_interrupted", &Texts::update_interrupted},
     {"update_no_firmware", &Texts::update_no_firmware},
