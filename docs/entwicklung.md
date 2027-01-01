@@ -103,7 +103,7 @@ python3 scripts/board.py flash dev
 
 `flash` behält die Einstellungen und wiederholt fehlgeschlagene Übertragungen mit niedrigerer Geschwindigkeit.
 
-Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, siehe [ADR 0003](adr/0003-testfunktionen-nur-in-entwicklerversion.md). Ausnahme: `locate()`, `shown_tiles()`, `find_tile()` und `Keyboard::find_key()` liegen ohne diesen Schutz im App-Kern, weil auch die Tests am PC damit Texte und Tasten finden. In der veröffentlichten Firmware ruft sie nichts auf, kein Befehl führt dorthin. `partitions.csv` teilt den Flash auf. Die Aufteilung lässt sich auf ausgelieferten Geräten nur noch per USB ändern, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
+Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, siehe [ADR 0003](adr/0003-testfunktionen-nur-in-entwicklerversion.md). Ausnahme: `locate()`, `shown_tiles()`, `find_tile()` und `Keyboard::find_key()` liegen ohne diesen Schutz im App-Kern, weil auch die Tests am PC damit Texte und Tasten finden. In der veröffentlichten Firmware ruft sie nichts auf, deshalb lässt der Linker sie ganz weg. `partitions.csv` teilt den Flash auf. Die Aufteilung lässt sich auf ausgelieferten Geräten nur noch per USB ändern, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
 
 ## Board bedienen
 

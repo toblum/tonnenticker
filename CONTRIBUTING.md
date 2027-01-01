@@ -87,7 +87,7 @@ Nimm für Tests eine Antwort für eine öffentliche Adresse auf und lege sie in 
 ### Eine Sprache
 
 - `Language` in `texts.h` um die Sprache ergänzen und in `texts.cpp` eine vollständige Tabelle anlegen
-- die Stellen anpassen, die nur zwei Sprachen kennen: `grep -rn 'kEnglish\|"en"' lib/core/src`. Das Kürzel steht in `language_code()`. Dazu gehören die Auswahl beim ersten Start, die Ländernamen, die Tastatur und die Buttons beider Webseiten.
+- die Stellen anpassen, die nur zwei Sprachen kennen: `grep -rn 'kEnglish\|"en"' lib/core/src`. Dazu gehören das Kürzel in `language_code()`, die Auswahl beim ersten Start, die Ländernamen, die Tastatur und die Buttons beider Webseiten.
 - prüfen, ob die Schriften alle Zeichen enthalten. Den Umfang legt `scripts/generate_fonts.sh` fest.
 - die Installationsseite in `web/` übersetzen
 
