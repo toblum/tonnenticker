@@ -50,8 +50,9 @@ Steht auf deinem Board ein **R** oder **N** am Ende, hat es einen anderen oder k
 
 Öffnen sich die Einstellungen oder steht eine Abholung auf „Erledigt“, obwohl niemand das Display berührt hat? Die Ursache kennen wir noch nicht. Vielleicht stört die Stromversorgung oder etwas auf dem Glas. Einen Versuch wert ist:
 
-1. Nimm ein anderes Netzteil und ein anderes Kabel.
-2. Wische das Display mit einem weichen, trockenen Tuch ab.
+1. Klebt noch eine Schutzfolie auf dem Display? Zieh sie ab.
+2. Nimm ein anderes Netzteil und ein anderes Kabel.
+3. Wische das Display mit einem weichen, trockenen Tuch ab.
 
 Hilft das nicht, schreib bitte ein [Issue](https://github.com/toblum/tonnenticker/issues).
 

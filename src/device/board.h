@@ -67,8 +67,8 @@ public:
             config.x_max = 239;
             config.y_min = 0;
             config.y_max = 319;
-            // Not confirmed: 0 to 7 turn or mirror the touch relative to the picture.
-            config.offset_rotation = 0;
+            // The touch sits upside down relative to the panel. 0 to 7 turn or mirror it.
+            config.offset_rotation = 2;
             touch_.config(config);
             panel_.setTouch(&touch_);
         }

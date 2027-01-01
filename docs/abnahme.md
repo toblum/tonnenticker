@@ -28,7 +28,7 @@ for key in address api_key fetch response done today settings language; do pytho
 python3 scripts/board.py log 1 --reset
 ```
 
-Das Display fragt jetzt nach der Sprache.
+Das Display fragt jetzt nach der Sprache. Klebt noch eine Schutzfolie darauf, jetzt abziehen.
 
 ### Testbild
 
@@ -157,7 +157,7 @@ Damit ist die Abnahme fertig. Die Entscheidung über die Veröffentlichung gehö
 - [ ] 30 Sekunden reichen nachts zum Nachsehen, fünf Minuten zum Eingeben eines Passworts.
 - [ ] Router für eine Viertelstunde ausschalten: „WLAN getrennt“ erscheint neben den Terminen und verschwindet von selbst, wenn der Router wieder läuft.
 - [ ] „WLAN ändern“ und zurück: Termine und Verbindung sind noch da.
-- [ ] Mit einem **eigenen USB-Netzteil** statt am Rechner ein paar Tage laufen lassen: Nichts öffnet sich von selbst, und keine Abholung steht ungefragt auf „Erledigt“. Am Rechner meldete der Touch-Chip in den Tests mehrmals Berührungen, obwohl niemand das Display anfasste, einmal 22 in 50 Sekunden. Sie lagen alle auf einem Streifen quer über die Mitte, die Ursache ist offen. Kommt so etwas auch am Netzteil vor, bitte Uhrzeit, Netzteil und Kabel im Ticket notieren.
+- [ ] Mit einem **eigenen USB-Netzteil** statt am Rechner ein paar Tage laufen lassen: Nichts öffnet sich von selbst, und keine Abholung steht ungefragt auf „Erledigt“. Am Rechner meldete der Touch-Chip in den Tests mehrmals Berührungen, obwohl niemand das Display anfasste, einmal 22 in 50 Sekunden. Sie lagen alle auf einem Streifen quer über die Mitte, und auf dem Display klebte noch die Schutzfolie. Ob es daran lag, ist offen. Kommt so etwas auch am Netzteil vor, bitte Uhrzeit, Netzteil und Kabel im Ticket notieren.
 
 ### Andere Handys und Rechner
 
