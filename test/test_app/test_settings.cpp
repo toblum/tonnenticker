@@ -1,6 +1,8 @@
 // Settings: the list at the display and the web page at home.
 
+#include "../support/app_driver.h"
 #include "../support/home.h"
+#include "../support/responses.h"
 
 #include <set>
 

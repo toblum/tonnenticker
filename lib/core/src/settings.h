@@ -10,6 +10,8 @@ namespace tonnenticker {
 
 using BinColors = std::array<uint32_t, kWasteTypeCount>;  // 0xRRGGBB, by WasteType
 
+constexpr int kLeastBrightness = 10;  // percent, so that the way back can be read
+
 constexpr BinColors kDefaultBinColors{
     0x24282E,  // kResidual
     0x47536B,  // kResidualLessFrequent
@@ -34,6 +36,16 @@ struct Settings {
     int reminder_end = 12 * 60;    // on the day of the collection
 
     int led_brightness = 100;  // percent
+
+    // Of the display. The switches are 0 or 1.
+    int auto_brightness = 1;  // follows the light in the room
+    int brightness = 80;      // percent, otherwise
+    int rotated = 0;          // by 180 degrees
+
+    // Display and LED are dark between these times, in minutes since midnight, local time.
+    int night_mode = 0;
+    int night_start = 22 * 60;
+    int night_end = 6 * 60;
 
     BinColors bin_colors = kDefaultBinColors;
     uint32_t hidden_types = 0;  // one bit for each WasteType

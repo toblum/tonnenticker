@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GROUPS = [["setup", "improv"], ["address", "web_server", "wifi_and_reset", "pending_reset"],
-          ["main_screen", "reminder", "settings"], ["fetch", "phone", "update"]]
+          ["main_screen", "reminder", "settings"], ["fetch", "phone", "update", "brightness"]]
 
 
 def run(program, groups):

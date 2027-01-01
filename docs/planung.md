@@ -54,9 +54,16 @@ Pins und Treiber stehen in einer eigenen Board-Definition. Weitere Boards kommen
 
 ### Helligkeit und Nachtmodus
 
-- Der Lichtsensor regelt die Helligkeit. Das ist einstellbar.
+- Der Lichtsensor regelt die Helligkeit, von voll in einem beleuchteten Raum bis etwa ein Achtel im Dunkeln. Sie ändert sich nur, wenn das Licht mehrere Sekunden lang deutlich anders ist, und dann langsam. Schatten, Rauschen und die pulsierende LED bewirken nichts.
+- Wer das abschaltet, wählt eine feste Helligkeit von 10 bis 100 %. Weniger geht nicht, sonst ließe sich die PIN für die Weboberfläche nicht mehr lesen. Die Helligkeit der LED ist davon unabhängig.
 - Der Nachtmodus ist **standardmäßig aus**. Display und LED arbeiten also auch nachts normal.
-- Wer ihn einschaltet, bekommt von 22 bis 6 Uhr ein dunkles Display und eine dunkle LED, auch in der **Rausstell-Phase**. Antippen weckt das Display. Die Zeiten sind einstellbar.
+- Wer ihn einschaltet, bekommt von 22 bis 6 Uhr ein dunkles Display und eine dunkle LED, auch in der **Rausstell-Phase**. Die Zeiten sind einstellbar und gelten nach der Uhr an der Wand, auch bei der Zeitumstellung. Sind beide gleich oder ist die Uhrzeit unbekannt, bleibt es hell.
+- Antippen weckt das Display und löst sonst nichts aus, egal wie lange der Finger bleibt oder ob er zweimal tippt. Es wird 30 Sekunden nach der letzten Berührung wieder dunkel. Die LED bleibt dabei aus.
+- Einstellungen und Einrichtung bleiben auch nachts an, solange jemand damit arbeitet, ob am Display oder am Handy: bis fünf Minuten nach der letzten Eingabe. Änderungen in der Weboberfläche halten ein helles Display an, wecken ein dunkles aber nicht, denn daneben schläft vielleicht jemand. Nur ein Update der Firmware macht es hell, weil dabei der Stecker drin bleiben muss.
+
+### Drehung
+
+- In der Weboberfläche lässt sich das Bild um 180° drehen, damit das Kabel zur passenden Seite herauskommt. Touch dreht sich mit. Das gilt sofort und bleibt nach einem Neustart.
 
 ### Ausfälle und Jahreswechsel
 
@@ -119,8 +126,8 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 
 ### Weboberfläche
 
-- Sie bleibt im Heimnetz unter `http://tonnenticker.local` erreichbar, sonst unter der IP-Adresse. Beides steht am Display in den Einstellungen. Dorthin führt ein Tipp auf eine freie Stelle der Hauptansicht, das Zahnrad oben rechts weist darauf hin.
-- Einstellbar sind Adresse, Sprache, **Rausstell-Phase**, Helligkeit der LED, Farbe und Sichtbarkeit jeder **Abfallart** und der API-Key. Alles gilt sofort und übersteht einen Neustart. Bei einer Abfallart, die das Gerät nicht kennt, gelten Farbe und Sichtbarkeit für alle unbekannten zusammen.
+- Sie bleibt im Heimnetz unter `http://tonnenticker.local` erreichbar, sonst unter der IP-Adresse. Beides steht am Display in den [Einstellungen](#einstellungen-am-display).
+- Einstellbar sind Adresse, Sprache, **Rausstell-Phase**, Helligkeit von Display und LED, Nachtmodus, Drehung, Farbe und Sichtbarkeit jeder **Abfallart** und der API-Key. Alles gilt sofort und übersteht einen Neustart. Bei einer Abfallart, die das Gerät nicht kennt, gelten Farbe und Sichtbarkeit für alle unbekannten zusammen.
 - Eine neue Adresse und ein neuer API-Key ersetzen die bisherigen erst, wenn binable sie angenommen hat. Lehnt binable einen gespeicherten Key später ab, steht das ebenfalls auf der Seite.
 - WLAN-Passwort und API-Key gibt sie nie wieder aus, nur ob ein Key eingetragen ist.
 

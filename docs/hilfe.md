@@ -4,6 +4,7 @@
 - [Die Installation schlägt fehl](#die-installation-schlägt-fehl)
 - [Das Display bleibt dunkel oder zeigt Unsinn](#das-display-bleibt-dunkel-oder-zeigt-unsinn)
 - [Das Display reagiert nicht auf Berührungen](#das-display-reagiert-nicht-auf-berührungen)
+- [Etwas öffnet sich von selbst](#etwas-öffnet-sich-von-selbst)
 - [Mein WLAN fehlt oder verbindet nicht](#mein-wlan-fehlt-oder-verbindet-nicht)
 - [Die Seite am Handy öffnet sich nicht](#die-seite-am-handy-öffnet-sich-nicht)
 - [Meine Adresse wird nicht gefunden](#meine-adresse-wird-nicht-gefunden)
@@ -44,6 +45,15 @@ Steht dort „Speicher nicht lesbar“, ziehe den Stecker und stecke ihn neu ein
 ## Das Display reagiert nicht auf Berührungen
 
 Steht auf deinem Board ein **R** oder **N** am Ende, hat es einen anderen oder keinen Touch. Der Tonnenticker läuft nur auf der Variante mit **C**.
+
+## Etwas öffnet sich von selbst
+
+Öffnen sich die Einstellungen oder steht eine Abholung auf „Erledigt“, obwohl niemand das Display berührt hat? Die Ursache kennen wir noch nicht. Vielleicht stört die Stromversorgung oder etwas auf dem Glas. Einen Versuch wert ist:
+
+1. Nimm ein anderes Netzteil und ein anderes Kabel.
+2. Wische das Display mit einem weichen, trockenen Tuch ab.
+
+Hilft das nicht, schreib bitte ein [Issue](https://github.com/toblum/tonnenticker/issues).
 
 ## Mein WLAN fehlt oder verbindet nicht
 

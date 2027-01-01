@@ -181,6 +181,91 @@ async function changes(page, picture, device) {
   await key.getByText("There is no key").waitFor();
 }
 
+// Brightness, night mode and rotation, only with the keyboard.
+async function display(page, picture, device) {
+  const { reach } = keyboardOf(page);
+  const form = page.locator("#display");
+  const lit = async (level) => {
+    for (let i = 0; i < 30; ++i, await sleep(100)) if (await device.backlight() === level) return;
+    assert.fail(`backlight ${await device.backlight()} instead of ${level}`);
+  };
+  const toggle = async (label) => {
+    await reach(label);
+    await page.keyboard.press("Space");
+  };
+  await logIn(page, device);
+  await lit(255);
+  assert.ok(await page.getByLabel("Helligkeit folgt dem Raumlicht").isChecked());
+  assert.ok(!await page.getByLabel("Nachtmodus").isChecked());
+  assert.ok(await page.getByLabel("Feste Helligkeit").isHidden());
+  assert.ok(await page.getByLabel("Dunkel ab").isHidden());
+  await picture("standard");
+
+  await toggle("Helligkeit folgt dem Raumlicht");
+  await reach("Feste Helligkeit");
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator("#brightness-percent").textContent(), "10 %");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const before = await device.picture();
+  await toggle("Bild um 180° drehen");
+  await page.keyboard.press("Enter");
+  await saved(page, "display");
+  await lit(51);
+  await sleep(300);
+  assert.ok(!before.equals(await device.picture()));
+
+  // From 11:00 to 11:00 is no night, from 10:59 on it is.
+  await toggle("Nachtmodus");
+  assert.equal(await page.getByLabel("Dunkel ab").inputValue(), "22:00");
+  assert.equal(await page.getByLabel("Wieder hell ab").inputValue(), "06:00");
+  await page.getByLabel("Dunkel ab").fill("");
+  let requests = 0;
+  const count = () => ++requests;
+  page.on("request", count);
+  await page.keyboard.press("Enter");
+  await sleep(300);
+  assert.equal(requests, 0); // an empty time stops the form
+  page.off("request", count);
+  await page.getByLabel("Dunkel ab").fill("10:59");
+  await page.getByLabel("Wieder hell ab").fill("12:30");
+  await picture("all-of-it");
+  await page.keyboard.press("Enter");
+  await saved(page, "display");
+  // The page knows what it has saved, without asking again.
+  await page.getByLabel("Dunkel ab").fill("");
+  await toggle("Nachtmodus");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => $("night_start").value === "10:59");
+  await saved(page, "display");
+  await toggle("Nachtmodus");
+  await page.keyboard.press("Enter");
+  await saved(page, "display");
+  await page.reload();
+  await form.waitFor();
+  assert.ok(!await page.getByLabel("Helligkeit folgt dem Raumlicht").isChecked());
+  assert.equal(await page.getByLabel("Feste Helligkeit").inputValue(), "20");
+  assert.ok(await page.getByLabel("Bild um 180° drehen").isChecked());
+  assert.equal(await page.getByLabel("Dunkel ab").inputValue(), "10:59");
+
+  // An empty time does not matter without the night mode.
+  await page.getByLabel("Dunkel ab").fill("");
+  await toggle("Nachtmodus");
+  await toggle("Bild um 180° drehen");
+  await page.keyboard.press("Enter");
+  await saved(page, "display");
+  assert.equal(await page.evaluate(() => settings.night_start), "10:59");
+  assert.equal(await page.locator("#night_start").inputValue(), "10:59");
+
+  await page.getByRole("button", { name: "English" }).click();
+  await page.getByLabel("Fixed brightness").waitFor();
+  await page.getByLabel("Night mode").check();
+  for (const box of await page.locator("#display input[type=checkbox]").all()) {
+    assert.equal((await box.boundingBox()).width, 24); // also next to a long text
+  }
+  await picture("english");
+}
+
 // The address leads to some other server, or the device has started again.
 async function elsewhere(page, picture, device) {
   await logIn(page, device);
@@ -468,4 +553,4 @@ async function unclear(page, picture, device) {
 }
 
 await finish(open("update", update), open("unclear", unclear, 0, withLosses), open("de", keyboard), open("en", changes), open("elsewhere", elsewhere),
-  open("two", twoBrowsers), open("restart", restart, port));
+  open("two", twoBrowsers), open("display", display), open("restart", restart, port));

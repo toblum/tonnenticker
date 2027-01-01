@@ -36,6 +36,7 @@ bool PcPlatform::load(const char* key, const Receiver& receiver) {
 }
 
 bool PcPlatform::save(const char* key, std::string_view value) {
+    ++writes_;
     if (storage_broken_ || (writes_left_ && (*writes_left_)-- <= 0)) return false;
     if (failing_write_ >= 0 && failing_write_-- == 0) return false;
     stored_[key] = value;
@@ -190,7 +191,8 @@ std::optional<HttpResult> PcPlatform::poll_http(const Receiver& receiver) {
 void PcPlatform::draw(const Area& area, const uint16_t* pixels) {
     for (int row = 0; row < area.height; ++row) {
         for (int column = 0; column < area.width; ++column) {
-            pixels_.at((area.y + row) * kScreenWidth + area.x + column) = *pixels++;
+            const Point point = on_glass({area.x + column, area.y + row});
+            pixels_.at(point.y * kScreenWidth + point.x) = *pixels++;
         }
     }
     ++revision_;

@@ -181,7 +181,7 @@ public:
     // Moves the finger evenly in half a second.
     void drag(Point from, Point to) {
         for (int i = 0; i <= 10; ++i) {
-            platform.press({from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10});
+            press(Point{from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10});
             run_for(50);
         }
         platform.release();
@@ -193,9 +193,12 @@ public:
         const std::optional<lv_point_t> found = locate(text);
         TEST_ASSERT_TRUE_MESSAGE(found, ("Nothing to press: " + text).c_str());
         const Point point{found->x, found->y};
-        platform.press(point);
+        press(point);
         return point;
     }
+
+    // Where in the picture, also if that is upside down on the glass.
+    void press(Point point) { platform.press(platform.on_glass(point)); }
 
     void hold(const std::string& text, uint32_t ms) {
         press(text);
@@ -215,7 +218,7 @@ public:
     }
 
     void tap(Point point) {
-        platform.press(point);
+        press(point);
         run_for(100);
         platform.release();
         run_for(300);
@@ -302,9 +305,13 @@ private:
         if (area.x1 < 0 || area.y1 < 0 || area.x2 >= kScreenWidth || area.y2 >= kScreenHeight) {
             return false;
         }
+        const auto pixel = [this](int x, int y) {
+            const Point point = platform.on_glass({x, y});
+            return platform.pixel(point.x, point.y);
+        };
         for (int y = area.y1; y <= area.y2; ++y) {
             for (int x = area.x1; x <= area.x2; ++x) {
-                if (platform.pixel(x, y) != platform.pixel(area.x1, area.y1)) return true;
+                if (pixel(x, y) != pixel(area.x1, area.y1)) return true;
             }
         }
         return false;

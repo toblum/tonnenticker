@@ -250,6 +250,19 @@ static void test_a_damaged_file_leaves_everything_as_it_is() {
     assert_contains(app.state(), "\"version\":\"unreleased\",\"trial\":false,\"returned\":false");
 }
 
+static void test_an_update_lights_the_display_at_night() {
+    Settings settings;
+    settings.night_mode = 1;
+    Browser app("de", utc(2027, 1, 4, 23, 0), settings);
+    app.log_in();
+    app.pass_seconds(40);
+    TEST_ASSERT_EQUAL(0, app.platform.backlight());
+    app.upload(build_image());
+    app.run_for(500);
+    TEST_ASSERT_EQUAL(255, app.platform.backlight());
+    ASSERT_SHOWS(app, "Neustart");
+}
+
 static void test_an_interrupted_update_leaves_everything_as_it_is() {
     Browser app;
     const std::string image = build_image();
@@ -506,6 +519,7 @@ void run_update_tests() {
     RUN_TEST(test_only_with_a_login_from_the_own_page_and_as_a_file);
     RUN_TEST(test_what_does_not_fit_is_refused_before_anything_is_written);
     RUN_TEST(test_a_damaged_file_leaves_everything_as_it_is);
+    RUN_TEST(test_an_update_lights_the_display_at_night);
     RUN_TEST(test_only_the_same_upload_gets_the_same_answer_again);
     RUN_TEST(test_an_interrupted_update_leaves_everything_as_it_is);
     RUN_TEST(test_a_firmware_that_does_not_start_properly_gives_way_to_the_one_before);

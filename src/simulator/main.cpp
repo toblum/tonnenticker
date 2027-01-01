@@ -215,7 +215,10 @@ private:
     WebResponse answer(const WebRequest& request) {
         const std::string route = request.method + " " + request.target;
         if (route == "GET /") return {200, "Content-Type: text/html; charset=utf-8\r\n", kPage};
-        if (route == "GET /revision") return {200, kNoStore, std::to_string(platform_.revision())};
+        if (route == "GET /revision") {
+            return {200, kNoStore, std::to_string(platform_.revision()) + " " +
+                                       std::to_string(platform_.backlight())};
+        }
         if (route == "GET /screen.png") {
             return {200, "Content-Type: image/png\r\nCache-Control: no-store\r\n", platform_.png()};
         }
@@ -223,6 +226,10 @@ private:
             std::string texts;
             add_texts(lv_screen_active(), texts);
             return {200, kNoStore, texts};
+        }
+        if (int light = 0; std::sscanf(route.c_str(), "POST /light?value=%d", &light) == 1) {
+            platform_.set_light(light);
+            return {204};
         }
         if (route == "POST /power-cycle") {
             power_cycle();

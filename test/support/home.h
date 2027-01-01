@@ -24,8 +24,9 @@ inline const Point kFreeSpot{160, 60};
 
 // Set up and at the main screen, online.
 struct Home : AppDriver {
-    explicit Home(const std::string& language = "de", std::time_t now = kNow)
-        : AppDriver(now, bremen(), language) {
+    explicit Home(const std::string& language = "de", std::time_t now = kNow,
+                  const Settings& settings = {})
+        : AppDriver(now, bremen(), language, settings) {
         platform.set_random(20261231);
         platform.set_networks({{"Beispielnetz", "example-pass"}});
         platform.store_wifi("Beispielnetz");

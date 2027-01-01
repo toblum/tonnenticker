@@ -18,8 +18,6 @@ constexpr int kDnsPort = 53;
 // A task that keeps a core busy for this long is stuck, and the board restarts. The default of 5 s is
 // about what it takes to check certificates with elliptic curves, like those of OpenPLZ.
 constexpr uint32_t kLongestWorkMs = 20000;
-// After so long without an answer from the touch chip the finger counts as lifted.
-constexpr uint32_t kLongestSilenceMs = 20000;
 
 // Neither the settings nor the language can be read at this moment, and LVGL does not run yet.
 void show_storage_failure(Display& display) {
@@ -52,8 +50,9 @@ void DevicePlatform::begin() {
     firmware_.begin();
 
     display_.init();
+    display_.setBrightness(0);  // the app turns it on, at night not brighter than necessary
     display_.setRotation(Display::kLandscape);
-    display_.setBrightness(255);
+    display_.clear();
 
     wifi_.begin();
     NetworkClock::begin();
@@ -171,24 +170,34 @@ bool DevicePlatform::start_http(const HttpRequest& request) {
 
 Touch DevicePlatform::touch() {
 #ifdef TONNENTICKER_DEV
-    if (simulated_touch_) return *simulated_touch_;
+    if (simulated_touch_) {
+        // Through the same conversion as the touch chip, which counts in portrait
+        lgfx::touch_point_t raw;
+        raw.x = kScreenHeight - 1 - simulated_touch_->point.y;
+        raw.y = simulated_touch_->point.x;
+        display_.convertRawXY(&raw);
+        return {simulated_touch_->finger, {raw.x, raw.y}};
+    }
 #endif
     int32_t x = 0;
     int32_t y = 0;
     const bool touched = display_.getTouch(&x, &y);
     if (!touched) {
         // The driver also says so when it could not ask. Only a count of zero means that the finger
-        // has left, unless the chip has been silent for long.
-        const bool unknown = touched_ && millis() - touched_at_ms_ < kLongestSilenceMs &&
-                             display_.count_fingers() != 0;
-        if (unknown) return {Touch::Finger::kUnknown};
+        // has left, however long the chip is silent.
+        if (touched_ && display_.count_fingers() != 0) return {Touch::Finger::kUnknown};
+#ifdef TONNENTICKER_DEV
+        if (report_touches_ && touched_) {
+            Serial.printf("Touch ended after %lu ms\n", static_cast<unsigned long>(millis() - touched_at_ms_));
+        }
+#endif
         touched_ = false;
         return {};
     }
 #ifdef TONNENTICKER_DEV
     if (report_touches_ && !touched_) Serial.printf("Touch: %ld %ld\n", x, y);
+    if (!touched_) touched_at_ms_ = millis();
 #endif
-    touched_at_ms_ = millis();
     touched_ = true;
     return {Touch::Finger::kThere, {constrain(static_cast<int>(x), 0, kScreenWidth - 1),
                                     constrain(static_cast<int>(y), 0, kScreenHeight - 1)}};
@@ -198,6 +207,23 @@ void DevicePlatform::draw(const Area& area, const uint16_t* pixels) {
     // rgb565_t is native-endian; LovyanGFX swaps the bytes for the panel.
     display_.pushImage(area.x, area.y, area.width, area.height,
                        reinterpret_cast<const lgfx::rgb565_t*>(pixels));
+}
+
+void DevicePlatform::set_rotated(bool rotated) {
+    display_.setRotation(rotated ? (Display::kLandscape + 2) % 4 : Display::kLandscape);
+}
+
+void DevicePlatform::set_backlight(int level) { display_.setBrightness(level); }
+
+int DevicePlatform::light() {
+#ifdef TONNENTICKER_DEV
+    if (simulated_light_) return *simulated_light_;
+#endif
+    // Single readings are noisy.
+    constexpr int kReadings = 8;
+    int sum = 0;
+    for (int i = 0; i < kReadings; ++i) sum += analogRead(kLightSensorPin);
+    return sum / kReadings;
 }
 
 void DevicePlatform::set_led(Color color) {
@@ -219,8 +245,6 @@ void DevicePlatform::write_usb(std::string_view data) {
     Serial.write(reinterpret_cast<const uint8_t*>(data.data()), data.size());
 }
 
-int DevicePlatform::light() { return analogRead(kLightSensorPin); }
-
 #ifdef TONNENTICKER_DEV
 void DevicePlatform::serve_also_at(const std::string& address, int web_port, int dns_port) {
     other_web_server_.reset();
@@ -234,8 +258,13 @@ Color DevicePlatform::led() {
     return {read(kLedRedPin), read(kLedGreenPin), read(kLedBluePin)};
 }
 
+int DevicePlatform::backlight() { return (ledcRead(kBacklightPin) * 255 + 256) / 512; }
+
 void DevicePlatform::read_row(int y, uint16_t* pixels) {
+    const int rotation = display_.getRotation();
+    display_.setRotation(Display::kLandscape);
     display_.readRect(0, y, kScreenWidth, 1, reinterpret_cast<lgfx::rgb565_t*>(pixels));
+    display_.setRotation(rotation);
 }
 #endif
 

@@ -21,7 +21,9 @@ Nach dem Build lässt er sich auch direkt starten, zum Beispiel mit vorgegebener
 
 Die Webseite des Geräts selbst liegt am nächsten Port, <http://localhost:8081>: die Einstellungen, für ein neues Gerät nach „Per Handy einrichten“ die Seite für das Handy. Als API-Key ist nur `example-key` richtig.
 
-Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release`, `GET /screen.png` und `GET /texts` für alle Texte am Display.
+Der Regler unter dem Bild stellt das Raumlicht ein, das Bild wird nach einigen Sekunden dunkler. Ist es im Browser gedreht, steht es im Simulator auf dem Kopf, wie bei einem Gerät, das niemand umdreht. Klicks wirken dort, wo man etwas sieht.
+
+Ohne Browser geht es über HTTP: `POST /touch?x=160&y=200`, `POST /release`, `POST /light?value=4000`, `GET /revision` für Bildnummer und Beleuchtung, `GET /screen.png` und `GET /texts` für alle Texte am Display.
 
 `pio test` startet so viele Compiler, wie der Rechner Kerne hat. Reicht der Arbeitsspeicher dafür nicht, dauert der Build zehnmal so lange. Dann hilft `export PYTHON_CPU_COUNT=3`.
 
@@ -119,6 +121,7 @@ python3 scripts/board.py wifi SSID_DATEI PASSWORT_DATEI
 python3 scripts/board.py forget-wifi           # WLAN-Daten löschen
 python3 scripts/board.py fetch https://openplzapi.org/de/Localities?postalCode=28195
 python3 scripts/board.py led 255 0 0
+python3 scripts/board.py light 4000            # Dunkelheit vortäuschen, 0 ist hell, ohne Zahl zählt der Sensor
 python3 scripts/board.py outage on             # WLAN verschwindet, mit off taucht es wieder auf
 python3 scripts/board.py time 1799168400       # Uhr stellen, UTC in Sekunden, 0 heißt unbekannt
 python3 scripts/board.py save address a.json   # Adresse speichern, siehe unten
@@ -127,6 +130,7 @@ python3 scripts/board.py save done             # ohne Datei: Wert löschen
 python3 scripts/board.py pattern               # Testbild, bis zum Neustart
 ```
 
+- Screenshot und `tap` rechnen vom Glas aus. Ein gedrehtes Bild steht im Screenshot auf dem Kopf, wie im Simulator.
 - Den Anschluss findet das Skript selbst. Bei mehreren Boards hilft `--port` oder `TONNENTICKER_PORT`.
 - Der Screenshot kommt aus dem Bildspeicher des Displays. Er zeigt, was angekommen ist, aber nicht, wie das Glas die Farben darstellt.
 - Jede Anfrage und jede Antwort trägt eine Prüfsumme und wird bei Verlust bis zu fünfmal wiederholt. Eine Prüfsumme über das ganze Bild erkennt, ob es sich beim Auslesen geändert hat.
@@ -144,6 +148,14 @@ Der Kurztest vergleicht das Board Pixel für Pixel mit dem Simulator und stört 
 ```sh
 pio run -e simulator -e dev
 python3 scripts/board.py flash dev && python3 test/board_test.py
+```
+
+### Helligkeit, Nachtmodus und Drehung
+
+`test/brightness_test.py` täuscht Raumlicht und Finger vor und liest den Pin der Beleuchtung und den Bildspeicher aus. Außerdem nennt es, was der echte Sensor gerade misst. Es löscht Adresse, Termine und Einstellungen:
+
+```sh
+python3 test/brightness_test.py     # etwa eineinhalb Minuten
 ```
 
 ### Einrichtung durchspielen
@@ -285,6 +297,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/text_input.h` | Eingabe einer Textzeile mit Bildschirmtastatur (`keyboard.cpp`) |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
+| `lib/core/src/backlight.cpp` | Helligkeit des Displays nach Raumlicht, Beginn und Ende der Nacht |
 | `lib/core/src/led_signal.cpp` | Farbe und Pulsieren der LED |
 | `lib/core/src/packed_image.cpp` | zeichnet die komprimierten Bilder zeilenweise |
 | `lib/core/src/texts.cpp` | alle sichtbaren Texte auf Deutsch und Englisch |
@@ -314,6 +327,11 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Die Zeitzonen stammen aus der letzten Zeile der Dateien in der [Zeitzonen-Datenbank](https://www.iana.org/time-zones). Ändert ein Land seine Regeln, muss `countries.cpp` angepasst werden. `scripts/check_time_zones.py` vergleicht beides.
 - Eine neue Adresse löscht zuerst Termine, Abrufzeit und „erledigt“ der alten und wird dann samt Zeitzone in einem Stück gespeichert. So passt auch nach einem Stromausfall mittendrin alles zusammen. `cut_power_after()` und `fail_write()` in `pc_platform.h` prüfen jeden einzelnen Schreibvorgang.
 - Einstellungen liegen zusammen unter dem Schlüssel `settings`, eine pro Zeile. Unbekannte und beschädigte Zeilen überspringt das Gerät, so schadet auch eine ältere Firmware nicht.
+- Der Lichtsensor zeigt bei Tageslicht und in der Nähe einer Lampe genau 0, weil der Wandler Spannungen unter etwa 0,14 V nicht messen kann. 0 heißt also sehr hell und nicht defekt.
+- Der Sensor sieht auch das Display selbst und die LED. In einem schummrigen Raum fiel der Messwert von 790 auf 390, als das Display von der geringsten auf volle Helligkeit ging, und von 580 auf 260 mit weißer LED. Heller macht also noch etwas heller, pendelt sich aber ein. Messungen zählen deshalb nur, solange die LED aus oder fast aus ist, also zwischen zwei Pulsen, auch bei mehreren Farben. Die Helligkeit ändert sich nur, wenn alle Messungen von mindestens vier Sekunden und, solange die LED pulsiert, von mehr als einer Pause in dieselbe Richtung weisen. Helligkeit und Messwerte werden nie gespeichert.
+- Eine Berührung beginnt erst, wenn zwei Abfragen hintereinander einen Finger an fast derselben Stelle sehen. Ein einzelner Fehlgriff des Touch-Chips löst also nichts aus und weckt auch das Display nicht.
+- Lehnt der Router das Board ab, versucht es `wifi_connection.cpp` viermal nach je 3 Sekunden, danach alle 10 Sekunden, bei offenem Hotspot jede Minute. Nach einer Verbindung zählt es neu. Lässt der Router das Board herein, gibt ihm aber 15 Sekunden lang keine Adresse, meldet es sich ab und versucht es noch einmal. Direkt nach einem Neustart sind ein bis zwei Ablehnungen trotz richtigem Passwort normal.
+- Nur null gelesene Finger beweisen, dass niemand das Display berührt, egal wie lange der Touch-Chip schweigt. Nach 20 Sekunden ohne Antwort lässt die App einen gedrückten Button los, ohne ihn auszulösen, und beachtet Berührungen erst wieder, wenn der Chip null Finger gemeldet hat.
 - Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
 - `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
 - Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen und zwei weitere, die nur auf das Ende eines Abrufs warten, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.

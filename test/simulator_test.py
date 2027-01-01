@@ -111,6 +111,20 @@ class SimulatorTest(unittest.TestCase):
         self.assertTrue(new != dates)
         self.assertTrue(new == self.screen())
 
+    def test_shows_how_bright_the_display_is(self):
+        self.start()
+
+        def backlight():
+            return int(self.request("GET", "/revision")[1].split()[1])
+
+        time.sleep(0.5)
+        self.assertEqual(255, backlight())
+        self.assertEqual(204, self.request("POST", "/light?value=4000")[0].status)
+        deadline = time.monotonic() + 12  # only light that lasts counts
+        while backlight() == 255:
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.2)
+
     def test_an_idle_connection_does_not_block_others(self):
         idle = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         idle.connect()

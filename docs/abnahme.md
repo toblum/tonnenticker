@@ -44,7 +44,7 @@ Das Display fragt jetzt nach der Sprache.
 
 ### Touch und Tastatur
 
-`python3 scripts/board.py touch-test` zeigt zu jeder Berührung die erkannte Stelle, zum Beispiel `Touch: 12 8`. Strg+C beendet den Test. Nur hier meldet das Board Berührungen, denn daraus ließe sich ein Passwort ablesen.
+`python3 scripts/board.py touch-test` zeigt zu jeder Berührung die erkannte Stelle, zum Beispiel `Touch: 12 8`, und nach dem Loslassen die Dauer. Strg+C beendet den Test. Nur hier meldet das Board Berührungen, denn daraus ließe sich ein Passwort ablesen.
 
 - [ ] Oben links ergibt Werte nahe `0 0`, unten rechts nahe `319 239`.
   - Gedreht oder gespiegelt: `config.offset_rotation` beim Touch ändern, `2` dreht um 180°, ab `4` ist gespiegelt
@@ -84,7 +84,7 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 - [ ] Mit abgedecktem Sensor steigt der Wert deutlich. Beide Werte notieren. Bleibt er auch im Dunkeln bei 0, ist der Sensor defekt.
 - [ ] Mit einer Hand auf dem Sensor wird das Display nach spätestens zehn Sekunden langsam dunkler, ohne Hand wieder hell. Es flackert dabei nicht.
 
-Die Erinnerung von eben stehen lassen, damit die LED pulsiert, und das Licht ausschalten. In einem wirklich dunklen Raum hat das noch niemand gemessen, `info` nennt dazu `light` und `backlight`:
+Die Erinnerung von eben stehen lassen, damit die LED pulsiert, und das Licht ausschalten. Gemessen ist bisher Tageslicht (0), ein beleuchteter Raum (50 bis 90) und ein schummriger (390 bis 790, je nach Helligkeit des Displays), aber kein wirklich dunkler. `info` nennt dazu `light` und `backlight` von 0 bis 255:
 
 - [ ] Nach spätestens zehn Sekunden wird das Display langsam dunkler. Weder Display noch LED blenden, und das Display bleibt lesbar.
   - Display zu hell: `kDarkRoom` in `lib/core/src/backlight.cpp` auf den im Dunkeln gemessenen Wert senken, am Ende zu hell oder zu dunkel: `kDimmest`
@@ -157,7 +157,7 @@ Damit ist die Abnahme fertig. Die Entscheidung über die Veröffentlichung gehö
 - [ ] 30 Sekunden reichen nachts zum Nachsehen, fünf Minuten zum Eingeben eines Passworts.
 - [ ] Router für eine Viertelstunde ausschalten: „WLAN getrennt“ erscheint neben den Terminen und verschwindet von selbst, wenn der Router wieder läuft.
 - [ ] „WLAN ändern“ und zurück: Termine und Verbindung sind noch da.
-- [ ] Ein paar Tage laufen lassen: Nichts öffnet sich von selbst. In den Tests kam einmal eine Berührung ohne bekannten Grund vor.
+- [ ] Mit einem **eigenen USB-Netzteil** statt am Rechner ein paar Tage laufen lassen: Nichts öffnet sich von selbst, und keine Abholung steht ungefragt auf „Erledigt“. Am Rechner meldete der Touch-Chip in den Tests mehrmals Berührungen, obwohl niemand das Display anfasste, einmal 22 in 50 Sekunden. Sie lagen alle auf einem Streifen quer über die Mitte, die Ursache ist offen. Kommt so etwas auch am Netzteil vor, bitte Uhrzeit, Netzteil und Kabel im Ticket notieren.
 
 ### Andere Handys und Rechner
 

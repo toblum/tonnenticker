@@ -34,8 +34,11 @@ public:
     void set_storage_broken(bool broken) { storage_broken_ = broken; }
     // The first `writes` still work, then none does until the next power_cycle(), as if the power had gone.
     void cut_power_after(int writes) { writes_left_ = writes; }
+    // How often something has been stored
+    int writes() const { return writes_; }
     // Only this one of the next writes fails, 0 is the first.
     void fail_write(int number) { failing_write_ = number; }
+    // Where on the glass, which does not turn with the picture.
     void press(Point point) { touch_ = {Touch::Finger::kThere, point}; }
     void release() { touch_ = {}; }
     // The touch chip does not answer until the next press() or release().
@@ -50,6 +53,8 @@ public:
     using Server = std::function<Answer(const HttpRequest&)>;
     void set_server(Server server) { server_ = std::move(server); }
     void set_answer_time(uint32_t ms) { answer_time_ms_ = ms; }
+    // What the sensor sees, see Platform::light().
+    void set_light(int light) { light_ = light; }
     // Whatever networks there are
     void set_online(bool online) { online_ = online; }
     // Comes next, then others.
@@ -97,12 +102,19 @@ public:
     std::optional<WebResponse> receive_web() { return std::exchange(web_response_, std::nullopt); }
 
     Color led() const { return led_; }
+    int looks_at_touch() const { return looks_at_touch_; }
+    int backlight() const { return backlight_; }
+    bool rotated() const { return rotated_; }
+    // From the picture to the glass, or back
+    Point on_glass(Point point) const {
+        return rotated_ ? Point{kScreenWidth - 1 - point.x, kScreenHeight - 1 - point.y} : point;
+    }
 
     // The other end of the USB cable
     void send_usb(const std::string& data) { usb_input_ += data; }
     std::string receive_usb() { return std::exchange(usb_output_, {}); }
 
-    // Screen content
+    // Screen content, from the top left corner of the glass. A picture that is turned is upside down here.
     uint16_t pixel(int x, int y) const { return pixels_[y * kScreenWidth + x]; }
     uint32_t revision() const { return revision_; }  // changes with every draw
     std::string png() const;
@@ -115,6 +127,9 @@ public:
     bool save(const char* key, std::string_view value) override;
     bool factory_reset() override;
     void set_led(Color color) override { led_ = color; }
+    void set_rotated(bool rotated) override { rotated_ = rotated; }
+    void set_backlight(int level) override { backlight_ = level; }
+    int light() override { return light_; }
     uint32_t random() override { return std::exchange(random_, random_ * 1664525 + 1013904223); }
     bool online() override { return online_.value_or(find_network(stored_ssid_) != nullptr); }
     void start_wifi_scan() override { scan_ends_at_ms_ = uptime_ms_ + kScanMs; }
@@ -138,7 +153,10 @@ public:
     }
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
-    Touch touch() override { return touch_; }
+    Touch touch() override {
+        ++looks_at_touch_;
+        return {touch_.finger, on_glass(touch_.point)};
+    }
     void draw(const Area& area, const uint16_t* pixels) override;
     Firmware firmware() override { return firmware_; }
     void confirm_firmware() override { firmware_.state = Firmware::State::kProven; }
@@ -168,6 +186,7 @@ private:
     bool reset_ = false;
     std::optional<int> writes_left_;
     int failing_write_ = -1;
+    int writes_ = 0;
     std::vector<PcNetwork> networks_;
     std::string stored_ssid_;
     std::optional<uint64_t> scan_ends_at_ms_;
@@ -200,6 +219,10 @@ private:
     std::optional<WebRequest> web_request_;
     std::optional<WebResponse> web_response_;
     Touch touch_;
+    int looks_at_touch_ = 0;
+    bool rotated_ = false;
+    int light_ = 0;
+    int backlight_ = 0;
     std::string usb_input_;
     std::string usb_output_;
     Color led_{};

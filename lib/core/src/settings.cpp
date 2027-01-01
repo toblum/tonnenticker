@@ -14,10 +14,17 @@ constexpr struct {
     std::string_view name;
     int Settings::*value;
     int most;
+    int least = 0;
 } kNumbers[] = {
     {"reminder_start", &Settings::reminder_start, 24 * 60},
     {"reminder_end", &Settings::reminder_end, 24 * 60},
     {"led_brightness", &Settings::led_brightness, 100},
+    {"auto_brightness", &Settings::auto_brightness, 1},
+    {"brightness", &Settings::brightness, 100, kLeastBrightness},
+    {"rotated", &Settings::rotated, 1},
+    {"night_mode", &Settings::night_mode, 1},
+    {"night_start", &Settings::night_start, 24 * 60 - 1},
+    {"night_end", &Settings::night_end, 24 * 60 - 1},
 };
 
 // Takes a number and the space after it, if any, off the front. -1 if there is none.
@@ -38,7 +45,7 @@ void read_line(Settings& settings, std::string_view line) {
     for (const auto& number : kNumbers) {
         if (name != number.name) continue;
         const int value = take_number(line);
-        if (value >= 0 && value <= number.most) settings.*number.value = value;
+        if (value >= number.least && value <= number.most) settings.*number.value = value;
     }
     if (name != "color" && name != "hidden") return;
     const int type = take_number(line);
