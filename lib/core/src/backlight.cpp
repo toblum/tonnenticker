@@ -65,8 +65,9 @@ void Backlight::look_at_room(const Color& led) {
     }
     if (looks_ < kLooks || counted_ < kCounted) return;
     const int tolerance = room_level_ / 8;
-    if (least_ > room_level_ + tolerance) room_level_ = least_;
-    if (most_ < room_level_ - tolerance) room_level_ = most_;
+    // The last step to either end may be smaller. Nothing beyond it can lead back and forth.
+    if (least_ > room_level_ + tolerance || least_ == kFull) room_level_ = least_;
+    if (most_ < room_level_ - tolerance || most_ == kDimmest) room_level_ = most_;
     least_ = kFull;
     most_ = 0;
     looks_ = 0;

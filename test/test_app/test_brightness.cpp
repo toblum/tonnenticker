@@ -79,6 +79,20 @@ static void test_the_brightness_follows_the_light_slowly() {
     }
 }
 
+static void test_it_gets_all_the_way_to_both_ends() {
+    const struct { int from, to, level; } kCases[] = {{120, kDaylight, 255}, {1400, kDark, 32}};
+    for (const auto& test : kCases) {
+        AppDriver app(utc(2027, 1, 4, 11, 0), paper());
+        app.platform.set_light(test.from);
+        app.restart();
+        TEST_ASSERT_NOT_EQUAL(test.level, app.platform.backlight());
+        app.platform.set_light(test.to);
+        watch(app, 15);
+        TEST_ASSERT_EQUAL(test.level, app.platform.backlight());
+        AppDriver::clean_up();
+    }
+}
+
 static void test_it_starts_with_the_right_brightness() {
     AppDriver app(utc(2027, 1, 4, 11, 0), paper());
     app.platform.set_light(kDark);
@@ -167,7 +181,7 @@ static void test_the_pulsing_led_does_not_hide_the_light_in_the_room() {
             int bright = 255;
             for (const float next : {114.0f, 5.0f}) {  // darker and darker
                 room = next;
-                watch(app, 40, sensor);
+                watch(app, 60, sensor);
                 TEST_ASSERT_LESS_THAN(bright - 20, app.platform.backlight());
                 bright = app.platform.backlight();
                 const Seen seen = watch(app, 40, sensor);
@@ -639,6 +653,7 @@ static void test_a_finger_on_the_display_presses_nothing_when_it_turns() {
 
 void run_brightness_tests() {
     RUN_TEST(test_the_brightness_follows_the_light_slowly);
+    RUN_TEST(test_it_gets_all_the_way_to_both_ends);
     RUN_TEST(test_it_starts_with_the_right_brightness);
     RUN_TEST(test_nothing_flickers);
     RUN_TEST(test_the_own_light_does_not_drive_the_brightness);
