@@ -211,6 +211,9 @@ struct App::State {
     }
 
     void open_settings() {
+        // It may still be on for a phone to see the end of the setup. Until it is off, nobody gets to the page
+        // at home, and the settings could show neither its address nor a PIN.
+        phone.stop();
         setup_screen.reset();
         if (main_screen) main_screen->hide();
         settings_screen.emplace(lv_screen_active(), setup, login, platform);
@@ -256,6 +259,7 @@ struct App::State {
             case MainScreen::Wish::kNone: break;
             case MainScreen::Wish::kSettings: open_settings(); break;
             case MainScreen::Wish::kChangeWifi:
+                phone.stop();  // or its page would come instead of the networks
                 setup.change_wifi();
                 open_setup();
                 break;

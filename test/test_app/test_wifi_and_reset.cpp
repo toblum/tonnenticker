@@ -6,6 +6,7 @@
 #include <functional>
 
 #include "location.h"
+#include "wifi_attempt.h"
 
 using namespace tonnenticker;
 
@@ -118,6 +119,44 @@ static void test_a_new_network_keeps_everything_else() {
     TEST_ASSERT_FALSE(app.stored("response").empty());
     app.restart();
     ASSERT_SHOWS(app, "Mittwoch");
+}
+
+static void test_the_notice_leads_to_the_networks_while_the_hotspot_is_still_open() {
+    Finished app;
+    app.lose_router();
+    app.tap("WLAN getrennt");
+    app.tap("Per Handy einrichten");
+    app.platform.send_web({"POST", "/keep-wifi", "4.3.2.1", "http://4.3.2.1", "application/json", "{}"});
+    app.run_for(500);
+    TEST_ASSERT_TRUE(app.platform.hotspot().has_value());
+    app.tap("WLAN getrennt");
+    app.run_for(2000);
+    TEST_ASSERT_FALSE(app.platform.hotspot().has_value());
+    ASSERT_SHOWS(app, "WLAN wählen");
+    ASSERT_SHOWS(app, "Neuer Router");
+}
+
+static void test_a_password_is_only_wrong_if_the_router_never_let_the_board_in() {
+    const auto failure = [](const WifiAttempt& seen, bool has_password = true) {
+        return static_cast<int>(seen.failure(has_password));
+    };
+    const int kWrong = static_cast<int>(WifiResult::kWrongPassword);
+    const int kFailed = static_cast<int>(WifiResult::kFailed);
+    const int kNotFound = static_cast<int>(WifiResult::kNotFound);
+    // joined, rejections, not found, other failures
+    TEST_ASSERT_EQUAL(kWrong, failure({false, 3, 0, 0}));
+    TEST_ASSERT_EQUAL(kWrong, failure({false, 1, 1, 1}));
+    TEST_ASSERT_EQUAL(kFailed, failure({false, 3, 0, 0}, /*has_password=*/false));
+    TEST_ASSERT_EQUAL(kFailed, failure({true, 1, 0, 0}));  // rejected once, then without an address
+    TEST_ASSERT_EQUAL(kFailed, failure({true, 2, 1, 0}));
+    TEST_ASSERT_EQUAL(kFailed, failure({true, 0, 3, 0}));
+    TEST_ASSERT_EQUAL(kNotFound, failure({false, 0, 3, 0}));
+    TEST_ASSERT_EQUAL(kFailed, failure({false, 0, 2, 1}));
+    TEST_ASSERT_EQUAL(kFailed, failure({}));
+
+    TEST_ASSERT_FALSE(WifiAttempt{}.failed_often());
+    TEST_ASSERT_FALSE((WifiAttempt{true, 1, 1, 0}).failed_often());
+    TEST_ASSERT_TRUE((WifiAttempt{false, 1, 1, 1}).failed_often());
 }
 
 static void test_the_phone_can_change_the_network_and_the_language() {
@@ -615,6 +654,8 @@ void run_wifi_and_reset_tests() {
     RUN_TEST(test_a_tap_on_a_free_spot_opens_the_settings);
     RUN_TEST(test_forgotten_settings_give_way_to_the_dates);
     RUN_TEST(test_a_new_network_keeps_everything_else);
+    RUN_TEST(test_the_notice_leads_to_the_networks_while_the_hotspot_is_still_open);
+    RUN_TEST(test_a_password_is_only_wrong_if_the_router_never_let_the_board_in);
     RUN_TEST(test_the_phone_can_change_the_network_and_the_language);
     RUN_TEST(test_a_page_left_open_on_a_phone_does_not_stop_the_daily_request);
     RUN_TEST(test_going_back_or_failing_keeps_the_old_network);

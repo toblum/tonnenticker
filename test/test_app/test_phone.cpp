@@ -350,6 +350,40 @@ static void test_the_hotspot_ends_although_the_phone_has_gone() {
     TEST_ASSERT_FALSE(app.platform.hotspot().has_value());
 }
 
+static void test_the_settings_end_the_hotspot_after_the_setup() {
+    const auto finish = [](PhoneSetup& app) {
+        app.connect();
+        app.post("/address", kTownHall);
+        app.run_for(2000);
+        TEST_ASSERT_TRUE(app.platform.hotspot().has_value());
+        // As on the board, where both share one web server
+        TEST_ASSERT_FALSE(app.platform.home_address().has_value());
+    };
+    {
+        PhoneSetup app;
+        finish(app);
+        ASSERT_SHOWS(app, "Wertstoff");
+        app.tap(Point{160, 20});
+        TEST_ASSERT_FALSE(app.platform.hotspot().has_value());
+        ASSERT_SHOWS(app, "http://tonnenticker.local");
+        ASSERT_SHOWS(app, "http://192.0.2.17");
+        ASSERT_SHOWS(app, "PIN");
+        ASSERT_SHOWS_NOT(app, "WLAN getrennt");
+        app.tap("WLAN ändern");
+        app.run_for(2000);
+        ASSERT_SHOWS(app, "WLAN wählen");
+        ASSERT_SHOWS(app, "Café Offen");
+    }
+    // The same without dates, from the last page of the setup
+    PhoneSetup app;
+    app.dates = {{404}};
+    finish(app);
+    app.save_anyway(app.value(app.get("/state"), "attempt"));
+    app.run_for(200);
+    app.tap(Point{160, 20});
+    ASSERT_SHOWS(app, "http://tonnenticker.local");
+}
+
 static void test_both_sides_explain_a_failure() {
     PhoneSetup app;
     app.post("/connect", "{\"ssid\":\"Müllers Funknetz\",\"password\":\"example-wrong\"}");
@@ -648,6 +682,7 @@ void run_phone_tests() {
     RUN_TEST(test_a_check_during_another_one_is_not_accepted);
     RUN_TEST(test_the_display_explains_a_hotspot_that_does_not_open);
     RUN_TEST(test_the_hotspot_ends_although_the_phone_has_gone);
+    RUN_TEST(test_the_settings_end_the_hotspot_after_the_setup);
     RUN_TEST(test_both_sides_explain_a_failure);
     RUN_TEST(test_the_phone_gets_the_same_checks_as_the_display);
     RUN_TEST(test_the_phone_gets_suggestions);

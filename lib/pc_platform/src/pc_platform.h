@@ -148,7 +148,7 @@ public:
     bool serve_web(const WebHandler& handler) override;
     bool sends_much() override { return sends_much_; }
     std::optional<HomeAddress> home_address() override {
-        if (!online()) return std::nullopt;
+        if (hotspot_ || !online()) return std::nullopt;
         return HomeAddress{"tonnenticker.local", "192.0.2.17"};
     }
     bool start_http(const HttpRequest& request) override;

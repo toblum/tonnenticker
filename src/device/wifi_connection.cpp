@@ -20,7 +20,7 @@ constexpr uint32_t kRetryAfterMs = 10000;  // longer than a search on all channe
 // would be a burden for a router that will not have it.
 constexpr uint32_t kQuickRetryAfterMs = 3000;
 constexpr int kQuickRetries = 4;
-// Sometimes the router lets the board in right after rejecting it, but never gives it an address.
+// See leave_without_address().
 constexpr uint32_t kLongestWaitForAddressMs = 15000;
 // Phones lose the hotspot while the radio searches on other channels.
 constexpr uint32_t kRetryWithHotspotAfterMs = 60000;
@@ -29,9 +29,6 @@ constexpr int kMostPhones = 2;  // each one takes memory
 constexpr uint32_t kLongestScanWaitMs = 5000;
 constexpr uint32_t kLongestAttemptMs = 30000;
 constexpr uint32_t kRetryAttemptAfterMs = 500;
-// A single rejection happens with the right password, too, if the router still knows the board
-// from before a restart.
-constexpr int kFailuresUntilResult = 3;
 
 // False if the driver did not even take the credentials, as while it is still connecting to
 // another network. WiFi.begin() would return the status of an earlier attempt instead.
@@ -63,6 +60,7 @@ void WifiConnection::begin() {
         [this](arduino_event_id_t, arduino_event_info_t) {
             joined_at_ms_ = millis();
             joined_ = true;
+            ++joins_;
             lost_ = false;
             quick_retries_ = kQuickRetries;
         },
@@ -115,25 +113,41 @@ void WifiConnection::update() {
     const bool busy = scan_ == Scan::kWanted || scan_ == Scan::kRunning ||
                       attempt_ == Attempt::kWanted || attempt_ == Attempt::kRunning;
     if (busy || stored_ssid_.empty()) return;
-    if (joined_ && !hotspot_ && WiFi.status() != WL_CONNECTED &&
-        millis() - joined_at_ms_ > kLongestWaitForAddressMs) {
-        joined_ = false;
-        esp_wifi_disconnect();  // joins again soon, see below
+    // With the hotspot only once a minute. It already is on the channel of the router, so joining again
+    // hardly disturbs the phones, but each time the radio looks for the router for a moment.
+    const bool left_just_now =
+        left_at_ms_ && millis() - *left_at_ms_ < kRetryWithHotspotAfterMs;
+    if (!(hotspot_ && left_just_now) && leave_without_address()) {
+        left_at_ms_ = millis();
+        rejoin_soon_ = true;
     }
     if (!lost_) return;
-    const bool quick = !hotspot_ && quick_retries_ > 0;
-    if (millis() - lost_at_ms_ < (hotspot_ ? kRetryWithHotspotAfterMs
-                                  : quick  ? kQuickRetryAfterMs
-                                           : kRetryAfterMs)) {
+    const bool quick = (!hotspot_ || rejoin_soon_) && quick_retries_ > 0;
+    if (millis() - lost_at_ms_ < (quick      ? kQuickRetryAfterMs
+                                  : hotspot_ ? kRetryWithHotspotAfterMs
+                                             : kRetryAfterMs)) {
         return;
     }
     lost_at_ms_ = millis();
+    rejoin_soon_ = false;
     if (quick) --quick_retries_;
     if (stored_in_use_) {
         WiFi.reconnect();  // harmless while an attempt is still running
     } else {
         connect_to_stored();
     }
+}
+
+// Sometimes the router lets the board in right after rejecting it, but never gives it an address. Then
+// it helps to join again, which happens soon after the loss this causes.
+bool WifiConnection::leave_without_address() {
+    if (!joined_ || WiFi.status() == WL_CONNECTED ||
+        millis() - joined_at_ms_ <= kLongestWaitForAddressMs) {
+        return false;
+    }
+    joined_ = false;
+    esp_wifi_disconnect();
+    return true;
 }
 
 bool WifiConnection::online() const {
@@ -204,12 +218,13 @@ void WifiConnection::start_attempt(const std::string& ssid, const std::string& p
 void WifiConnection::update_attempt() {
     if (attempt_ == Attempt::kWanted) {
         if (scan_ == Scan::kWanted || scan_ == Scan::kRunning) return;
-        if (WiFi.status() == WL_CONNECTED) {
+        if (WiFi.status() == WL_CONNECTED || joined_) {
             esp_wifi_disconnect();  // begin() would block until this is done
             return;
         }
-        rejections_ = not_found_ = other_failures_ = 0;
+        seen_ = {};
         seen_losses_ = losses_;
+        seen_joins_ = joins_;
         WiFi.setAutoReconnect(false);  // see below
         stored_in_use_ = false;
         if (!connect(attempted_ssid_, attempted_password_)) {
@@ -233,26 +248,26 @@ void WifiConnection::update_attempt() {
         }
         esp_wifi_disconnect();  // still the network before, the new one follows
     }
+    seen_.joined = joins_ != seen_joins_;
     if (const int losses = losses_; losses != seen_losses_) {
         seen_losses_ = losses;
         const int reason = last_loss_reason_;
         if (reason == WIFI_REASON_ASSOC_LEAVE || reason == WIFI_REASON_STA_LEAVING) {
-            // The end of the connection before this one
+            // The end of the connection before this one, or the board has left without an address
         } else if (reason == WIFI_REASON_NO_AP_FOUND) {
-            ++not_found_;
+            ++seen_.not_found;
         } else if (suggests_wrong_password(reason)) {
-            ++rejections_;
+            ++seen_.rejections;
         } else {
-            ++other_failures_;
+            ++seen_.other_failures;
         }
     }
     const bool timeout = millis() - attempt_started_at_ms_ > kLongestAttemptMs;
-    if (timeout || rejections_ + not_found_ + other_failures_ >= kFailuresUntilResult) {
-        finish_attempt(rejections_ > 0 && !attempted_password_.empty() ? WifiResult::kWrongPassword
-                       : not_found_ > 0 && other_failures_ == 0        ? WifiResult::kNotFound
-                                                                       : WifiResult::kFailed);
+    if (timeout || seen_.failed_often()) {
+        finish_attempt(seen_.failure(!attempted_password_.empty()));
         return;
     }
+    leave_without_address();
     if (lost_ && millis() - lost_at_ms_ > kRetryAttemptAfterMs) {
         lost_ = false;
         esp_wifi_connect();  // harmless if the framework has already done so

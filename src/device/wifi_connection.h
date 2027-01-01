@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "platform.h"
+#include "wifi_attempt.h"
 
 namespace tonnenticker {
 
@@ -60,6 +61,7 @@ private:
     // Name and password belong together, so they are stored as one value.
     bool store(const std::string& ssid, const std::string& password);
     void connect_to_stored();
+    bool leave_without_address();
     void update_scan();
     void update_attempt();
     void finish_attempt(WifiResult result);
@@ -76,10 +78,12 @@ private:
     std::string attempted_password_;
     uint32_t attempt_started_at_ms_ = 0;
     int seen_losses_ = 0;
-    int rejections_ = 0;  // that point to a wrong password
-    int not_found_ = 0;
-    int other_failures_ = 0;
+    int seen_joins_ = 0;
+    WifiAttempt seen_;
     WifiResult result_ = WifiResult::kFailed;
+
+    bool rejoin_soon_ = false;  // the board has left by itself
+    std::optional<uint32_t> left_at_ms_;  // latest
 
     // Written by the task that handles network events
     std::atomic<bool> joined_{false};  // maybe still without an address
@@ -87,6 +91,7 @@ private:
     std::atomic<bool> lost_{false};
     std::atomic<uint32_t> lost_at_ms_{0};
     std::atomic<int> quick_retries_{0};  // left
+    std::atomic<int> joins_{0};
     std::atomic<int> losses_{0};
     std::atomic<int> last_loss_reason_{0};
 };
