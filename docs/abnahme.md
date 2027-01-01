@@ -2,16 +2,16 @@
 
 Diese Punkte kann nur ein Mensch am echten Gerät beurteilen. Alles Messbare prüfen die [Tests am Board](entwicklung.md#board-bedienen).
 
-Die Teile 1 bis 5 dauern zusammen etwa eine halbe Stunde. Sie bauen aufeinander auf: Was etwas löscht, kommt zuletzt. Teil 6 ist für später und braucht andere Geräte oder Wartezeit.
+Die Teile 1 bis 5 dauern zusammen etwa eine halbe Stunde. Sie bauen aufeinander auf: Teil 1 und 2 löschen, was auf dem Board gespeichert ist, Teil 5 löscht am Ende noch einmal alles. Teil 6 ist für später und braucht andere Geräte oder Wartezeit.
 
 | Teil | Dauer | Firmware | Was es braucht |
 |---|---|---|---|
-| [1. Display, Touch und LED](#1-display-touch-und-led) | 8 Minuten | Entwicklerversion | Rechner mit dem Projekt |
+| [1. Display, Touch und LED](#1-display-touch-und-led) | 10 Minuten | Entwicklerversion | Rechner mit dem Projekt, dunkler Raum, **löscht WLAN, Adresse und Einstellungen** |
 | [2. Installieren im Browser](#2-installieren-im-browser) | 6 Minuten | veröffentlichte | Chrome oder Edge, **löscht das Board** |
 | [3. Einrichten mit dem Handy](#3-einrichten-mit-dem-handy) | 5 Minuten | veröffentlichte | Handy, eigene Adresse, Abfallkalender |
 | [4. Einstellungen im Browser](#4-einstellungen-im-browser) | 6 Minuten | veröffentlichte | Handy oder Rechner im selben WLAN |
 | [5. Update und Zurücksetzen](#5-update-und-zurücksetzen) | 5 Minuten | veröffentlichte | zweite Version, **löscht am Ende alles** |
-| [6. Wenn mehr Zeit ist](#6-wenn-mehr-zeit-ist) | offen | veröffentlichte | weitere Handys, zweites Gerät, dunkler Raum |
+| [6. Wenn mehr Zeit ist](#6-wenn-mehr-zeit-ist) | offen | veröffentlichte | weitere Handys, zweites Gerät |
 
 Stimmt in Teil 1 etwas nicht, nennt die Zeile darunter die Stelle im Code. Ohne Angabe steht sie in `src/device/board.h`. Danach neu bauen und flashen. Alles andere bitte im Ticket notieren.
 
@@ -19,14 +19,16 @@ Fotos und Screenshots vom Gerät zeigen in den Teilen 3 bis 6 Adresse, WLAN oder
 
 ## 1. Display, Touch und LED
 
-Board per USB an den Rechner mit dem Projekt anschließen, dann ohne WLAN und Termine starten:
+**Das löscht WLAN, Adresse, API-Key, Termine, Sprache und alle Einstellungen auf dem Board.** So beginnt die Abnahme immer gleich, auch wenn vorher jemand Farben, Drehung oder Nachtmodus geändert hat. Board per USB an den Rechner mit dem Projekt anschließen, dann:
 
 ```sh
 pio run -e dev && python3 scripts/board.py flash dev
 python3 scripts/board.py forget-wifi
-python3 scripts/board.py save response && python3 scripts/board.py save address
+for key in address api_key fetch response done today settings language; do python3 scripts/board.py save $key; done
 python3 scripts/board.py log 1 --reset
 ```
+
+Das Display fragt jetzt nach der Sprache.
 
 ### Testbild
 
@@ -48,7 +50,7 @@ python3 scripts/board.py log 1 --reset
   - Gedreht oder gespiegelt: `config.offset_rotation` beim Touch ändern, `2` dreht um 180°, ab `4` ist gespiegelt
 - [ ] Jedes Antippen erscheint genau einmal. Ohne Berührung erscheint nichts, auch nicht nach einer Minute.
 
-Danach `python3 scripts/board.py log 1 --reset`, falls nötig „Deutsch“ antippen und ein WLAN mit Schloss auswählen:
+Danach `python3 scripts/board.py log 1 --reset`, „Deutsch“ antippen und ein WLAN mit Schloss auswählen:
 
 - [ ] Die Liste der WLANs lässt sich flüssig schieben, ohne versehentlich ein Netz zu öffnen.
 - [ ] Ein erfundenes Passwort mit Großbuchstaben, Ziffern und Sonderzeichen lässt sich ohne viele Fehler tippen, auch mit den Tasten am Rand. Das Zeichen über dem Finger ist dabei zu sehen.
@@ -82,24 +84,34 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 - [ ] Mit abgedecktem Sensor steigt der Wert deutlich. Beide Werte notieren. Bleibt er auch im Dunkeln bei 0, ist der Sensor defekt.
 - [ ] Mit einer Hand auf dem Sensor wird das Display nach spätestens zehn Sekunden langsam dunkler, ohne Hand wieder hell. Es flackert dabei nicht.
 
+Die Erinnerung von eben stehen lassen, damit die LED pulsiert, und das Licht ausschalten. In einem wirklich dunklen Raum hat das noch niemand gemessen, `info` nennt dazu `light` und `backlight`:
+
+- [ ] Nach spätestens zehn Sekunden wird das Display langsam dunkler. Weder Display noch LED blenden, und das Display bleibt lesbar.
+  - Display zu hell: `kDarkRoom` in `lib/core/src/backlight.cpp` auf den im Dunkeln gemessenen Wert senken, am Ende zu hell oder zu dunkel: `kDimmest`
+  - LED zu hell: `led_brightness` in `lib/core/src/settings.h` senken
+- [ ] Im Dunkeln flackert nichts, auch nicht während die LED pulsiert.
+- [ ] Mit Licht wird es wieder hell und ist gut lesbar, bei Tageslicht und bei normaler Lampe.
+  - Bei normaler Lampe zu dunkel: `kLitRoom` in `lib/core/src/backlight.cpp` erhöhen
+
 ## 2. Installieren im Browser
 
 Mit der Seite aus dem Release-Entwurf, siehe [Release](release.md). `tonnenticker-…-flasher.zip` auf dem Rechner entpacken, an dem das Board direkt steckt. Dort `python3 -m http.server` starten und <http://localhost:8000> in Chrome oder Edge öffnen. Unter WSL gehört das Board vorher zurück an Windows: `usbipd list` nennt seine Nummer, dann `usbipd detach --busid NUMMER`.
 
 - [ ] „Gerät verbinden“ zeigt das Board in der Auswahl. Die Beschreibung auf der Seite passt dazu.
-- [ ] Die Installation mit **Erase device** läuft durch. Danach fragt der Browser nach dem WLAN.
+- [ ] Die Installation läuft durch. Erscheint dabei **Erase device**, das Häkchen setzen. Sonst danach noch einmal auf **Install** klicken und **Erase User Data** wählen, denn eine normale Installation behält die Daten.
+- [ ] Das Display fragt nach der Sprache, also ist alles gelöscht. Der Browser fragt nach dem WLAN.
 - [ ] Das eigene WLAN steht in der Liste. Ein falsches Passwort führt zu einer Meldung, der zweite Versuch mit dem richtigen klappt.
-- [ ] Das Display zeigt die Verbindung ohne Zutun und fragt nach der Sprache.
+- [ ] Nach „Deutsch“ fragt das Display gleich nach dem Land, denn das WLAN kennt es schon.
 - [ ] Die Anleitung auf der Seite war verständlich.
 
 ## 3. Einrichten mit dem Handy
 
-Bisher hat das nur ein Browser am PC getestet, nie ein echtes Handy. Am Display „Deutsch“ antippen, mit dem Pfeil oben links zurück zu den WLANs und dort auf „Per Handy einrichten“:
+Bisher hat das nur ein Browser am PC getestet, nie ein echtes Handy. Das WLAN ist schon eingetragen, das Display fragt nach der Adresse. Mit dem Pfeil oben links zurück zu den WLANs und dort auf „Per Handy einrichten“:
 
 - [ ] Die Kamera liest den QR-Code und bietet an, dem WLAN beizutreten.
 - [ ] Die Seite öffnet sich von selbst oder über einen Hinweis „Im Netzwerk anmelden“. Sonst geht `http://4.3.2.1` im Browser.
 - [ ] Das Handy bleibt im Hotspot, obwohl er kein Internet hat. Fragt es nach, reicht einmal „Verbunden bleiben“.
-- [ ] Am Handy „WLAN ändern“ und das eigene WLAN mit falschem Passwort probieren: Der Fehler steht auf Handy und Display. Verliert das Handy dabei den Kontakt, kommt es selbst oder mit dem QR-Code zurück.
+- [ ] Die Seite bietet „WLAN behalten“ an, darunter stehen die WLANs der Umgebung. Dort das eigene antippen und ein falsches Passwort eingeben: Der Fehler steht auf Handy und Display. Verliert das Handy dabei den Kontakt, kommt es selbst oder mit dem QR-Code zurück.
 - [ ] Mit dem richtigen Passwort geht es zur Adresse. Vorschläge für Ort und Straße erscheinen.
 - [ ] Nach „Prüfen“ der **eigenen Adresse** zeigt das Display die Termine und das Handy „Fertig!“. Danach verschwindet der Hotspot, und das Handy kehrt in sein eigenes WLAN zurück.
 - [ ] **Die Termine stimmen mit dem Abfallkalender der Gemeinde überein**, mindestens die nächsten vier.
@@ -142,11 +154,6 @@ Damit ist die Abnahme fertig. Die Entscheidung über die Veröffentlichung gehö
 
 ### Licht und Alltag
 
-- [ ] In einem wirklich dunklen Raum blendet weder das Display noch die LED, und das Display bleibt lesbar. Es flackert nicht, während die LED pulsiert. Diesen Fall hat noch niemand gemessen. Mit der Entwicklerversion nennt `info` die Werte `light` und `backlight`.
-  - Display zu hell: `kDarkRoom` in `lib/core/src/backlight.cpp` auf den im Dunkeln gemessenen Wert senken, am Ende zu hell oder zu dunkel: `kDimmest`
-  - LED zu hell: `led_brightness` in `lib/core/src/settings.h` senken
-- [ ] Bei Tageslicht und bei normaler Lampe ist das Display gut lesbar.
-  - Bei normaler Lampe zu dunkel: `kLitRoom` in `lib/core/src/backlight.cpp` erhöhen
 - [ ] 30 Sekunden reichen nachts zum Nachsehen, fünf Minuten zum Eingeben eines Passworts.
 - [ ] Router für eine Viertelstunde ausschalten: „WLAN getrennt“ erscheint neben den Terminen und verschwindet von selbst, wenn der Router wieder läuft.
 - [ ] „WLAN ändern“ und zurück: Termine und Verbindung sind noch da.

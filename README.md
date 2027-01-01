@@ -70,6 +70,7 @@ Zuerst wählst du am Display Deutsch oder Englisch. Danach braucht das Gerät de
   <img src="docs/bilder/adresse.png" width="320" alt="Adresse prüfen: Am Markt 21, 28195 Bremen, Deutschland, darunter der Button Prüfen.">
 </p>
 
+- Hast du das WLAN schon im Browser eingetragen, fragt das Display nach der Sprache gleich nach der Adresse. Am Handy tippt sie sich leichter: Geh mit dem Pfeil oben links zurück zu den WLANs, tippe auf „Per Handy einrichten“ und am Handy dann auf „WLAN behalten“.
 - Öffnet sich die Seite am Handy nicht von selbst, gib dort im Browser `http://4.3.2.1` ein.
 - In Deutschland, Österreich, der Schweiz und Liechtenstein schlägt das Gerät Ort und Straße vor. Du kannst sie überall auch selbst eintippen.
 - „Prüfen“ fragt die Termine für deine Adresse ab. Kurz darauf siehst du die nächsten Abholungen.

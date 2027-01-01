@@ -7,7 +7,7 @@ Kurz gesagt: Deine Adresse geht an den Dienst, der die Termine kennt. Ein zweite
 | Dienst | Was er bekommt | Wann |
 |---|---|---|
 | [binable](https://binable.app/en/privacy) | deine vollständige Adresse mit Land und, falls eingetragen, deinen API-Key | beim Prüfen der Adresse oder eines Keys, danach einmal täglich, nach Fehlern öfter |
-| [OpenPLZ](https://www.openplzapi.org) | Land, Postleitzahl und die Buchstaben, mit denen du die Straße beginnst. Keine Hausnummer. | nur beim Eingeben einer Adresse in Deutschland, Österreich, der Schweiz oder Liechtenstein |
+| [OpenPLZ](https://www.openplzapi.org) | Land, Postleitzahl und die Buchstaben, mit denen du die Straße beginnst. Gehören zur Postleitzahl mehrere Orte, auch den gewählten Ort. Keine Hausnummer. | nur beim Eingeben einer Adresse in Deutschland, Österreich, der Schweiz oder Liechtenstein |
 | `pool.ntp.org` und `time.cloudflare.com` | nur die Frage nach der Uhrzeit | regelmäßig |
 | GitHub | nichts vom Gerät. Dein Browser lädt dort die Installationsseite und die Software. | wenn du die Installationsseite oder ein Release öffnest |
 
@@ -39,15 +39,15 @@ Nutze sie nur in einem WLAN, dem du vertraust. Gib das Gerät nicht über den Ro
 
 ### Der Hotspot bei der Einrichtung per Handy
 
-Dafür öffnet das Gerät ein eigenes WLAN mit einem zufälligen Passwort. Es ist verschlüsselt und läuft nur, solange du mit dem Handy einrichtest. Wer das Passwort am Display abliest, kommt hinein.
+Dafür öffnet das Gerät ein eigenes WLAN mit einem zufälligen Passwort. Es ist verschlüsselt und läuft nur, solange du mit dem Handy einrichtest. Wer das Passwort am Display abliest, kommt hinein. Es bleibt bis zum Zurücksetzen auf Werkseinstellungen gleich. Ein Handy, das einmal verbunden war, kann also bei einer späteren Einrichtung wieder hinein und dort die Namen der WLANs und die Adresse sehen.
 
-Die Adresse der Seite, `4.3.2.1`, gehört im Internet jemand anderem. Damit dort nichts ankommt, wenn das Handy den Hotspot verlässt, erkundigt sich die Seite vor jedem Absenden, ob sie noch mit dem Gerät spricht. Nur wenn das Handy genau in diesem Augenblick das Netz wechselt, könnten WLAN-Passwort oder Adresse unverschlüsselt dorthin gehen. Wer das ausschließen möchte, schaltet für die Einrichtung die mobilen Daten aus oder richtet das Gerät am Display ein. Die Gründe für diese Adresse stehen in der [Planung](planung.md#hotspot).
+Die Adresse der Seite, `4.3.2.1`, gehört im Internet jemand anderem. Damit dort nichts ankommt, wenn das Handy den Hotspot verlässt, erkundigt sich die Seite vor jedem Absenden, ob sie noch mit dem Gerät spricht. Nur wenn das Handy genau in diesem Augenblick das Netz wechselt, könnten WLAN-Passwort oder Adresse unverschlüsselt dorthin gehen. Mobile Daten auszuschalten macht das unwahrscheinlicher, aber das Handy kann auch in ein anderes bekanntes WLAN wechseln. Ganz ausgeschlossen ist es nur, wenn du das Gerät am Display einrichtest. Die Gründe für diese Adresse stehen in der [Planung](planung.md#hotspot).
 
 ## Gerät weitergeben
 
 Setze es vorher zurück: Einstellungen am Display öffnen, „Auf Werkseinstellungen zurücksetzen“ antippen, den roten Button halten und dann loslassen.
 
-Das löscht **alles** aus der Liste oben, auch im Speicherchip selbst. Übrig bleibt nur die Software ohne deine Daten. Ohne bedienbares Display geht es per USB: Software über die Installationsseite neu aufspielen und dabei **Erase device** ankreuzen.
+Das löscht **alles** aus der Liste oben, auch im Speicherchip selbst. Übrig bleibt nur die Software ohne deine Daten. Ohne bedienbares Display geht es per USB. Achtung: Eine normale Installation behält deine Daten. Was du anklicken musst, steht in der [Hilfe](hilfe.md#ganz-von-vorn-beginnen).
 
 Bei binable, OpenPLZ und GitHub löscht das nichts.
 

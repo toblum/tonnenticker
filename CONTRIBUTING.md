@@ -83,7 +83,7 @@ Bisher gibt es keine Auswahl. Für eine zweite Datenquelle ist noch zu tun:
 - Einige Texte nennen binable beim Namen. Die Länderliste in `countries.cpp` und die Grenzen für Eingaben in `setup.cpp` richten sich ebenfalls danach.
 - Die Seite [Datenschutz](docs/datenschutz.md) muss den neuen Dienst nennen.
 
-Nimm für Tests eine Antwort für eine öffentliche Adresse auf und lege sie in `test/fixtures` ab. Automatische Tests rufen nie einen echten Dienst auf. Sprich vorher in einem Issue darüber, auch ob der Dienst diese Nutzung erlaubt.
+Nimm für Tests eine Antwort für eine öffentliche Adresse auf und lege sie in `test/fixtures` ab. Die Tests am PC und in der CI rufen nie einen echten Dienst auf, nur einzelne Tests am Board tun das. Sprich vorher in einem Issue darüber, auch ob der Dienst diese Nutzung erlaubt.
 
 ### Eine Sprache
 

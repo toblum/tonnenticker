@@ -103,12 +103,18 @@ Solange der QR-Code für das Handy zu sehen ist, gibt es diese Seite nicht.
 
 - **„Das ist keine Firmware-Datei“:** Gebraucht wird `tonnenticker-….bin` aus dem [Release](https://github.com/toblum/tonnenticker/releases), nicht die ZIP-Datei.
 - **Die Übertragung bricht ab:** Die bisherige Version läuft weiter. Versuche es noch einmal.
-- **Die neue Version startet nicht richtig:** Nach höchstens zwei Minuten läuft wieder die vorherige, und die Seite sagt das. Auch wer den Stecker in der ersten halben Minute zieht, bekommt die vorherige zurück.
+- **Die neue Version startet nicht richtig:** Meist läuft nach höchstens zwei Minuten wieder die vorherige, und die Seite sagt das. Wenn nicht, ziehe den Stecker und stecke ihn wieder ein. Auch wer den Stecker in der ersten halben Minute zieht, bekommt die vorherige zurück.
 - **Die neue Version läuft, gefällt dir aber nicht:** Installiere eine ältere Datei aus den Releases auf demselben Weg.
-- **Gar nichts geht mehr:** Installiere die Software über USB mit der [Installationsseite](https://toblum.github.io/tonnenticker/). Lass das Häkchen bei **Erase device** weg, dann bleiben die Einstellungen erhalten.
+- **Gar nichts geht mehr:** Installiere die Software über USB mit der [Installationsseite](https://toblum.github.io/tonnenticker/). Erscheint dabei **Erase device**, lass das Häkchen weg, dann bleiben die Einstellungen erhalten.
 
 ## Ganz von vorn beginnen
 
 Öffne die Einstellungen am Display und tippe auf „Auf Werkseinstellungen zurücksetzen“. Halte den roten Button, bis „Jetzt loslassen“ erscheint, und lass dann los.
 
-Kommst du nicht an die Einstellungen, installiere die Software über USB neu und setze dabei das Häkchen bei **Erase device**. Was beides löscht, steht unter [Datenschutz](datenschutz.md#gerät-weitergeben).
+Kommst du nicht an die Einstellungen, geht es über USB. Eine normale Installation behält WLAN und Adresse, deshalb braucht es diese Schritte:
+
+1. Installiere die aktuelle Version über die [Installationsseite](https://toblum.github.io/tonnenticker/). Erscheint dabei **Erase device**, setze das Häkchen. Dann ist schon alles gelöscht.
+2. Ist **Erase device** nicht erschienen, klicke danach noch einmal auf **Install** und wähle **Erase User Data**. Diesen Eintrag gibt es nur, wenn das Gerät schon die aktuelle Version hat.
+3. Sieh auf das Display: Erst wenn es nach der Sprache fragt, ist alles gelöscht.
+
+Was dabei alles verschwindet, steht unter [Datenschutz](datenschutz.md#gerät-weitergeben).
