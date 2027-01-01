@@ -188,7 +188,8 @@ Touch DevicePlatform::touch() {
         if (touched_ && display_.count_fingers() != 0) return {Touch::Finger::kUnknown};
 #ifdef TONNENTICKER_DEV
         if (report_touches_ && touched_) {
-            Serial.printf("Touch ended after %lu ms\n", static_cast<unsigned long>(millis() - touched_at_ms_));
+            const unsigned long duration_ms = millis() - touched_at_ms_;
+            Serial.printf("Touch ended after %lu ms\n", duration_ms);
         }
 #endif
         touched_ = false;
