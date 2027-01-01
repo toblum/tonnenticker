@@ -61,6 +61,7 @@ class Board:
 
     def parts(self):
         h, g, l, d, a, u, b = (B[k] for k in ("holes", "glass", "led", "ldr", "antenna", "usb", "buttons"))
+        m = B["lcd"]
         pcb = prism(rrect(0.3, W, 0, H, 1.2), -T, 0) - box(-1, a["depth"], a["bottom"], a["top"], -9, 9)
         for i in (0, 1):
             for j in (0, 1):
@@ -74,7 +75,7 @@ class Board:
         for x in (b["reset_x"], b["boot_x"]):
             btn += box(x - 1.6, x + 1.6, b["y"] - 2.1, b["y"] + 2.1, z - b["height"], z)
         gl = box(g["left"], g["left"] + g["width"], g["bottom"], g["bottom"] + g["height"], B["glass"]["top_z"] - 1.5, B["glass"]["top_z"])
-        lcd = box(8, 68.26, 0.2, 42.92, 0, B["glass"]["top_z"] - 1.5)
+        lcd = box(m["left"], m["left"] + m["width"], m["bottom"], m["bottom"] + m["height"], 0, B["glass"]["top_z"] - 1.5)
         s = l["size"] / 2
         out = [("pcb", pcb, "#d9a21b"), ("lcd", lcd, "#c9ced2"), ("glass", gl, "#0b0c0f"),
                ("module", box(0, 6.0, a["bottom"] + .1, a["top"] - .1, z - 0.8, z) + box(6, 25, a["bottom"], a["top"], z - 0.8, z), "#15171c"),
