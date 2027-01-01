@@ -35,7 +35,7 @@ pio run -e dev
 python3 test/release_board_test.py entwurf/site SSID_DATEI PASSWORT_DATEI     # einige Minuten, löscht das Board
 ```
 
-- Die veröffentlichte Firmware bekommt dieselben Testbefehle wie die Entwicklerversion und darf keinen beantworten. Die Entwicklerversion muss zum Schluss jeden beantworten, sonst bewiese das Schweigen nichts.
+- Die veröffentlichte Firmware bekommt dieselben Testbefehle wie die Entwicklerversion und darf keinen beantworten. Die Entwicklerversion muss zum Schluss jeden erfolgreich ausführen, auch das Speichern, sonst bewiese das Schweigen nichts.
 - Das WLAN kommt über Improv. Sprache und die Adresse des Bremer Rathauses legt kurz die Entwicklerversion ab, denn an der veröffentlichten kann nur ein Mensch tippen. Mit `--by-hand` wartet das Skript stattdessen, bis jemand beides am Display eingegeben hat.
 - Die Termine ruft die veröffentlichte Firmware selbst bei binable ab. Das Skript findet sie danach im Speicher. Die Entwicklerversion zeigt sie an und liefert das Bild `captures/release-dates.png`.
 - Farben, Lesbarkeit und die Bedienung mit dem Finger prüft die [Abnahme](abnahme.md).

@@ -12,7 +12,8 @@ on the board only for that moment and never fetches anything. With --by-hand, a 
 display instead. In the end the developer version shows what the published one has stored.
 
 Name and password never appear in the output. The picture is captures/release-dates.png. Ends with the
-developer version and a working connection, but without the address.
+developer version and a working connection, but without the address. If it fails before that, the board
+stays as it is at that moment.
 """
 
 import contextlib
@@ -36,10 +37,12 @@ from setup_test import SetupFailed  # noqa: E402
 ADDRESS = {"street": "Am Markt", "houseNumber": "21", "zip": "28195", "city": "Bremen", "country": "DE",
            "timeZone": "CET-1CEST,M3.5.0,M10.5.0/3"}
 BINS = ("Restmüll", "Papier", "Bio", "Wertstoff", "Weihnachtsbaum")  # whichever comes next
-# One of each kind, all of them harmless. The developer version has to answer every one.
+# One of each kind, all of them harmless. The developer version has to carry out every one.
 COMMANDS = ("info", "screen-checksum", "pixels 0 1", "pin", "fetch-result", "touch-test 0", "release",
             "locate-text " + board_tool.encode(b"Deutsch"))
 MARKER = b"stored-by-a-test-command"
+SAVE = "save probe " + MARKER.decode()  # a key the firmware does not know
+LONGEST_WAIT = 50  # seconds, the board answers after a request for the dates, see web_server.cpp
 
 
 def frames(commands):
@@ -49,26 +52,50 @@ def frames(commands):
         yield b"\n@%s%08x %s\n" % (prefix, zlib.crc32(prefix + body), body)
 
 
-def answers(port, commands, seconds=1.0):
-    """Returns how many of these commands get an answer, each tried three times."""
-    answered = 0
-    for frame in frames(commands):
-        received = b""
+def send(port, commands, pattern, seconds=1.0):
+    """Returns the first match after each command or None, each tried three times."""
+    matches = []
+    for number, frame in enumerate(frames(commands), 1):
+        match = None
         for _ in range(3):
             port.write(frame)
-            deadline = time.monotonic() + seconds
-            while time.monotonic() < deadline and not board_tool.ANSWER.search(received):
+            received, deadline = b"", time.monotonic() + seconds
+            while time.monotonic() < deadline and not match:
                 received += port.read(max(1, port.in_waiting))
-            if board_tool.ANSWER.search(received):
-                answered += 1
+                match = pattern(received, number)
+            if match:
                 break
-    return answered
+        matches.append(match)
+    return matches
+
+
+def any_answer(received, _):
+    """Whatever looks like one, even an error or damaged."""
+    return board_tool.ANSWER.search(received)
+
+
+def success(received, number):
+    """Only a complete line that belongs to this command, is undamaged and starts with ok."""
+    for line in received.split(b"\n")[:-1]:
+        match = board_tool.ANSWER.search(line)
+        if match and int(match[1]) == number:
+            intact = zlib.crc32(b"%d " % number + match[3]) == int(match[2], 16)
+            return match if intact and match[3].split(b" ")[0] == b"ok" else None
+    return None
 
 
 def check_no_test_functions(port):
-    check(answers(port, (*COMMANDS, "save probe " + MARKER.decode())) == 0,
-          "The published firmware answers a test command.")
-    done(f"none of {len(COMMANDS) + 1} test commands gets an answer")
+    commands = (*COMMANDS, SAVE)
+    check(not any(send(port, commands, any_answer)), "The published firmware answers a test command.")
+    done(f"none of {len(commands)} test commands gets an answer")
+
+
+def check_test_functions(port):
+    """The same commands, otherwise the silence of the published firmware would prove nothing."""
+    commands = (*COMMANDS, SAVE)
+    failed = [command.split()[0] for command, match in
+              zip(commands, send(port, commands, success), strict=True) if not match]
+    check(not failed, f"The developer version does not carry out: {', '.join(failed)}")
 
 
 def erase(port_name):
@@ -99,8 +126,8 @@ def store_address(port_name):
 
 def check_page(address, version):
     """The web page at home belongs to the published firmware and keeps the address to itself."""
-    def ask(path):
-        connection = http.client.HTTPConnection(address, timeout=8)
+    def ask(path, seconds):
+        connection = http.client.HTTPConnection(address, timeout=seconds)
         with contextlib.closing(connection):
             connection.request("GET", path)
             response = connection.getresponse()
@@ -109,13 +136,13 @@ def check_page(address, version):
     deadline = time.monotonic() + 90
     while True:
         try:
-            status, hello = ask("/hello")
+            status, hello = ask("/hello", 8)
             break
         except OSError:
             check(time.monotonic() < deadline, "The web page is out of reach.")
             time.sleep(2)
     check(status == 200 and json.loads(hello)["version"] == version, "Another version is running.")
-    check(ask("/settings")[0] == 401, "The settings are open to everybody.")
+    check(ask("/settings", LONGEST_WAIT)[0] == 401, "The settings are open to everybody.")
     done("web page there, with the right version and nothing without a PIN")
 
 
@@ -154,18 +181,23 @@ def run(port_name, site, ssid, password, by_hand):
         done("the published firmware itself has fetched and stored the dates")
 
     board_tool.flash(port_name, "dev")
-    with board_tool.open_port(port_name) as port:
-        tester = Tester(port, ssid, password)
-        tester.wait_for(*BINS, seconds=20)
-        picture = ROOT / "captures/release-dates.png"
-        picture.parent.mkdir(exist_ok=True)
-        picture.write_bytes(board_tool.png(tester.board.screenshot()))
-        check(answers(port, COMMANDS) == len(COMMANDS), "The test commands themselves do not work.")
-        done(f"display with these dates: {picture.relative_to(ROOT)}. The developer version answers "
-             "the same commands")
-        for key in ("address", "fetch", "response", "done", "today"):
-            tester.board.save(key)
-        tester.restart()
+    with board_tool.open_port(port_name) as port, Tester(port, ssid, password) as tester:
+        try:
+            tester.wait_for(*BINS, seconds=20)
+            picture = ROOT / "captures/release-dates.png"
+            picture.parent.mkdir(exist_ok=True)
+            picture.write_bytes(board_tool.png(tester.board.screenshot()))
+            done(f"display with these dates: {picture.relative_to(ROOT)}")
+            check_test_functions(port)
+            (stored,) = tester.read_flash(SETTINGS)
+            check(MARKER in stored, "The command to store something does nothing.")
+            done("the developer version carries out the same commands, its marker is in the flash")
+        finally:
+            board_tool.reset(port)
+            time.sleep(2)
+            for key in ("probe", "address", "fetch", "response", "done", "today"):
+                tester.board.save(key)
+            tester.restart()
 
 
 def main():
@@ -182,3 +214,5 @@ if __name__ == "__main__":
         main()
     except (ImprovError, SetupFailed, board_tool.BoardError) as error:
         sys.exit(f"Failed: {error}")
+    except (OSError, http.client.HTTPException) as error:  # its message may contain the address
+        sys.exit(f"Failed: {type(error).__name__} {getattr(error, 'strerror', None) or ''}")
