@@ -115,6 +115,7 @@ Kommst du nicht an die Einstellungen, geht es über USB. Eine normale Installati
 
 1. Installiere die aktuelle Version über die [Installationsseite](https://toblum.github.io/tonnenticker/). Erscheint dabei **Erase device**, setze das Häkchen. Dann ist schon alles gelöscht.
 2. Ist **Erase device** nicht erschienen, klicke danach noch einmal auf **Install** und wähle **Erase User Data**. Diesen Eintrag gibt es nur, wenn das Gerät schon die aktuelle Version hat.
-3. Sieh auf das Display: Erst wenn es nach der Sprache fragt, ist alles gelöscht.
+
+Gelöscht ist alles, wenn die Installation mit dem Häkchen oder **Erase User Data** ohne Fehler zu Ende läuft. Funktioniert das Display noch, kannst du es zusätzlich prüfen: Es fragt dann nach der Sprache.
 
 Was dabei alles verschwindet, steht unter [Datenschutz](datenschutz.md#gerät-weitergeben).
