@@ -3,7 +3,7 @@
   python3 test/reset_test.py SSID_FILE PASSWORD_FILE [--memory | --power-cuts | --whole-flash]
 
 Afterwards it reads the flash back over USB and looks for everything that was stored before. The
-output only says whether something was found. The copy of the flash is deleted at once.
+output only says whether something was found. What it reads stays in memory and never becomes a file.
 
 --memory only measures the memory, opening the WiFi pages while a request for the dates is running.
 This computer answers it instead of binable.
@@ -15,10 +15,10 @@ Replaces the address and the dates on the board. Ends with a working connection 
 
 import base64
 import contextlib
+import io
 import json
-import subprocess
+import struct
 import sys
-import tempfile
 import threading
 import time
 from datetime import date, timedelta
@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import board as board_tool  # noqa: E402
+from esptool import FatalError  # noqa: E402
+from esptool.cmds import detect_chip  # noqa: E402
 from esptool.reset import UnixTightReset  # noqa: E402
 from network_test import MEMORY_RESERVE, StandIn  # noqa: E402
 from setup_test import BACK, SetupFailed, User, wait_for_secret  # noqa: E402
@@ -123,25 +125,29 @@ class Tester(User):
         time.sleep(0.1)
 
     def read_flash(self, *areas):
-        """Returns the content of each area. The firmware does not run in between."""
-        with tempfile.TemporaryDirectory() as directory:
-            return [self._read_area(Path(directory) / "area", *area) for area in areas]
+        """Returns the content of each area. The firmware does not run in between.
 
-    def _read_area(self, path, offset, size):
+        The settings contain the password of the WiFi as plain text, so never write this to a file.
+        """
+        return [self._read_area(*area) for area in areas]
+
+    def _read_area(self, offset, size):
         for baud in (230400, 230400, 230400, 115200, 115200):  # 460800 fails too often
-            command = [sys.executable, "-m", "esptool", "--chip", "esp32", "--port", self.port.port]
-            command += ["--baud", str(baud), "--before", "no-reset", "--after", "no-reset"]
-            command += ["read-flash", hex(offset), hex(size), str(path)]
             self.stop_chip()
-            self.port.close()
+            self.port.reset_input_buffer()
+            timeout = self.port.timeout
             try:
-                result = subprocess.run(command, capture_output=True, text=True, timeout=300)
-                if result.returncode == 0:
-                    return path.read_bytes()  # esptool has compared the checksum
-                reason = board_tool.MAC_ADDRESS.sub("(hidden)", result.stdout + result.stderr)
-                done(f"reading at {baud} baud failed: {reason.partition('fatal error')[2][:200]!r}")
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    chip = detect_chip(self.port, board_tool.BAUD, "no-reset").run_stub()
+                    if baud != board_tool.BAUD:
+                        chip.change_baud(baud)
+                    return chip.read_flash(offset, size)  # compares the checksum
+            except (FatalError, OSError, struct.error) as error:
+                reason = board_tool.MAC_ADDRESS.sub("(hidden)", str(error))
+                done(f"reading at {baud} baud failed: {reason[:200]!r}")
             finally:
-                self.port.open()
+                self.port.baudrate, self.port.timeout = board_tool.BAUD, timeout
+                self.port.write_timeout = None
         raise SetupFailed("The flash could not be read.")
 
     def found_in(self, data):
@@ -379,8 +385,7 @@ def cut_power(tester):
 
 def main():
     ssid, password = (Path(name).read_bytes().rstrip(b"\r\n") for name in sys.argv[1:3])
-    with board_tool.open_port(board_tool.find_port()) as port:
-        tester = Tester(port, ssid, password)
+    with board_tool.open_port(board_tool.find_port()) as port, Tester(port, ssid, password) as tester:
         failed = True
         try:
             if "--power-cuts" in sys.argv:

@@ -96,8 +96,7 @@ def main():
     pictures = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     if pictures:
         pictures.mkdir(parents=True, exist_ok=True)
-    with board_tool.open_port(board_tool.find_port()) as port:
-        user = User(port)
+    with board_tool.open_port(board_tool.find_port()) as port, User(port) as user:
         try:
             run(user, pictures)
         except (SetupFailed, board_tool.BoardError) as error:

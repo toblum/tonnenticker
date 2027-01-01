@@ -461,8 +461,8 @@ def main():
     with contextlib.redirect_stdout(None):
         board_tool.flash(port_name, "dev")
     time.sleep(3)
-    with board_tool.open_port(port_name) as port:
-        device = Device(User(port), ssid, password)
+    with board_tool.open_port(port_name) as port, User(port) as user:
+        device = Device(user, ssid, password)
         for part in parts:
             try:
                 device.fill()
@@ -482,8 +482,7 @@ def main():
                 failed = True
     with contextlib.redirect_stdout(None):
         board_tool.flash(port_name, "dev")
-    with board_tool.open_port(port_name) as port:
-        user = User(port)
+    with board_tool.open_port(port_name) as port, User(port) as user:
         time.sleep(3)
         for key in KEPT:
             user.board.save(key)

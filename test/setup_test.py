@@ -25,9 +25,21 @@ class SetupFailed(Exception):
 
 
 class User:
+    """Use it in a `with` statement: until the end of it, the board reports where fingers touch."""
+
     def __init__(self, port):
         self.port = port
         self.board = board_tool.Board(port)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        """Also after an error or Ctrl+C. Whoever reads the reports could tell a typed password."""
+        try:
+            self.board.request("touch-test 0")
+        except board_tool.BoardError:
+            board_tool.reset(self.port)  # it never reports after a start
 
     def restart(self):
         board_tool.reset(self.port)
@@ -168,8 +180,7 @@ def wait_for_secret(user, text):
 
 def main():
     ssid, password = (Path(name).read_bytes().rstrip(b"\r\n") for name in sys.argv[1:3])
-    with board_tool.open_port(board_tool.find_port()) as port:
-        user = User(port)
+    with board_tool.open_port(board_tool.find_port()) as port, User(port) as user:
         try:
             run(user, ssid.decode(), password.decode())
         except (SetupFailed, board_tool.BoardError) as error:

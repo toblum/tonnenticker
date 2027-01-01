@@ -391,8 +391,7 @@ def main():
         server = StandIn(file.read())
     stop_server = lambda: None  # noqa: E731
 
-    with board_tool.open_port(board_tool.find_port()) as port:
-        user = User(port)
+    with board_tool.open_port(board_tool.find_port()) as port, User(port) as user:
 
         def start_server():
             """Again after each restart of the board, which leaves the old connection dead."""

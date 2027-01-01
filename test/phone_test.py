@@ -357,8 +357,7 @@ def enter_address(user, server, phone, address, done):
 
 def main():
     ssid, password = (Path(name).read_bytes().rstrip(b"\r\n") for name in sys.argv[1:3])
-    with board_tool.open_port(board_tool.find_port()) as port:
-        user = User(port)
+    with board_tool.open_port(board_tool.find_port()) as port, User(port) as user:
         failed = False
         try:
             run(user, ssid.decode(), password.decode(), "--serve" in sys.argv)

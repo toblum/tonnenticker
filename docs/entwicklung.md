@@ -69,7 +69,7 @@ pio run -e simulator && node test/phone_page_test.mjs     # etwa eine Minute
 node test/settings_page_test.mjs                           # etwa 20 Sekunden
 ```
 
-Automatische Tests rufen weder binable noch OpenPLZ auf.
+Die Tests am PC und in der CI rufen weder binable noch OpenPLZ auf. Nur `test/address_test.py` und `test/release_board_test.py` am Board fragen die echten Dienste, mit der Adresse des Bremer Rathauses.
 
 ### Bilder der Dokumentation
 
@@ -188,7 +188,7 @@ python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --memory        # etwa vier
 python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei Minuten
 ```
 
-- Die Ausgabe nennt nur, was gefunden wurde, nie den Wert. Die Kopie des Speichers wird sofort gelöscht.
+- Die Ausgabe nennt nur, was gefunden wurde, nie den Wert. Der ausgelesene Speicher bleibt im Arbeitsspeicher des Rechners und wird nie zu einer Datei.
 - `--memory` misst zwanzigmal den freien Speicher, während ein Abruf der Termine läuft und jemand das WLAN ändert. Statt binable antwortet der Rechner. Bleiben weniger als 20 KB frei, schlägt der Test fehl.
 - `--power-cuts` hält den Chip zu verschiedenen Zeitpunkten während des Löschens an und prüft, dass der nächste Start es zu Ende bringt.
 - `--whole-flash` durchsucht danach den ganzen Flash samt Firmware. Das dauert etwa sechs Minuten länger.
