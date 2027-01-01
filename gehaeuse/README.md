@@ -2,14 +2,14 @@
 
 Ein flaches Gehäuse auf zwei Füßen für Tisch oder Regal. Das Kabel kommt links heraus, oben rechts leuchtet die Erinnerung.
 
-> **Noch nie gedruckt oder anprobiert.** Länge der Platine, Größe des Glases und Lochabstand quer sind am Board gemessen. Die übrigen Maße in [board.toml](board.toml) stammen aus fremden Messungen, einem Datenblatt und Fotos. Drucke zuerst nur das Vorderteil und probiere es an.
+> **Noch nie gedruckt oder anprobiert.** Länge und Dicke der Platine, Größe und Lage des Glases und der Lochabstand quer sind am Board gemessen, die Höhe des Glases auf etwa 0,1 mm. Die übrigen Maße in [board.toml](board.toml) stammen aus fremden Messungen, einem Datenblatt und Fotos. Drucke zuerst nur das Vorderteil und probiere es an.
 
 ## Teile
 
 | Datei in `druck/` | Gewicht | Wofür |
 |---|---|---|
 | `1-vorderteil.stl` | 11 g | Rahmen mit Wänden |
-| `2-halter.stl` | 3 g | zwei Halter zur Auswahl: 1 Kerbe für 1,2 mm dicke Platinen, 2 Kerben für 1,6 mm |
+| `2-halter.stl` | 3 g | zwei Halter zur Auswahl: 1 Kerbe sitzt straff (Platine 1,5 mm), 2 Kerben lockerer (1,7 mm) |
 | `3-rueckteil.stl` | 13 g | Deckel mit Füßen |
 | `optional-leuchteinsaetze.stl` | 1 g | drei weiße Einsätze mit verschiedener Dicke, für gleichmäßigeres Licht |
 
@@ -59,19 +59,16 @@ Maße des Boards stehen in `board.toml`, Spiel, Wandstärken und Neigung oben in
 Der erste Druck des Vorderteils steht noch aus. Danach klären:
 
 - Gehen die Stifte in die Befestigungslöcher, und passen die Einschmelzgewinde in das Loch von 4,0 mm?
-- Passt das Glas in den Ausschnitt, und schließt es vorn bündig ab? Die Höhe des Glases und seine Lage entlang der Platine sind geschätzt.
+- Passt das Glas in den Ausschnitt, und schließt es vorn bündig ab? Die Höhe des Glases ist nur auf etwa 0,1 mm gemessen.
 - Sitzen LED, Lichtsensor und USB-Stecker richtig?
-- Welcher Halter passt, der für 1,2 mm oder der für 1,6 mm?
+- Welcher Halter passt, der straffe oder der lockere?
 - Welcher Leuchteinsatz gefällt? Die LED sitzt nur etwa 2,5 mm hinter der Front, ohne Einsatz bleibt ein heller Fleck.
 - Läuft das Board am USB-Kabel in beiden Stellungen des Schiebeschalters? Laut Schaltplan hängt er am Tasteneingang des Akku-Chips, geprüft ist das nicht. Im geschlossenen Gehäuse ist er nicht erreichbar.
 
 Noch mit dem Messschieber zu messen und mit `status = "measured"` in `board.toml` einzutragen:
 
-1. Höhe von der Vorderseite der Platine bis zur Oberfläche des Glases
-2. Dicke der Platine
-3. Abstand vom Glas zum Platinenrand auf der LED-Seite
-4. Löcher: Durchmesser und Abstand längs
-5. Höchstes Bauteil auf der Rückseite, ab Platine
-6. USB-C: Abstand der Buchsenmitte zur nächsten langen Kante, Breite und Dicke des Steckers samt Mantel
+1. Löcher: Durchmesser und Abstand längs
+2. Höchstes Bauteil auf der Rückseite, ab Platine
+3. USB-C: Abstand der Buchsenmitte zur nächsten langen Kante, Breite und Dicke des Steckers samt Mantel
 
 Hat das Gehäuse einmal gepasst, fehlt noch ein Hinweis darauf im [README](../README.md) des Projekts.

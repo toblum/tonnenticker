@@ -15,7 +15,7 @@ WALL = 1.6
 GAP_X = 0.6                          # beside the glass, its position along the board is only estimated
 PLAY = 0.2                           # per side, between cover and shell
 COVER = 2.0
-BACK = -11.1                         # inside of the cover
+BACK = -11.5                         # inside of the cover
 REAR = BACK - COVER
 X0, X1, Y0, Y1 = -9.0, W + 6.5, -7.5, H + 4.5
 OUTLINE = rrect(X0, X1, Y0, Y1, 6)
@@ -25,7 +25,7 @@ INSERT_D, INSERT_DEPTH = 4.0, 6.0    # hole for an M3 heat-set insert
 POST_R, PIN_R = 2.5, 1.25
 FEET = ((0.5, 11.5), (64.0, 75.0))
 REACH, FOOT_T = 58.0, 3.0            # depth on the desk, thickness of the feet
-PCB_THICKNESSES = (1.2, 1.6)         # not measured yet, so one holder for each
+PCB_THICKNESSES = (1.5, 1.7)         # measured about 1.5: a snug holder and a looser one
 LED_Y, LED_X = B["led"]["y"], B["led"]["x"]
 LIGHT = (-1.8, 4.8, LED_Y - 7.5, LED_Y + 7.5)   # window in the frame of the board
 DIFFUSERS = {1: (0.8, 0.8), 2: (0.8, 1.4), 3: (0.6, 1.8)}   # thickness at the ends, above the LED
@@ -58,10 +58,11 @@ def window(wood, d=0.0):
 
 def openings():
     g, m, d, u = B["glass"], B["lcd"], B["ldr"], B["usb"]
+    t = g["top_z"]
     glass = rrect(g["left"] - GAP_X, g["left"] + g["width"] + GAP_X, g["bottom"] - GAP, g["bottom"] + g["height"] + GAP, .6)
-    cut = at(prism(glass, -.5, 12) + hull(prism(glass, 3.5, 3.55), prism(glass.offset(.6, JoinType.Miter), 4.1, 4.15)))
-    cut += at(box(m["left"] - GAP_X, m["left"] + m["width"] + GAP_X, m["bottom"] - GAP, m["bottom"] + m["height"] + GAP, -.5, g["top_z"] - 1.4))
-    cut += at(cyl(d["x"], d["y"], 1.7, 0, 6) + cyl(d["x"], d["y"], 1.7, 2.6, 4.2, 2.6))
+    cut = at(prism(glass, -.5, 12) + hull(prism(glass, t - .6, t - .55), prism(glass.offset(.6, JoinType.Miter), t, t + .05)))
+    cut += at(box(m["left"] - GAP_X, m["left"] + m["width"] + GAP_X, m["bottom"] - GAP, m["bottom"] + m["height"] + GAP, -.5, t - 1.4))
+    cut += at(cyl(d["x"], d["y"], 1.7, 0, 6) + cyl(d["x"], d["y"], 1.7, t - 1.5, t + .1, 2.6))
     pw, pt = u["plug_width"] / 2 + .6, u["plug_thickness"] / 2 + .6
     plug = grow(CrossSection.square((2 * pt - 4, 2 * pw - 4), center=True), 2)
     return cut + at(Manifold.extrude(plug, 30).rotate((0, 90, 0)).translate((W + .7, u["y"], -T - u["thickness"] / 2)))

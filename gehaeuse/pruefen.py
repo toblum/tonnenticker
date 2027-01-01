@@ -55,6 +55,9 @@ for front, light in (("vorderteil", "leuchteinsatz"), ("vorderteil-fuer-holzfron
         best = min((r.translate((dx, 0, dz)) ^ s).volume() for dx in (-.6, -.4, -.2, 0, .2) for dz in (-.6, -.5, -.4, -.2, 0))
         worst = max(worst, best)
     check(worst < .05, f"{front}: cover swings in, tightest spot {worst:.3f} mm3")
+    g, d, t = B["glass"], B["ldr"], B["glass"]["top_z"]         # chamfers must be widest at the very front
+    probe = lambda x, y: (case.at(box(x - .1, x + .1, y - .1, y + .1, t - .08, t - .01)) ^ (s if front == "vorderteil" else case.wood_front())).volume()
+    check(probe(g["left"] - case.GAP_X - .4, H / 2) + probe(d["x"] - 2.3, d["y"]) < 1e-4, f"{front}: glass and sensor openings widen up to the front")
 pcb = dict((n, m) for n, m, _ in board)["pcb"]
 check((pcb.translate((0, 0, .1)) ^ p["vorderteil"]).volume() > 1, "board rests on the posts in front")
 check((pcb.translate((0, 0, -.1)) ^ p["halter-1"]).volume() > 1, "board is held from behind")
