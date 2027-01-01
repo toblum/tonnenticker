@@ -204,7 +204,7 @@ python3 test/reset_test.py SSID_DATEI PASSWORT_DATEI --power-cuts    # etwa drei
 
 ### Einstellungen im Heimnetz
 
-`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zehnmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während das Gerät neue Termine abruft und anzeigt, zwei langsame Browser auf lange Antworten warten und entweder die Seite das Ergebnis abfragt oder zwei weitere langsame Browser kurze Antworten holen. Bei drei weiteren Prüfungen bekommt schon vorher ein langsamer Browser seine Antwort:
+`test/settings_test.py` ist der Browser im Heimnetz: Name, PIN mit Wartezeit, Anmeldung, fremde Herkunft, Änderungen an Display und LED, Neustart und API-Key. Zuletzt misst es den Speicher, zwanzigmal mit der Hauptansicht und zwanzigmal mit offenen Einstellungen am Display, während das Gerät neue Termine abruft und anzeigt, zwei langsame Browser auf lange Antworten warten und entweder die Seite das Ergebnis abfragt oder zwei weitere langsame Browser kurze Antworten holen. Bei der Hauptansicht speichert dabei auch jemand eine Änderung. Bei drei weiteren Prüfungen bekommt schon vorher ein langsamer Browser seine Antwort:
 
 ```sh
 python3 test/settings_test.py SSID_DATEI PASSWORT_DATEI     # etwa drei Minuten
@@ -218,7 +218,7 @@ Die PIN liest es mit dem Befehl `pin` vom Display, den es nur in der Entwicklerv
 
 ```sh
 pio run -e dev
-python3 test/update_test.py SSID_DATEI PASSWORT_DATEI            # alles, etwa 20 Minuten
+python3 test/update_test.py SSID_DATEI PASSWORT_DATEI            # alles, etwa 25 Minuten
 python3 test/update_test.py SSID_DATEI PASSWORT_DATEI refused    # nur ein Teil: good refused cuts crash hang reset memory
 ```
 
@@ -252,7 +252,7 @@ python3 test/network_test.py        # etwa fünf Minuten, löscht die Adresse au
 Speicherregeln für neue Funktionen:
 
 - Ein Abruf braucht vorübergehend etwa 70 KB, davon zweimal 17 KB am Stück. Mindestens 20 KB müssen dabei frei bleiben.
-- Lange Antworten an Browser im Heimnetz und Abrufe wechseln sich deshalb ab. Solange das Gerät einen anderen Server fragt, warten Seite, Texte, Einstellungen und Länder (`WebResponse::later`), kurze Antworten wie `/state` kommen sofort. Umgekehrt beginnt ein Abruf erst, wenn höchstens noch der Rest einer Antwort unterwegs ist (`HttpClient::hold()`). Das hat den knappsten Wert aus je 36 Prüfungen von 21 auf 32 KB gehoben. Weniger Empfangspuffer für das WLAN brachten nichts, damit stockte nur die Übertragung.
+- Lange Antworten an Browser im Heimnetz und Abrufe wechseln sich deshalb ab. Solange das Gerät einen anderen Server fragt, warten Seite, Texte, Einstellungen und Länder (`WebResponse::later`), kurze Antworten wie `/state` kommen sofort. Eine Änderung wirkt sofort, ihre Antwort kann also nicht warten und muss kurz sein. Braucht die Seite danach die Einstellungen, fragt sie mit `GET` danach. Umgekehrt beginnt ein Abruf erst, wenn höchstens noch der Rest einer Antwort unterwegs ist (`HttpClient::hold()`). Das hat den knappsten Wert aus je 36 Prüfungen von 21 auf 32 KB gehoben. Weniger Empfangspuffer für das WLAN brachten nichts, damit stockte nur die Übertragung.
 - Immer nur einen Bildschirm behalten. Eine Liste mit 20 Netzen kostet zum Beispiel 12 KB.
 - `text = {}` gibt den Speicher eines `std::string` nicht frei, und beim Anhängen wächst er auf das Doppelte. Was länger liegen bleibt, mit `reserve()` anlegen und mit `swap()` freigeben, siehe `release()` in `web_server.cpp`.
 - Antworten stückweise verarbeiten, nie im Ganzen speichern.
@@ -325,11 +325,13 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Einstellungen liegen zusammen unter dem Schlüssel `settings`, eine pro Zeile. Unbekannte und beschädigte Zeilen überspringt das Gerät, so schadet auch eine ältere Firmware nicht.
 - Der Lichtsensor zeigt bei Tageslicht und in der Nähe einer Lampe genau 0, weil der Wandler Spannungen unter etwa 0,14 V nicht messen kann. 0 heißt also sehr hell und nicht defekt.
 - Der Sensor sieht auch das Display selbst und die LED. In einem schummrigen Raum fiel der Messwert von 790 auf 390, als das Display von der geringsten auf volle Helligkeit ging, und von 580 auf 260 mit weißer LED. Heller macht also noch etwas heller, pendelt sich aber ein. Messungen zählen deshalb nur, solange die LED aus oder fast aus ist, also zwischen zwei Pulsen, auch bei mehreren Farben. Die Helligkeit ändert sich nur, wenn alle Messungen von mindestens vier Sekunden und, solange die LED pulsiert, von mehr als einer Pause in dieselbe Richtung weisen. Helligkeit und Messwerte werden nie gespeichert.
+- Eine Berührung beginnt erst, wenn zwei Abfragen hintereinander einen Finger an fast derselben Stelle sehen. Ein einzelner Fehlgriff des Touch-Chips löst also nichts aus und weckt auch das Display nicht.
+- Lehnt der Router das Board ab, versucht es `wifi_connection.cpp` viermal nach je 3 Sekunden, danach alle 10 Sekunden, bei offenem Hotspot jede Minute. Nach einer Verbindung zählt es neu. Direkt nach einem Neustart sind ein bis zwei Ablehnungen trotz richtigem Passwort normal.
 - Nur null gelesene Finger beweisen, dass niemand das Display berührt, egal wie lange der Touch-Chip schweigt. Nach 20 Sekunden ohne Antwort lässt die App einen gedrückten Button los, ohne ihn auszulösen, und beachtet Berührungen erst wieder, wenn der Chip null Finger gemeldet hat.
 - Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
 - `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
 - Der Webserver blockiert nie und kommt ohne eigenen Task aus. Er bedient höchstens zwei Verbindungen und zwei weitere, die nur auf das Ende eines Abrufs warten, füllt den Sendepuffer nur zur Hälfte, behält von Kopfzeilen nur die nötigen und nimmt höchstens 1 KB Inhalt an. So bleibt der Speicherbedarf auch bei unsinnigen Anfragen klein. Wartet jemand, gibt eine Verbindung nach ihrer Antwort den Platz frei. Für jede Antwort hat ein Client höchstens zehn Sekunden.
-- Dateien (`application/octet-stream`) nimmt der Webserver an jeder Größe stückweise an und reicht sie an einen `WebReceiver` weiter, höchstens 4 KB je Durchlauf. So bleiben Display und LED bedienbar, während der Flash löscht und schreibt. Nach zehn Sekunden Stille oder fünf Minuten gibt er auf. Die Antwort auf eine abgelehnte Datei kommt erst, wenn der Browser fertig gesendet hat, sonst meldete er nur eine abgebrochene Verbindung.
+- Dateien (`application/octet-stream`) nimmt der Webserver an jeder Größe stückweise an und reicht sie an einen `WebReceiver` weiter, höchstens 4 KB je Durchlauf. So bleiben Display und LED bedienbar, während der Flash löscht und schreibt. Nach zehn Sekunden Stille oder fünf Minuten gibt er auf. Die Antwort auf eine abgelehnte Datei kommt erst, wenn der Browser fertig gesendet hat, sonst meldete er nur eine abgebrochene Verbindung. Dafür liest das Gerät bis zu 30 Sekunden weiter, aber nur bei einer Verbindung zur selben Zeit und nur, solange niemand anderes wartet. Sonst könnten zwei abgelehnte Dateien die Seite blockieren, und das ohne Anmeldung.
 - Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
 - Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.

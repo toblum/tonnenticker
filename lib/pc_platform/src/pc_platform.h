@@ -102,6 +102,7 @@ public:
     std::optional<WebResponse> receive_web() { return std::exchange(web_response_, std::nullopt); }
 
     Color led() const { return led_; }
+    int looks_at_touch() const { return looks_at_touch_; }
     int backlight() const { return backlight_; }
     bool rotated() const { return rotated_; }
     // From the picture to the glass, or back
@@ -152,7 +153,10 @@ public:
     }
     bool start_http(const HttpRequest& request) override;
     std::optional<HttpResult> poll_http(const Receiver& receiver) override;
-    Touch touch() override { return {touch_.finger, on_glass(touch_.point)}; }
+    Touch touch() override {
+        ++looks_at_touch_;
+        return {touch_.finger, on_glass(touch_.point)};
+    }
     void draw(const Area& area, const uint16_t* pixels) override;
     Firmware firmware() override { return firmware_; }
     void confirm_firmware() override { firmware_.state = Firmware::State::kProven; }
@@ -215,6 +219,7 @@ private:
     std::optional<WebRequest> web_request_;
     std::optional<WebResponse> web_response_;
     Touch touch_;
+    int looks_at_touch_ = 0;
     bool rotated_ = false;
     int light_ = 0;
     int backlight_ = 0;

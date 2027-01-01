@@ -47,6 +47,8 @@ constexpr uint32_t kAwakeMs = 30 * 1000;
 constexpr uint32_t kWakingEndsMs = 500;
 // So long a button waits for the answer of a silent touch chip.
 constexpr uint32_t kLongestSilenceMs = 20000;
+// So far a finger moves at most between two looks when it touches the display, in pixels.
+constexpr int kSamePlace = 30;
 
 void apply_time_zone(Platform& platform) {
     const std::optional<Location> location = load_location(platform);
@@ -94,6 +96,8 @@ struct App::State {
     std::optional<uint32_t> left_at_ms;
     lv_indev_t* finger = nullptr;
     std::optional<Point> touched_at;  // what LVGL knows
+    bool touching = false;            // seen twice in a row
+    std::optional<Point> seen_at;     // only once so far
     uint32_t finger_known_at_ms = last_uptime_ms;  // latest
     uint32_t busy_at_ms = 0;  // something else than a touch kept the setup open, latest
     uint32_t online_at_ms = last_uptime_ms;  // latest
@@ -159,7 +163,7 @@ struct App::State {
     void serve_home() {
         if (phone.on()) {
             http.hold(false);
-            return trial.update(true);
+            return trial.update(phone.serving());
         }
         const bool served = platform.serve_web([this](const WebRequest& request) {
             return web.answer(request, {main_screen ? &main_screen->schedule() : nullptr,
@@ -337,6 +341,21 @@ struct App::State {
         ignore_touch = true;
     }
 
+    // A touch begins when the finger has been seen twice in a row at nearly the same place, because the
+    // touch chip sometimes reports one that is not there. Until then nothing is known: a finger that
+    // wakes the display or has been there since the start has not left either.
+    Touch without_ghosts(const Touch& touch) {
+        if (touch.finger == Touch::Finger::kNone) {
+            touching = false;
+            seen_at.reset();
+        }
+        if (touch.finger != Touch::Finger::kThere || touching) return touch;
+        touching = seen_at && std::abs(seen_at->x - touch.point.x) <= kSamePlace &&
+                   std::abs(seen_at->y - touch.point.y) <= kSamePlace;
+        seen_at = touch.point;
+        return touching ? touch : Touch{Touch::Finger::kUnknown};
+    }
+
     // Whether the app may see what the finger does.
     bool heeds(const Touch& touch) {
         if (touch.finger == Touch::Finger::kThere) {
@@ -378,7 +397,7 @@ struct App::State {
 
     static void read_touch(lv_indev_t* indev, lv_indev_data_t* data) {
         auto* state = static_cast<State*>(lv_indev_get_user_data(indev));
-        const Touch touch = state->platform.touch();
+        const Touch touch = state->without_ghosts(state->platform.touch());
         const bool known = touch.finger != Touch::Finger::kUnknown;
         if (state->settings_screen) state->settings_screen->look_at_finger(known);
         // For anything but the confirmation of a reset the finger is still where it was: a single

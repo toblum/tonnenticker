@@ -182,18 +182,25 @@ async function enter() {
 
 // What the device says about its firmware, and what has become of an update from this tab. The device
 // had `update.session` when it got the whole file. Until it has another one, or says that it is no longer
-// updating, nobody knows the result.
+// updating, nobody knows the result. With the same version as before, `update.proven` is needed as well:
+// the device has said that it takes the file, or has been seen trying it. `update.returned`: an earlier
+// one had failed, and the device still says so.
 let firmware = null, judged = false;
 const update = JSON.parse(sessionStorage.getItem("update"));
 const pending = () => update?.session === firmware?.session && firmware?.updating;
 function showFirmware(device = firmware) {
   firmware = device;
   const { version, trial, returned } = firmware;
+  if (update && trial && update.session !== firmware.session && !judged) {
+    update.proven = true;
+    sessionStorage.setItem("update", JSON.stringify(update));
+  }
   const news = pending() ? texts.update_unclear
     : trial ? texts.update_trial
-    : returned && (!update || update.session !== firmware.session) ? texts.update_returned
+    : returned && !(update?.session === firmware.session || (update?.returned && !update.proven)) ? texts.update_returned
     : !update ? ""
     : update.session === firmware.session || update.version !== version ? texts.update_interrupted
+    : update.before === version && !update.proven ? texts.update_same_version
     : texts.update_done;
   if (!judged && !trial && !pending()) {
     judged = true; // the next one gets another judge, after the next reload
@@ -213,7 +220,10 @@ function sendFile(file, version) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const since = performance.now();
-    request.open("POST", "/update");
+    const sent = { session, version, before: firmware.version, returned: firmware.returned };
+    // Tells the device whether this is the same upload again, which browsers may send by themselves.
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join("");
+    request.open("POST", `/update?${id}`);
     request.setRequestHeader("Authorization", `Bearer ${token}`);
     request.setRequestHeader("Content-Type", "application/octet-stream");
     request.responseType = "json";
@@ -223,7 +233,7 @@ function sendFile(file, version) {
     request.upload.onload = () => {
       tell("update", "", texts.checking_update);
       // From here on the device may restart with the new version at any time.
-      sessionStorage.setItem("update", JSON.stringify({ session, version }));
+      sessionStorage.setItem("update", JSON.stringify(sent));
       // If the answer gets lost, nothing else would ever tell.
       request.timeout = performance.now() - since + 60000;
       const watch = setInterval(() => recognise(2500).catch(() => {}), 5000);
@@ -233,6 +243,9 @@ function sendFile(file, version) {
       if (request.status === 401) logOut();
       if (request.status !== 200) sessionStorage.removeItem("update");
       if (request.status !== 200 || !request.response) reject(new Error("no answer of the device"));
+      if (request.response?.version && sessionStorage.getItem("update")) {
+        sessionStorage.setItem("update", JSON.stringify({ ...sent, proven: true }));
+      }
       resolve(request.response);
     };
     request.onerror = request.ontimeout = reject;
@@ -361,11 +374,7 @@ async function submit(form, action) {
   }
 }
 
-async function change(data) {
-  const answer = await send("/settings", data);
-  if (!answer.problem) settings = answer;
-  return answer.problem;
-}
+const change = async (data) => (await send("/settings", data)).problem;
 
 // Starts a check and waits for the result. Whatever happens to the connection, it goes on.
 async function check(form, path, data) {
@@ -423,7 +432,10 @@ $("display").onsubmit = (event) => {
   for (const id of ["brightness", ...(data.night_mode === "1" ? nightTimes : [])]) data[id] = $(id).value;
   submit("display", async () => {
     const problem = await change(data);
-    for (const id of nightTimes) $(id).value ||= settings[id];
+    for (const id of nightTimes) {
+      if (!problem && data[id]) settings[id] = data[id];
+      $(id).value ||= settings[id];
+    }
     return problem;
   });
 };
@@ -467,6 +479,7 @@ for (const code of ["de", "en"]) {
     try {
       const problem = token && await change({ language: code });
       if (problem) return ($("language-problem").textContent = problem);
+      if (token) settings = await read("/settings"); // with the names of the bins
       await translateTo(language = code, `/texts/${code}`);
       showFirmware();
       if (!token) return;

@@ -307,7 +307,7 @@ struct Sleeping : AppDriver {
 
 static void test_a_tap_wakes_the_display_and_does_nothing_else() {
     for (const Point point : {Sleeping::kDone, kFreeSpot}) {
-        for (const uint32_t hold_ms : {20, 100, 5000}) {
+        for (const uint32_t hold_ms : {40, 100, 5000}) {
             Sleeping app;
             app.platform.press(point);
             app.run_for(hold_ms);
@@ -365,6 +365,42 @@ static void test_only_a_seen_release_ends_the_waking_touch() {
         ASSERT_SHOWS(app, "Erledigt");
         AppDriver::clean_up();
     }
+}
+
+static void test_a_single_look_is_no_touch() {
+    // Not on a button, and not in the dark either
+    Home app("de", kEvening, with_night());
+    app.run_for(1000);
+    const auto ghost = [&](Point point) {  // until the app has looked once
+        const int looks = app.platform.looks_at_touch();
+        app.platform.press(point);
+        while (app.platform.looks_at_touch() == looks) app.run_for(5);
+    };
+    for (int i = 0; i < 5; ++i) {
+        ghost({160, 200});
+        app.platform.release();
+        app.run_for(100);
+    }
+    // Here and there
+    for (const Point point : {Point{160, 200}, Point{20, 30}, Point{160, 200}, Point{300, 100}}) ghost(point);
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Abholung erledigt");
+    // Two looks are enough, also with one in between that has failed.
+    ghost({160, 200});
+    app.platform.lose_touch_chip();
+    app.run_for(20);
+    ghost({165, 205});
+    app.platform.release();
+    app.run_for(300);
+    ASSERT_SHOWS(app, "Erledigt");
+
+    app.set_time(kNight);
+    app.pass_seconds(40);
+    TEST_ASSERT_EQUAL(0, app.platform.backlight());
+    ghost({160, 200});
+    app.platform.release();
+    TEST_ASSERT_EQUAL(0, watch(app, 2).most);
 }
 
 static void test_after_a_silent_touch_chip_every_tap_counts_again() {
@@ -617,6 +653,7 @@ void run_brightness_tests() {
     RUN_TEST(test_a_tap_wakes_the_display_and_does_nothing_else);
     RUN_TEST(test_waking_twice_or_with_a_bouncing_finger_does_nothing_else);
     RUN_TEST(test_only_a_seen_release_ends_the_waking_touch);
+    RUN_TEST(test_a_single_look_is_no_touch);
     RUN_TEST(test_after_a_silent_touch_chip_every_tap_counts_again);
     RUN_TEST(test_a_finger_that_stays_until_morning_presses_nothing);
     RUN_TEST(test_a_long_hold_in_the_dark_never_resets_the_device);

@@ -29,7 +29,7 @@ from phone_test import ADDRESS, MOST_CONNECTIONS, SlowPhone, UsbPhone, expect  #
 from setup_test import BACK, SetupFailed, User  # noqa: E402
 
 NAME = "tonnenticker.local"
-CHECKS_WITH_SLOW_BROWSERS = 10
+CHECKS_WITH_SLOW_BROWSERS = 20
 CHECKS_WITH_SETTINGS_OPEN = 20
 CHECKS_THAT_WAIT = 3
 MOST_WAITING = 2  # as in web_server.cpp
@@ -288,8 +288,9 @@ def run(user, ssid, password, server, start_server):
 def crowd(user, server, browser, address, done):
     """Slow browsers while the board checks an address that brings new dates. They send 20 requests
     ahead, which real ones never do. Who wants a long answer has to wait for the end of the check, but
-    two others still get short ones: in every second round the page that asks for the result, otherwise
-    slow browsers, too."""
+    two others still get short ones: in every second round the page, which asks for the result and saves a
+    change, otherwise slow browsers that do the same, too. A change would close the list of settings at the
+    display, so nobody saves anything while that is measured."""
     board = user.board
     sizes = {target: len(browser.ask(target)[1])
              for target in ("/", "/settings", "/countries", "/texts/de", "/state")}
@@ -298,8 +299,10 @@ def crowd(user, server, browser, address, done):
     largest = max(sizes, key=sizes.get)
     authorization = f"Authorization: Bearer {browser.token}\r\n"
 
-    def slow_browser(target=largest):
-        return SlowPhone(address, target, 80, NAME, authorization)
+    change = {"led_brightness": "40"}  # as it is
+
+    def slow_browser(target=largest, data=None):
+        return SlowPhone(address, target, 80, NAME, authorization, data)
 
     def idle_memory():
         time.sleep(3)
@@ -330,7 +333,8 @@ def crowd(user, server, browser, address, done):
         wait_until(lambda: board.info()["phones"] == "0", "The page is still connected.")
         waiting = [slow_browser() for _ in range(MOST_WAITING)]
         wait_until(lambda: board.info()["phones"] == str(MOST_WAITING), "The browsers do not get in.")
-        others = [slow_browser("/state") for _ in range(MOST_CONNECTIONS)] if i % 2 else []
+        others = [slow_browser("/state"),
+                  slow_browser("/state") if settings_open else slow_browser("/settings", change)] if i % 2 else []
 
         def look():
             for one in (*waiting, *others):
@@ -346,7 +350,11 @@ def crowd(user, server, browser, address, done):
         board.request("watch-memory")
         board.request("redraw")
         server.gate.set()
+        if not others and not settings_open:  # the encryption begins right now
+            expect(browser.json("/settings", change) == {}, "The answer to a change is long.")
         wait_until(lambda: look() or len(server.requests) > count, "No request for the dates.", 15)
+        if not others and not settings_open:
+            expect(browser.json("/settings", change) == {}, "The answer to a change is long.")
         after = time.monotonic() + 1  # reads the dates and shows them
         while time.monotonic() < after:
             look()

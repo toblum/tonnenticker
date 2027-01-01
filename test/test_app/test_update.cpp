@@ -48,9 +48,10 @@ std::string build_image(const Parts& parts = {}) {
 
 struct Browser : Home {
     using Home::Home;
+    std::string upload_id = "1";  // the page makes a new one for each upload
 
     WebRequest to_update() {
-        WebRequest request = to_post("/update", "");
+        WebRequest request = to_post("/update?" + upload_id, "");
         request.content_type = "application/octet-stream";
         request.authorization = "Bearer " + token;
         return request;
@@ -142,6 +143,25 @@ static void test_an_update_is_seen_everywhere_and_keeps_everything() {
         TEST_ASSERT_EQUAL_STRING("\"version\":\"1.4.0\",\"trial\":false,\"returned\":false}",
                                  app.state().c_str());
     }
+}
+
+static void test_only_the_same_upload_gets_the_same_answer_again() {
+    Browser app;
+    app.log_in();
+    const std::string image = build_image();
+    assert_contains(app.upload(image), "\"version\":\"1.4.0\"");
+    assert_contains(app.upload(image), "\"version\":\"1.4.0\"");
+    Parts parts;
+    parts.version = "1.5.0";
+    for (const char* id : {"2", ""}) {
+        app.upload_id = id;
+        const std::string answer = app.upload(build_image(parts));
+        assert_contains(answer, "gerade beschäftigt");
+        assert_contains_not(answer, "version");
+    }
+    app.run_for(7500);
+    app.token.clear();
+    assert_contains(app.state(), "\"version\":\"1.4.0\",\"trial\":true");
 }
 
 static void test_only_with_a_login_from_the_own_page_and_as_a_file() {
@@ -305,6 +325,23 @@ static void test_a_firmware_without_a_working_page_does_not_stay() {
     app.platform.set_online(true);
     app.run_for(50);
     assert_contains(app.state(), "\"version\":\"1.4.0\",\"trial\":false");
+}
+
+static void test_the_setup_with_a_phone_proves_the_page_only_if_it_works() {
+    for (const bool hotspot : {true, false}) {
+        for (const bool servers : {true, false}) {
+            Browser app;
+            app.install("1.4.0");
+            app.platform.set_hotspot_works(hotspot, servers);
+            app.tap(kFreeSpot);
+            app.tap("WLAN ändern");
+            app.tap("Per Handy einrichten");
+            app.run_for(40 * 1000);
+            app.platform.set_hotspot_works(true, true);
+            app.restart();
+            assert_contains(app.state(), hotspot && servers ? "\"returned\":false" : "\"returned\":true");
+        }
+    }
 }
 
 // Improv, see test_improv.cpp
@@ -483,10 +520,12 @@ void run_update_tests() {
     RUN_TEST(test_what_does_not_fit_is_refused_before_anything_is_written);
     RUN_TEST(test_a_damaged_file_leaves_everything_as_it_is);
     RUN_TEST(test_an_update_lights_the_display_at_night);
+    RUN_TEST(test_only_the_same_upload_gets_the_same_answer_again);
     RUN_TEST(test_an_interrupted_update_leaves_everything_as_it_is);
     RUN_TEST(test_a_firmware_that_does_not_start_properly_gives_way_to_the_one_before);
     RUN_TEST(test_a_firmware_without_a_working_page_does_not_stay);
     RUN_TEST(test_an_older_version_can_be_installed);
+    RUN_TEST(test_the_setup_with_a_phone_proves_the_page_only_if_it_works);
     RUN_TEST(test_an_update_ends_with_its_login);
     RUN_TEST(test_only_one_update_at_a_time_and_nothing_else_meanwhile);
     RUN_TEST(test_nobody_touches_the_wifi_over_usb_during_an_update);

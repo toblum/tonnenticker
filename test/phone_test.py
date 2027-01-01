@@ -126,10 +126,15 @@ class Reloading:
 
 class SlowPhone:
     """Asks for the largest answer again and again but takes little at a time, so that the answers pile
-    up on the board."""
+    up on the board. With `data` it sends that as the page would."""
 
-    def __init__(self, address, target, port=WEB_PORT, host=HOST, more=""):
-        self.request = f"GET {target} HTTP/1.1\r\nHost: {host}\r\n{more}\r\n".encode()
+    def __init__(self, address, target, port=WEB_PORT, host=HOST, more="", data=None):
+        body = "" if data is None else json.dumps(data)
+        if body:
+            more += (f"Origin: http://{host}\r\nContent-Type: application/json\r\n"
+                     f"Content-Length: {len(body)}\r\n")
+        self.request = (f"{'POST' if body else 'GET'} {target} HTTP/1.1\r\nHost: {host}\r\n{more}\r\n"
+                        f"{body}").encode()
         self.socket = socket.socket()
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least possible
         self.socket.settimeout(8)

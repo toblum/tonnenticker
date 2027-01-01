@@ -16,6 +16,10 @@ constexpr char kCredentials[] = "credentials";  // length of the name, name, pas
 constexpr size_t kLongestSsid = 32;
 constexpr size_t kLongestPassword = 64;
 constexpr uint32_t kRetryAfterMs = 10000;  // longer than a search on all channels
+// The first times, as a router often rejects the board once or twice after a restart. Ever so often
+// would be a burden for a router that will not have it.
+constexpr uint32_t kQuickRetryAfterMs = 3000;
+constexpr int kQuickRetries = 4;
 // Phones lose the hotspot while the radio searches on other channels.
 constexpr uint32_t kRetryWithHotspotAfterMs = 60000;
 constexpr int kMostPhones = 2;  // each one takes memory
@@ -52,8 +56,13 @@ bool suggests_wrong_password(int reason) {
 void WifiConnection::begin() {
     WiFi.persistent(false);  // otherwise the driver keeps its own copy of the credentials
     WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);  // the framework's default rejects older routers
-    WiFi.onEvent([this](arduino_event_id_t, arduino_event_info_t) { lost_ = false; },
-                 ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    quick_retries_ = kQuickRetries;
+    WiFi.onEvent(
+        [this](arduino_event_id_t, arduino_event_info_t) {
+            lost_ = false;
+            quick_retries_ = kQuickRetries;
+        },
+        ARDUINO_EVENT_WIFI_STA_CONNECTED);
     WiFi.onEvent(
         [this](arduino_event_id_t, arduino_event_info_t info) {
             lost_at_ms_ = millis();
@@ -101,10 +110,16 @@ void WifiConnection::update() {
     const bool busy = scan_ == Scan::kWanted || scan_ == Scan::kRunning ||
                       attempt_ == Attempt::kWanted || attempt_ == Attempt::kRunning;
     if (busy || stored_ssid_.empty() || !lost_) return;
-    if (millis() - lost_at_ms_ < (hotspot_ ? kRetryWithHotspotAfterMs : kRetryAfterMs)) return;
+    const bool quick = !hotspot_ && quick_retries_ > 0;
+    if (millis() - lost_at_ms_ < (hotspot_ ? kRetryWithHotspotAfterMs
+                                  : quick  ? kQuickRetryAfterMs
+                                           : kRetryAfterMs)) {
+        return;
+    }
     lost_at_ms_ = millis();
+    if (quick) --quick_retries_;
     if (stored_in_use_) {
-        WiFi.reconnect();
+        WiFi.reconnect();  // harmless while an attempt is still running
     } else {
         connect_to_stored();
     }

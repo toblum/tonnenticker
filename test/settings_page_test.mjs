@@ -220,12 +220,25 @@ async function display(page, picture, device) {
   assert.equal(await page.getByLabel("Dunkel ab").inputValue(), "22:00");
   assert.equal(await page.getByLabel("Wieder hell ab").inputValue(), "06:00");
   await page.getByLabel("Dunkel ab").fill("");
+  let requests = 0;
+  const count = () => ++requests;
+  page.on("request", count);
   await page.keyboard.press("Enter");
   await sleep(300);
-  assert.equal(await page.evaluate(() => settings.night_mode), false); // an empty time stops the form
+  assert.equal(requests, 0); // an empty time stops the form
+  page.off("request", count);
   await page.getByLabel("Dunkel ab").fill("10:59");
   await page.getByLabel("Wieder hell ab").fill("12:30");
   await picture("all-of-it");
+  await page.keyboard.press("Enter");
+  await saved(page, "display");
+  // The page knows what it has saved, without asking again.
+  await page.getByLabel("Dunkel ab").fill("");
+  await toggle("Nachtmodus");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => $("night_start").value === "10:59");
+  await saved(page, "display");
+  await toggle("Nachtmodus");
   await page.keyboard.press("Enter");
   await saved(page, "display");
   await page.reload();
@@ -422,7 +435,7 @@ async function update(page, picture, device) {
   await form.getByText("zu groß").waitFor();
   await send("short.bin", good.subarray(0, 1_000_000));
   await form.getByText("beschädigt oder unvollständig").waitFor();
-  await page.route("**/update", (route) => route.abort(), { times: 1 });
+  await page.route("**/update?*", (route) => route.abort(), { times: 1 });
   await send("good.bin", good);
   await form.getByText("Übertragung ist abgebrochen").waitFor();
   assert.ok(await form.getByRole("button", { name: "Installieren" }).isEnabled());
@@ -459,14 +472,17 @@ async function update(page, picture, device) {
   await picture("returned");
 }
 
-// Between browser and device, so that an answer can get lost: with `drop` those to uploads.
+// Between browser and device, so that something can get lost: with `drop` the answers to uploads, with
+// `swallow` the uploads themselves.
 // Browsers send one again by themselves if its connection has been in use before.
 async function withLosses(device) {
-  const between = { ...device, drop: false };
+  const between = { ...device, drop: false, swallow: false };
   const server = net.createServer((browser) => {
     const onward = net.connect(device.page, "127.0.0.1");
-    let lose = false;
+    let lose = false, swallow = false;
     browser.on("data", (data) => {
+      if (between.swallow && data.includes("POST /update")) swallow = true;
+      if (swallow) return;
       if (between.drop && data.includes("POST /update")) lose = true;
       onward.write(data);
     });
@@ -518,9 +534,20 @@ async function unclear(page, picture, device) {
   await device.powerCycle();
   await status.getByText("Version 1.6.0. Die neue Firmware ist nicht richtig gestartet.").waitFor({ timeout: 20000 });
 
+  // The power fails before the device has the whole file, although the browser has sent it all. The
+  // version before and after is the same, so that proves nothing.
+  await logIn(page, device);
+  device.swallow = true;
+  await send(good);
+  await form.getByText("Wird geprüft").waitFor();
+  await device.powerCycle();
+  await status.getByText("ist nicht bekannt, weil die Version dieselbe ist").waitFor({ timeout: 20000 });
+  await picture("same-version");
+  device.swallow = false;
+
   await logIn(page, device);
   const problem = "Die Anmeldung ist zu Ende.";
-  await page.route("**/update", (route) => route.fulfill({ json: { problem, logged_out: true } }), { times: 1 });
+  await page.route("**/update?*", (route) => route.fulfill({ json: { problem, logged_out: true } }), { times: 1 });
   await send(good);
   await page.locator("#login").getByText(problem).waitFor();
 }

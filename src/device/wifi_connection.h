@@ -84,6 +84,7 @@ private:
     // Written by the task that handles network events
     std::atomic<bool> lost_{false};
     std::atomic<uint32_t> lost_at_ms_{0};
+    std::atomic<int> quick_retries_{0};  // left
     std::atomic<int> losses_{0};
     std::atomic<int> last_loss_reason_{0};
 };

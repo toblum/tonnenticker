@@ -36,12 +36,14 @@ std::string name_at(const std::string& head, size_t start) {
 
 }  // namespace
 
-const char* FirmwareUpdate::start(size_t size, const Texts& text, const std::string& authorization) {
+const char* FirmwareUpdate::start(size_t size, const Texts& text, const std::string& authorization,
+                                  const std::string& id) {
     if (active() || platform_.firmware().state == Firmware::State::kOnTrial) return text.device_busy;
     if (size < kHeadSize) return text.update_no_firmware;
     if (size > platform_.firmware_limit()) return text.update_too_large;
     text_ = &text;
     authorization_ = authorization;
+    id_ = id;
     state_ = State::kReceiving;
     size_ = size;
     written_ = 0;
@@ -97,6 +99,7 @@ void FirmwareUpdate::cancel() {
     platform_.cancel_firmware();
     std::string().swap(head_);
     std::string().swap(authorization_);
+    std::string().swap(id_);
     written_ = 0;
     state_ = State::kIdle;
 }
