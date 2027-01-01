@@ -1,38 +1,55 @@
 # Gehäuse
 
-**In Arbeit.** Gewählt ist die Form „Winkel“: flaches Gehäuse auf einem dünnen Fuß, wahlweise mit Front aus 2 mm Holz. Bisher gibt es nur die Lichtprobe. Noch wurde nichts gedruckt oder anprobiert, und die Maße in [board.toml](board.toml) sind nicht am Board nachgemessen.
+Ein flaches Gehäuse auf zwei Füßen für Tisch oder Regal. Das Kabel kommt links heraus, oben rechts leuchtet die Erinnerung.
 
-## Lichtprobe
+> **Noch nie gedruckt oder anprobiert.** Die Maße in [board.toml](board.toml) stammen aus fremden Messungen, einem Datenblatt und Fotos. Drucke zuerst nur das Vorderteil und probiere es an.
 
-Sie zeigt, wie gleichmäßig die LED das Leuchtfenster ausleuchtet, und ob Loch, Glas und Lichtsensor dort sitzen, wo `board.toml` sie annimmt.
+## Teile
 
-| Datei | Material | Inhalt |
+| Datei in `druck/` | Gewicht | Wofür |
 |---|---|---|
-| [lichtprobe-rahmen.stl](druck/lichtprobe-rahmen.stl) | Gehäusefarbe | linke Seite des Gehäuses |
-| [lichtprobe-einsaetze.stl](druck/lichtprobe-einsaetze.stl) | Weiß | drei Einsätze, an 1, 2 oder 3 Kerben zu erkennen |
+| `1-vorderteil.stl` | 11 g | Rahmen mit Wänden |
+| `2-halter.stl` | 3 g | zwei Halter zur Auswahl: 1 Kerbe für 1,2 mm dicke Platinen, 2 Kerben für 1,6 mm |
+| `3-rueckteil.stl` | 13 g | Deckel mit Füßen |
+| `optional-leuchteinsaetze.stl` | 1 g | drei weiße Einsätze mit verschiedener Dicke, für gleichmäßigeres Licht |
 
-Druck: 0,4-mm-Düse, Schichthöhe 0,2 mm, PLA, 100 % Füllung, ohne Stützen. Die Teile liegen schon richtig.
+Dazu zwei M3-Schrauben, 6 bis 8 mm lang, und zwei M3-Einschmelzgewinde, höchstens 6 mm lang, für ein Loch von 4,0 mm.
 
-| Einsatz | Dicke am Ende | Dicke über der LED |
-|---|---|---|
-| 1 Kerbe | 0,8 mm | 0,8 mm |
-| 2 Kerben | 0,8 mm | 1,4 mm |
-| 3 Kerben | 0,6 mm | 1,8 mm |
+**Druck:** PLA, 0,4-mm-Düse, Schichthöhe 0,2 mm, 4 Wandlinien, 20 % Füllung, ohne Stützen. Die Teile liegen schon richtig. Das Rückteil steht auf der glatten Innenseite, die Füße ragen nach oben. Ein Rand (Brim) hilft, wenn es sich löst.
 
-1. Das Board vom Strom trennen.
-2. Einen Einsatz von hinten in den Rahmen legen, die offene Seite zum Glas hin.
-3. Den Rahmen von vorn auf die Seite mit der LED setzen. Der Stift gehört in das Loch beim Lichtsensor. Nicht drücken: Klemmt etwas, stimmt ein Maß nicht.
-4. Das Board anschließen und die LED einschalten, siehe [Testbefehle](../docs/entwicklung.md), zum Beispiel `python3 scripts/board.py led 255 255 255`. Ohne Entwicklerversion geht es während einer Erinnerung.
-5. Aus drei Metern ansehen, bei Tag und im Dunkeln.
+## Zuerst anprobieren
+
+Nur das Vorderteil drucken, das Board vom Strom trennen und von hinten einlegen. Nicht drücken.
+
+- Die drei Stifte gehen in die Befestigungslöcher, und die Platine liegt auf.
+- Das Glas passt in den Ausschnitt, hat ringsum Luft und schließt vorn bündig ab.
+- LED und Lichtsensor sitzen hinter ihren Öffnungen, der USB-Stecker geht durch das Loch links.
+
+Passt etwas nicht, den Wert in `board.toml` ändern und die Dateien neu erzeugen.
+
+## Zusammenbauen
+
+1. Einschmelzgewinde mit dem Lötkolben in die zwei Löcher links einsetzen, bis sie bündig sind.
+2. Hinter das Leuchtfenster weißes Papier oder einen Leuchteinsatz legen, die offene Seite zum Glas.
+3. Das Board einlegen.
+4. Den Halter auf die Stifte stecken, die flachen Stege nach hinten. Den nehmen, bei dem nichts klappert und der Deckel trotzdem schließt.
+5. Das Rückteil an der Seite ohne Schraubenlöcher unter die schräge Leiste haken, zuklappen und leicht festschrauben.
+6. Nach dem Einschalten in den [Einstellungen](../README.md) das Bild drehen, falls es auf dem Kopf steht.
+
+Von hinten lassen sich BOOT und RESET mit einer Büroklammer drücken. Der Schiebeschalter und die Anschlüsse für Akku, Lautsprecher und microSD liegen innen.
+
+## Mit Holzfront
+
+Statt `1-vorderteil.stl` das `holz-vorderteil.stl` drucken und `holzfront.svg` aus 2 mm Holz lasern und aufkleben. Die Linien sind die Schnittkanten ohne Ausgleich für die Breite des Strahls. Dazu passen die `holz-leuchteinsaetze.stl`.
 
 ## Ändern
 
-Alle Maße stehen in `board.toml`. Gebraucht werden Python ab 3.11, `manifold3d` und `numpy`:
+Gebraucht werden Python ab 3.11, `manifold3d` und `numpy`:
 
 ```
 pip install manifold3d numpy
-python gehaeuse/lichtprobe.py    # schreibt die Dateien in druck/
-python gehaeuse/pruefen.py       # geschlossen, frei vom Board, ohne Stützen druckbar
+python gehaeuse/case.py          # schreibt die Dateien in druck/
+python gehaeuse/pruefen.py       # Passung, Stützen, Standfestigkeit
 ```
 
-`entwurf/` enthält die drei Grundformen, aus denen gewählt wurde.
+Maße des Boards stehen in `board.toml`, Spiel, Wandstärken und Neigung oben in `case.py`. `ansicht/` enthält die Seite mit dem 3D-Modell, die Daten dazu schreibt `python gehaeuse/case.py view models.json`. `entwurf/` enthält die Grundformen, aus denen gewählt wurde.
