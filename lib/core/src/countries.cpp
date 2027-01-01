@@ -14,7 +14,6 @@ constexpr char kWesternEurope[] = "WET0WEST,M3.5.0/1,M10.5.0";
 constexpr char kEasternEurope[] = "EET-2EEST,M3.5.0/3,M10.5.0/4";
 constexpr const char* kCentralEurope = kDefaultTimeZone;
 
-constexpr size_t kLongestZip = 10;  // for binable
 
 // Countries: https://binable.app/api/docs, time zones: the last lines of the files in the time
 // zone database 2026f. Since 2026 several Canadian provinces no longer change their clocks.

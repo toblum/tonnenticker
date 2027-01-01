@@ -4,7 +4,6 @@
 
 namespace tonnenticker {
 
-constexpr char kIconCheck[] = "\uF00C";
 constexpr char kIconSearch[] = "\uF002";
 constexpr char kIconLock[] = "\uF023";
 constexpr char kIconRefresh[] = "\uF021";

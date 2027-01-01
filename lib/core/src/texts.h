@@ -1,6 +1,8 @@
 #pragma once
 
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "schedule.h"
 
@@ -14,8 +16,8 @@ struct BinName {
     const char* brief;
 };
 
-// All texts the user can see. The languages are in texts.cpp. The web page of the setup gets those
-// named in web_setup.cpp.
+// All texts the user can see. The languages are in texts.cpp. The web pages get those named in
+// web_setup.cpp and web_settings.cpp.
 struct Texts {
     const char* time_unknown;
     const char* day_format;         // day, month
@@ -222,6 +224,10 @@ struct Texts {
 };
 
 const Texts& texts(Language language);
+
+// "de" or "en", as it is stored and as the web pages name it.
+const char* language_code(Language language);
+std::optional<Language> parse_language(std::string_view code);
 
 std::string format_day(Day day, const Texts& text);        // "Mi 6. Januar"
 std::string format_short_day(Day day, const Texts& text);  // "Mi 6. Jan"

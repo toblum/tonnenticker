@@ -32,6 +32,8 @@ constexpr size_t kLikelyCountries = 4;
 
 const Country* find_country(const std::string& code);  // null if not covered
 
+constexpr size_t kLongestZip = 10;  // for binable
+
 // In the usual spelling of the country, whatever the user put between the digits. Text that
 // cannot be a postal code there comes back empty.
 std::string format_zip(const Country& country, const std::string& text);

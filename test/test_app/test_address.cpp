@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "location.h"
+#include "setup.h"
 
 using namespace tonnenticker;
 
@@ -360,6 +361,57 @@ static void test_umlauts_accents_and_additions_to_the_house_number() {
         "{\"street\":\"Allée Çöß\",\"houseNumber\":\"12a-c/3 x\",\"zip\":\"28195\",\"city\":"
         "\"Bremen\",\"country\":\"DE\"}",
         app.stored_address().c_str());
+}
+
+static void test_the_overview_shows_every_name() {
+    AddressSetup app;
+    app.dates = {{400}};
+    app.tap_in_list("Belgien");
+    app.type("1000");
+    app.type("București");
+    app.tap("Weiter");
+    app.type("Șoseaua Ōtani");
+    ASSERT_SHOWS(app, "Straße in 1000 București");
+    app.tap("Weiter");
+    app.type("1");
+    app.check();
+    app.tap("Adresse ändern");
+    ASSERT_SHOWS(app, "București");
+    ASSERT_SHOWS(app, "Șoseaua Ōtani");
+    app.save("de-overview-romanian");
+
+    // From a browser it may contain anything.
+    save_location(app.platform, {{"Улиц Мира", "1", "1000", "Bruxelles", "BE"}, kDefaultTimeZone, ""});
+    app.restart();
+    app.run_for(1500);
+    app.tap("Adresse ändern");
+    ASSERT_SHOWS(app, "???? ????");
+    app.save("de-overview-unknown-letters");
+}
+
+static void test_all_sides_have_the_same_limits_for_an_address() {
+    const std::string page = file("lib/core/src/web/address.html");
+    for (const auto& [id, limit] : {std::pair{"city", kLongestCity}, std::pair{"street", kLongestStreet},
+                                    std::pair{"house_number", kLongestHouseNumber}}) {
+        const std::string input = std::string("<input id=\"") + id + "\" autocomplete=\"off\" maxlength=\"" +
+                                  std::to_string(limit) + "\"";
+        TEST_ASSERT_TRUE_MESSAGE(page.find(input) != std::string::npos, input.c_str());
+    }
+    AddressSetup app;
+    std::string longest;
+    for (size_t i = 0; i < kLongestStreet; ++i) longest += "ß";  // counts as one character
+    app.some_streets = app.all_streets = ok(directory({longest + "x"}));
+    app.type_zip("Deutschland", "28195");
+    app.type("ß");
+    app.run_for(2000);
+    app.tap(Point{100, 70});  // the suggestion
+    app.type("1");
+    app.check();
+    ASSERT_SHOWS(app, "Der Name ist zu lang");
+    app.tap("Weiter");  // the field has cut it
+    app.check();
+    ASSERT_SHOWS(app, "Wertstoff");
+    TEST_ASSERT_TRUE(load_location(app.platform)->address.street == longest);
 }
 
 static void test_missing_parts_are_asked_for() {
@@ -838,6 +890,8 @@ void run_address_tests() {
     RUN_TEST(test_a_slow_lookup_holds_nobody_up);
     RUN_TEST(test_an_unknown_postal_code_can_still_be_used);
     RUN_TEST(test_umlauts_accents_and_additions_to_the_house_number);
+    RUN_TEST(test_the_overview_shows_every_name);
+    RUN_TEST(test_all_sides_have_the_same_limits_for_an_address);
     RUN_TEST(test_missing_parts_are_asked_for);
     RUN_TEST(test_every_country_can_be_chosen);
     RUN_TEST(test_countries_can_be_searched);

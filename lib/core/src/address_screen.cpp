@@ -332,7 +332,7 @@ void AddressScreen::show_suggestions() {
 void AddressScreen::build(Page page) {
     lv_obj_clean(root_);
     input_.reset();
-    const std::string zip_and_city = address_.zip + " " + address_.city;
+    const std::string zip_and_city = printable(address_.zip + " " + address_.city);
     const StreetLookup& lookup = setup_.street_lookup();
     switch (page) {
         case Page::kCountries: build_countries(); break;
@@ -358,7 +358,7 @@ void AddressScreen::build(Page page) {
                          digits                    ? Layout::kNumber
                          : address_.country == "NL" ? Layout::kNumberAndLetters
                                                     : Layout::kCapitals,
-                         false, digits ? static_cast<uint32_t>(digits) : 10});
+                         false, static_cast<uint32_t>(digits ? digits : kLongestZip)});
             break;
         }
         case Page::kSearchingPlace:
@@ -381,20 +381,21 @@ void AddressScreen::build(Page page) {
             build_input({covered && failed    ? text().city_lookup_failed
                          : covered && unknown ? text().city_unknown_zip
                                               : text().city,
-                         address_.city, text().next, false, Layout::kName, false, 50});
+                         address_.city, text().next, false, Layout::kName, false, kLongestCity});
             break;
         }
         case Page::kStreet:
             build_input({format(text().street_format, zip_and_city), address_.street, text().next,
-                         false, Layout::kName, StreetLookup::covers(address_.country)});
+                         false, Layout::kName, StreetLookup::covers(address_.country),
+                         kLongestStreet});
             changed();
             show_suggestions();
             break;
         case Page::kStreets: build_list(text().choose_street, offered_); break;
         case Page::kHouseNumber:
-            build_input({format(text().house_number_format, address_.street), address_.house_number,
+            build_input({format(text().house_number_format, printable(address_.street)), address_.house_number,
                          correcting_ ? text().next : text().check_address, false,
-                         Layout::kNumberAndLetters, false, 10});
+                         Layout::kNumberAndLetters, false, kLongestHouseNumber});
             break;
         case Page::kOverview: build_overview(); break;
         case Page::kChecking:
@@ -443,7 +444,7 @@ void AddressScreen::build_overview() {
     const auto add_cell = [&](int x, int width, Action action, const std::string& value) {
         lv_obj_t* cell = add_action_button(root_, area(x, top, width, kRowHeight - kMargin), action,
                                            nullptr);
-        add_text(cell, area(8, 0, width - 12, kRowHeight - kMargin), {value.c_str()},
+        add_text(cell, area(8, 0, width - 12, kRowHeight - kMargin), {printable(value).c_str()},
                  {&font_condensed_22, &font_condensed_17, &font_condensed_14}, kInk);
     };
     add_cell(kMargin, kLarge, kEditStreet, address_.street);

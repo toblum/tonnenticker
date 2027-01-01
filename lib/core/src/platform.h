@@ -144,12 +144,12 @@ using WebHandler = std::function<WebResponse(const WebRequest&)>;
 // Where the device is found in its hotspot. Some Android phones only offer to open the page of a
 // hotspot if its address is not a private one. While it is on, the few devices on the internet
 // with an address like this are out of reach, which does not matter. Nor may a phone that has left
-// the hotspot send anything personal to this address, see recognise() in web/setup.html.
+// the hotspot send anything personal to this address, see recognise() in web/common.js.
 constexpr char kHotspotAddress[] = "4.3.2.1";
 
 // Everything the app core needs from the outside world. One implementation runs
-// on the board, one on the PC. The core calls it only from within App::update(),
-// and no call may block noticeably.
+// on the board, one on the PC. The core calls it only from within App::update()
+// and the constructor of App, and no call may block noticeably.
 class Platform {
 public:
     virtual ~Platform() = default;
@@ -162,8 +162,8 @@ public:
 
     // Passes a stored value on in one or more pieces, or returns false if there is none.
     // So far: "language" ("de" or "en"), "response", the latest dates as a response of binable,
-    // "done", the collections that are done, "settings", see settings.h, "today", the latest known day, "fetch", when to fetch
-    // next, "hotspot", the password of the hotspot, and the values in location.h.
+    // "done", the collections that are done, "settings", see settings.h, "today", the latest known day,
+    // "fetch", when to fetch next, "hotspot", the password of the hotspot, and the values in location.h.
     using Receiver = std::function<void(std::string_view piece)>;
     virtual bool load(const char* key, const Receiver& receiver) = 0;
 
@@ -209,7 +209,7 @@ public:
     // slow the client is.
     virtual bool sends_much() = 0;
 
-    // Nothing without a connection. The name works while serve_web() is being called.
+    // Nothing without a connection or while the hotspot is on. The name works while serve_web() is being called.
     virtual std::optional<HomeAddress> home_address() = 0;
 
     // Starts a request in the background. False if one is still running.
@@ -259,5 +259,12 @@ public:
     virtual std::string read_usb() = 0;
     virtual void write_usb(std::string_view data) = 0;
 };
+
+// The stored value in one piece, for short ones. Empty if there is none.
+inline std::string load_text(Platform& platform, const char* key) {
+    std::string text;
+    platform.load(key, [&](std::string_view piece) { text += piece; });
+    return text;
+}
 
 }  // namespace tonnenticker

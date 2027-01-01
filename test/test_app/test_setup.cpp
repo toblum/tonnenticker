@@ -271,7 +271,7 @@ static void test_the_keyboard_has_umlauts_and_accents() {
     app.tap("Müllers Funknetz");
     app.tap(kIconShow);
     for (const std::string text : {"Müßiggänger", "ÄÖÜ Čapek", "Łódź", "Ørsted œuvre", "Şişli İzmir",
-                                   "ĢēÞórŸ"}) {
+                                   "ĢēÞórŸ", "Șoșeaua Țuțea", "Ōtaniō"}) {
         app.type(text);
         TEST_ASSERT_TRUE_MESSAGE(app.shows(text), text.c_str());
         for (int i = 0; i < 14; ++i) app.tap(kIconBackspace);

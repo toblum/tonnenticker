@@ -16,11 +16,6 @@ constexpr size_t kLongestPassword = 63;
 constexpr size_t kKeyLength = 64;  // the key itself instead of a password, in hexadecimal
 constexpr size_t kMostNetworks = 20;
 
-// Limits of binable
-constexpr size_t kLongestCity = 50;
-constexpr size_t kLongestStreet = 255;
-constexpr size_t kLongestHouseNumber = 10;
-
 bool is_key(const std::string& password) {
     return password.size() == kKeyLength &&
            password.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
@@ -29,11 +24,7 @@ bool is_key(const std::string& password) {
 }  // namespace
 
 std::optional<Language> load_language(Platform& platform) {
-    std::string value;
-    platform.load("language", [&](std::string_view piece) { value += piece; });
-    if (value == "de") return Language::kGerman;
-    if (value == "en") return Language::kEnglish;
-    return std::nullopt;
+    return parse_language(load_text(platform, "language"));
 }
 
 Setup::Setup(Platform& platform, HttpClient& client)
@@ -133,15 +124,14 @@ void Setup::go_back() {
 }
 
 bool Setup::choose_language(Language language) {
-    const bool stored = platform_.save("language", language == Language::kEnglish ? "en" : "de");
+    const bool stored = platform_.save("language", language_code(language));
     if (!stored && step_ != Step::kLanguage) return false;
     language_ = language;
-    const std::string stored_ssid = platform_.wifi_ssid();
     if (step_ != Step::kLanguage) {  // on the phone it can be changed at any time
         ++revision_;
         return true;
     }
-    if (!connecting_) ssid_ = stored_ssid;
+    if (!connecting_) ssid_ = platform_.wifi_ssid();
     enter(first_missing_step());
     return stored;
 }

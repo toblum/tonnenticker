@@ -16,6 +16,12 @@
 
 namespace tonnenticker {
 
+// Characters of an address, for the display, the web pages (web/address.html) and the checks. Town and
+// house number are limits of binable. It takes 255 for the street, but no real name needs so many.
+constexpr size_t kLongestCity = 50;
+constexpr size_t kLongestStreet = 100;
+constexpr size_t kLongestHouseNumber = 10;
+
 enum class InputProblem {
     kNone,
     kSsidMissing,

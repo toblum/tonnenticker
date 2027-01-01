@@ -477,6 +477,15 @@ const Texts& texts(Language language) {
     return language == Language::kEnglish ? kEnglish : kGerman;
 }
 
+const char* language_code(Language language) { return language == Language::kEnglish ? "en" : "de"; }
+
+std::optional<Language> parse_language(std::string_view code) {
+    for (const Language language : {Language::kGerman, Language::kEnglish}) {
+        if (code == language_code(language)) return language;
+    }
+    return std::nullopt;
+}
+
 std::string format_day(Day day, const Texts& text) {
     const Date date = to_date(day);
     char day_and_month[32];

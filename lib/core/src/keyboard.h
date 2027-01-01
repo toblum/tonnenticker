@@ -80,7 +80,7 @@ private:
     lv_obj_t* object_;
     Page page_ = Page::kLetters;
     Shift shift_ = Shift::kOff;
-    std::array<Key, 34> keys_;
+    std::array<Key, 35> keys_;
     int key_count_ = 0;
     int pressed_ = kNoKey;
 };

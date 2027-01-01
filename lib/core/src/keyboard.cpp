@@ -29,9 +29,9 @@ constexpr PageKeys kPages[] = {
     {{"qwertzuiop", "asdfghjkl", "yxcvbnm"}},
     {{"1234567890", "-_/:;()&@", ".,?!'\"+"}},
     {{"[]{}<>\\|~^", "$%*=`#€§°", ".,?!'\"+"}},
-    {{"äöüßéèêàâç", "ñøåæœëïîô", "ûùáíóúì"}},
-    {{"ąćęłńśźżőű", "čďěňřšťůž", "ýľĺŕđòã"}},
-    {{"õðþÿāēīūģķ", "ļņėįųăşţğ", "ıħġċŵŷŋ"}},
+    {{"äöüßéèêàâç", "ñøåæœëïîôõ", "ûùáíóúì"}},
+    {{"ąćęłńśźżőű", "čďěňřšťůžÿ", "ýľĺŕđòã"}},
+    {{"ðþāēīōūģķļ", "ņėįųășşțţğ", "ıħġċŵŷŋ"}},
 };
 constexpr char kEnglishLetters[3][11] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
 
@@ -53,8 +53,8 @@ std::string upper_case(const std::string& character) {
     int code = (character[0] & 0x1F) << 6 | (character[1] & 0x3F);
     if (code >= 0xE0 && code <= 0xFE) {
         code -= 0x20;
-    } else if (code >= 0x100 && code < 0x180) {
-        code -= 1;  // Latin Extended-A alternates between the cases, ı becomes İ
+    } else if ((code >= 0x100 && code < 0x180) || code == 0x219 || code == 0x21B) {
+        code -= 1;  // Latin Extended-A alternates between the cases, as ș and ț do. ı becomes İ
     } else {
         return character;
     }
