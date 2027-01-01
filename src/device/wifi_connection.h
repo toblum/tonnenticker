@@ -82,6 +82,8 @@ private:
     WifiResult result_ = WifiResult::kFailed;
 
     // Written by the task that handles network events
+    std::atomic<bool> joined_{false};  // maybe still without an address
+    std::atomic<uint32_t> joined_at_ms_{0};
     std::atomic<bool> lost_{false};
     std::atomic<uint32_t> lost_at_ms_{0};
     std::atomic<int> quick_retries_{0};  // left
