@@ -84,7 +84,7 @@ python3 scripts/board.py log 3 --reset && python3 scripts/board.py time 17991684
 - [ ] Mit abgedecktem Sensor steigt der Wert deutlich. Beide Werte notieren. Bleibt er auch im Dunkeln bei 0, ist der Sensor defekt.
 - [ ] Mit einer Hand auf dem Sensor wird das Display nach spätestens zehn Sekunden langsam dunkler, ohne Hand wieder hell. Es flackert dabei nicht.
 
-Die Erinnerung von eben stehen lassen, damit die LED pulsiert, und das Licht ausschalten. Gemessen ist bisher Tageslicht (0), ein beleuchteter Raum (50 bis 90) und ein schummriger (390 bis 790, je nach Helligkeit des Displays), aber kein wirklich dunkler. `info` nennt dazu `light` und `backlight` von 0 bis 255:
+Die Erinnerung von eben stehen lassen, damit die LED pulsiert, und das Licht ausschalten. Gemessen ist bisher Tageslicht (0), ein beleuchteter Raum (50 bis 90) und ein schummriger (390 bis 790, je nach Helligkeit des Displays), aber kein wirklich dunkler. `info` nennt dazu den Messwert als `light` und die Helligkeit des Displays als `backlight`, die von 0 bis 255 reicht:
 
 - [ ] Nach spätestens zehn Sekunden wird das Display langsam dunkler. Weder Display noch LED blenden, und das Display bleibt lesbar.
   - Display zu hell: `kDarkRoom` in `lib/core/src/backlight.cpp` auf den im Dunkeln gemessenen Wert senken, am Ende zu hell oder zu dunkel: `kDimmest`
