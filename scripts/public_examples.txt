@@ -1,0 +1,20 @@
+# Values the privacy check accepts, one per line, upper and lower case are the same.
+# Public places only, for example town halls. Never add a private address here.
+
+# Bremen town hall
+Am Markt 21
+Am Markt
+28195
+
+# Towns in recorded answers of the street directory
+21465
+8010
+
+# Centres of New York, Honolulu and Paris
+10001
+96813
+75001
+
+# Parts of the above: a street being typed, a postcode that is too short
+am m
+123

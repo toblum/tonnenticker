@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tonnenticker</title>
+<style>
+<!-- include common.css -->
+</style>
+<header>
+<b>Tonnenticker</b>
+<button id="de" lang="de" aria-label="Deutsch">DE</button>
+<button id="en" lang="en" aria-label="English">EN</button>
+</header>
+<main>
+<noscript>Bitte JavaScript einschalten oder die Einrichtung am Display fortsetzen. / Please turn on JavaScript or continue on the display.</noscript>
+<div role="alert">
+<div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div>
+<div id="failure" class="note" hidden><b></b><small></small><p></p><button id="save-anyway" data-t="save_anyway" hidden></button></div>
+</div>
+
+<section id="networks" hidden>
+<h1 data-t="step_wifi" tabindex="-1"></h1>
+<p id="scan-status" role="status"></p>
+<ul id="list"></ul>
+<ul>
+<li><button id="other" data-t="other_network"></button></li>
+<li><button id="scan" data-t="search_again"></button></li>
+<li><button id="keep-wifi"></button></li>
+</ul>
+</section>
+
+<section id="login" hidden>
+<h1 id="login-title" tabindex="-1"></h1>
+<form>
+<div id="ssid-field"><label for="ssid" data-t="enter_ssid"></label>
+<input id="ssid" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32"></div>
+<label for="password" data-t="password"></label>
+<input id="password" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64">
+<label class="check"><input id="show" type="checkbox"><span data-t="show_password"></span></label>
+<p id="login-problem" class="problem" role="alert"></p>
+<div class="row"><button type="button" id="back" data-t="back"></button><button class="main" data-t="connect"></button></div>
+</form>
+</section>
+
+<section id="busy" hidden>
+<h1 id="busy-title" tabindex="-1"></h1>
+<p id="busy-subject"></p>
+<p data-t="contact_note"></p>
+</section>
+
+<section id="address" hidden>
+<h1 data-t="step_address" tabindex="-1"></h1>
+<form>
+<!-- include address.html -->
+<p id="address-problem" class="problem" role="alert"></p>
+<div class="row"><button type="button" id="change-wifi" data-t="change_wifi"></button><button class="main" data-t="check"></button></div>
+</form>
+</section>
+
+<section id="finished" hidden>
+<h1 data-t="finished" tabindex="-1"></h1>
+<p data-t="finished_hint"></p>
+</section>
+</main>
+<script>
+// include common.js
+const identity = "/state";
+const read = (path) => request(path);
+let state = {}, language = "", shownNetworks = "";
+let network = null; // chosen in the list, or {} to type a name
+let attempt = ""; // the latest one seen, whoever has made it
+let lookedAt = ""; // the attempt whose failure somebody has turned away from
+let checked = {}; // attempt and form of the address checked from here
+let timer = 0, goodbyes = 20;
+
+// The hotspot has been opened again. What was typed was meant for the earlier one.
+function startOver() {
+  lookForPlaces.forget();
+  lookForStreets.forget();
+  document.querySelectorAll("form").forEach((form) => form.reset());
+  $("password").type = "password";
+  for (const id of ["login-problem", "address-problem", "street-status"]) $(id).textContent = "";
+  for (const id of ["places", "streets"]) $(id).hidden = true;
+  $("country").replaceChildren();
+  network = null;
+  checked = {};
+  language = view = attempt = lookedAt = foundPlace = "";
+}
+
+// Asks for the state again and again. Whatever happens to the connection, it goes on.
+async function follow() {
+  clearTimeout(timer);
+  try {
+    await show(await recognise());
+    // The device keeps the hotspot open until somebody has seen the end.
+    if (view === "finished") return void (await post("/finished", {}));
+  } catch {}
+  if (view === "finished" && !--goodbyes) return;
+  clearTimeout(timer);
+  timer = setTimeout(follow, missed || view === "finished" || state.connecting || state.checking || state.scanning ? 1000 : 3000);
+}
+
+// Sends something and shows the state that follows. Returns that, or nothing if it was not sent.
+async function send(path, data = {}) {
+  try {
+    const answer = await post(path, data);
+    if (answer.problem && !answer.session) return answer; // not even understood
+    if (answer.session !== session) return null;
+    await show(answer);
+    return answer;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    timer = setTimeout(follow, 1000);
+  }
+}
+
+async function translate() {
+  await translateTo(state.language, "/texts");
+  await loadCountries();
+  language = state.language;
+  shownNetworks = "";
+}
+
+async function show(next) {
+  state = next;
+  if (language !== state.language) await translate();
+  if (state.attempt !== attempt) {
+    if (state.step === "wifi") {
+      // The password typed here can be corrected afterwards. But if somebody else has tried another
+      // network, it must not end up there.
+      if (network && (network.ssid || $("ssid").value) === state.ssid) network = { ssid: state.ssid };
+      else if (attempt) leaveLogin();
+    }
+    attempt = state.attempt;
+  }
+  $("failure").hidden = !state.failure || attempt === lookedAt;
+  if (state.failure) {
+    const [title, subject, hint] = $("failure").children;
+    title.textContent = state.failure.title;
+    subject.textContent = state.step === "wifi" ? state.ssid : addressLine();
+    hint.textContent = state.failure.hint;
+  }
+
+  if (state.step === "finished") open("finished");
+  else if (state.connecting) busy(texts.connecting, state.ssid);
+  else if (state.checking) busy(texts.checking_address, addressLine());
+  else if (state.step === "address") openAddress();
+  else if (network) openLogin();
+  else openNetworks();
+  offerSaving();
+}
+
+const addressLine = () => `${`${state.address.street} ${state.address.house_number}`.trim()}, ${state.address.zip} ${state.address.city}`;
+
+let opened = false;
+
+function open(name) {
+  if (view === name) return false;
+  const first = !opened;
+  opened = true;
+  view = name;
+  document.querySelectorAll("section").forEach((section) => (section.hidden = section.id !== name));
+  if (!first) {
+    scrollTo(0, 0);
+    document.querySelector(`#${name} h1`).focus(); // so that screen readers go on there
+  }
+  return true;
+}
+
+function busy(title, subject) {
+  $("busy-title").textContent = `${title} …`;
+  $("busy-subject").textContent = subject;
+  open("busy");
+}
+
+// --- Wi-Fi ---
+
+function openNetworks() {
+  open("networks");
+  $("scan-status").textContent = state.scanning ? texts.scanning : state.networks.length ? texts.choose_wifi : texts.no_networks;
+  $("scan").hidden = state.scanning;
+  $("keep-wifi").parentNode.hidden = !state.stored;
+  $("keep-wifi").textContent = `${texts.keep_wifi}: ${state.stored}`;
+  const networks = JSON.stringify(state.networks) + language;
+  if (networks === shownNetworks) return; // never moves the focus without need
+  shownNetworks = networks;
+  choices($("list"), state.networks.map(({ ssid }) => ssid), async (ssid) => {
+    lookAway();
+    network = state.networks.find((other) => other.ssid === ssid);
+    if (network.secured) openLogin();
+    else if (!await send("/connect", { ssid, password: "" })) network = null;
+  });
+  state.networks.forEach(({ signal, secured }, i) => {
+    const details = document.createElement("small");
+    details.textContent = `${texts.signal} ${signal}/4${secured ? "" : ", " + texts.open_network}`;
+    $("list").children[i].firstChild.append(details);
+  });
+}
+
+function lookAway() {
+  if (state.failure) lookedAt = attempt;
+  $("failure").hidden = true;
+}
+
+function leaveLogin() {
+  network = null;
+  $("ssid").value = $("password").value = $("login-problem").textContent = "";
+}
+
+function openLogin() {
+  $("login-title").textContent = network.ssid || texts.other_network;
+  $("ssid-field").hidden = !!network.ssid;
+  open("login");
+}
+
+$("other").onclick = () => {
+  lookAway();
+  leaveLogin();
+  network = {};
+  openLogin();
+};
+$("scan").onclick = () => send("/scan");
+$("keep-wifi").onclick = () => send("/keep-wifi");
+$("back").onclick = () => {
+  lookAway();
+  leaveLogin();
+  openNetworks();
+};
+$("show").onchange = () => ($("password").type = $("show").checked ? "text" : "password");
+document.querySelector("#login form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("login-problem").textContent = "";
+  const answer = await send("/connect", {
+    ssid: network.ssid || $("ssid").value,
+    password: $("password").value,
+  });
+  $("login-problem").textContent = answer?.problem || "";
+};
+
+// --- Address ---
+
+function openAddress() {
+  if (!open("address")) return;
+  leaveLogin();
+  if (state.address.country && !$("zip").value) {
+    fillAddress(state.address);
+    checked = { attempt, form: form() }; // the page has been opened again
+  } else if (!$("zone").options.length) {
+    showZones(state.address.zone);
+  }
+}
+
+// Saves what has been checked, so the form must still show exactly that.
+const canSave = () => state.failure?.save_anyway && checked.attempt === state.attempt && checked.form === form();
+const formChanged = () => offerSaving();
+const offerSaving = () => ($("save-anyway").hidden = !canSave());
+
+$("change-wifi").onclick = () => send("/change-wifi");
+$("save-anyway").onclick = () => canSave() && send("/save-anyway", { attempt });
+document.querySelector("#address form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("address-problem").textContent = "";
+  $("streets").hidden = true;
+  const sent = form();
+  const answer = await send("/address", entries());
+  if (answer?.accepted) checked = { attempt: answer.attempt, form: sent };
+  $("address-problem").textContent = answer?.problem || "";
+};
+
+for (const code of ["de", "en"]) $(code).onclick = () => send("/language", { language: code });
+follow();
+</script>
+</html>

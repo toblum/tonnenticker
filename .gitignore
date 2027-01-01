@@ -1,6 +1,8 @@
 # PlatformIO
 .pio/
+.venv/
 .vscode/
+__pycache__/
 
 # Local settings and secrets: never commit
 .env

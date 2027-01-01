@@ -1,0 +1,12 @@
+# Two equal firmware slots, see docs/adr/0002-zwei-firmware-bereiche.md.
+# Settings sit behind the firmware slots, so an image flashed from 0x0 never overwrites them.
+# "reset" holds nothing but the mark of a factory reset in progress. It covers the whole gap in front
+# of the app slots, which must start at a 64 KB boundary, because other firmware often keeps its
+# settings there.
+# There is deliberately none for core dumps: they would keep credentials that a reset has to erase.
+# Name,   Type, SubType, Offset,   Size
+reset,    0x40, 0x00,    0x9000,   0x5000
+otadata,  data, ota,     0xE000,   0x2000
+app0,     app,  ota_0,   0x10000,  0x1F0000
+app1,     app,  ota_1,   0x200000, 0x1F0000
+nvs,      data, nvs,     0x3F0000, 0x10000

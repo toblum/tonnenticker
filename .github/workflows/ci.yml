@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push makes the older run of the same pull request pointless
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    name: Datenschutz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The branch itself, not GitHub's temporary merge commit, with its whole history
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prüfung selbst testen
+        run: python3 test/privacy_check_test.py
+      - name: Dateien, Verlauf und Commit-Metadaten prüfen
+        env:
+          # Optional, one term per line. Findings never print the term.
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: |
+          python3 scripts/privacy_check.py
+          python3 scripts/privacy_check.py --history
+
+  test:
+    name: Tests am PC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python3 scripts/generate_web_page.py --check
+      - run: pio test -e test
+      - run: python3 test/pc_tests.py
+      - run: pio run -e simulator
+      - run: python3 test/simulator_test.py
+      - run: python3 test/board_tool_test.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: .pio/screenshots
+          include-hidden-files: true
+
+  firmware:
+    name: Firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'requirements.txt') }}
+      - run: pip install -r requirements.txt
+      - run: pio run -e dev -e release
+      - name: Testfunktionen fehlen in der veröffentlichten Firmware
+        run: python3 test/release_test.py
+      - name: Firmware-Größe melden
+        run: |
+          python3 scripts/firmware_size.py dev release > size.md || failed=1
+          cat size.md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${failed:-0}"

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tonnenticker</title>
+<style>
+<!-- include common.css -->
+h2 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+form { margin: 0 0 16px; padding: 16px; border-radius: 8px; background: #f7f5f0; }
+form button { background: #fff; }
+form p:last-child { margin: 0; }
+.done { margin: 12px 0 0; color: #1c6a36; font-weight: 600; }
+.done:empty, .problem:empty { display: none; }
+.bin { display: flex; align-items: center; gap: 12px; }
+.bin .check { flex: 1; }
+input[type=color] { width: 64px; padding: 4px; }
+input[type=range] { padding: 0; accent-color: #1c8240; }
+summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
+progress { width: 100%; height: 24px; accent-color: #1c8240; }
+.note.good { border-color: #1c8240; }
+.note.wait { border-color: #46586a; }
+.restarting #lost { display: none; }
+#pin { font-size: 24px; letter-spacing: 4px; }
+</style>
+<header>
+<b>Tonnenticker</b>
+<button id="de" lang="de" aria-label="Deutsch">DE</button>
+<button id="en" lang="en" aria-label="English">EN</button>
+</header>
+<main>
+<noscript>Bitte JavaScript einschalten. / Please turn on JavaScript.</noscript>
+<div role="alert"><div id="lost" class="note" hidden><b data-t="no_contact"></b><p data-t="no_contact_hint"></p></div></div>
+
+<p id="language-problem" class="problem" role="alert"></p>
+<div role="status"><p id="firmware" class="note" hidden></p></div>
+
+<section id="login" hidden>
+<h1 data-t="settings" tabindex="-1"></h1>
+<form>
+<p id="pin-hint" data-t="pin_hint"></p>
+<label for="pin" data-t="pin"></label>
+<input id="pin" inputmode="numeric" autocomplete="off" maxlength="7" aria-describedby="pin-hint">
+<p id="login-problem" class="problem" role="alert"></p>
+<div class="row"><button class="main" data-t="log_in"></button></div>
+</form>
+<p><small data-t="no_encryption"></small></p>
+<p><small class="installed"></small></p>
+</section>
+
+<section id="settings" hidden>
+<h1 data-t="settings" tabindex="-1"></h1>
+<form id="address">
+<h2 data-t="address_title"></h2>
+<!-- include address.html -->
+<p id="address-problem" class="problem" role="alert"></p>
+<p id="address-done" class="done" role="status"></p>
+<div class="row"><button type="button" id="save-anyway" data-t="save_anyway" hidden></button><button class="main" data-t="check"></button></div>
+</form>
+<form id="reminder">
+<h2 data-t="reminder"></h2>
+<label for="reminder_start" data-t="reminder_start"></label>
+<input id="reminder_start" type="time" required>
+<label for="reminder_end" data-t="reminder_end"></label>
+<input id="reminder_end" type="time" required>
+<label for="led_brightness" data-t="led_brightness"></label>
+<input id="led_brightness" type="range" min="0" max="100" step="5">
+<output id="percent" for="led_brightness"></output>
+<p id="reminder-problem" class="problem" role="alert"></p>
+<p id="reminder-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="save"></button></div>
+</form>
+<form id="display">
+<h2 data-t="display"></h2>
+<label class="check"><input type="checkbox" id="auto_brightness"><span data-t="auto_brightness"></span></label>
+<div id="fixed">
+<label for="brightness" data-t="brightness"></label>
+<input id="brightness" type="range" min="10" max="100" step="5">
+<output id="brightness-percent" for="brightness"></output>
+</div>
+<label class="check"><input type="checkbox" id="rotated"><span data-t="rotated"></span></label>
+<label class="check"><input type="checkbox" id="night_mode" aria-describedby="night-hint"><span data-t="night_mode"></span></label>
+<small id="night-hint" data-t="night_hint"></small>
+<div id="night">
+<label for="night_start" data-t="night_start"></label>
+<input id="night_start" type="time" required>
+<label for="night_end" data-t="night_end"></label>
+<input id="night_end" type="time" required>
+</div>
+<p id="display-problem" class="problem" role="alert"></p>
+<p id="display-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="save"></button></div>
+</form>
+<form id="bins">
+<h2 data-t="bins"></h2>
+<p data-t="bins_hint"></p>
+<ul id="here"></ul>
+<details><summary data-t="more_bins"></summary><ul id="others"></ul></details>
+<p id="bins-problem" class="problem" role="alert"></p>
+<p id="bins-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="save"></button></div>
+</form>
+<form id="key">
+<h2 data-t="api_key"></h2>
+<p><span id="key-status"></span> <span data-t="api_key_hint"></span></p>
+<label for="api_key" data-t="api_key"></label>
+<input id="api_key" type="password" autocomplete="off" maxlength="200" required>
+<p id="key-problem" class="problem" role="alert"></p>
+<p id="key-done" class="done" role="status"></p>
+<div class="row"><button type="button" id="remove" data-t="remove"></button><button class="main" data-t="check"></button></div>
+</form>
+<form id="update">
+<h2 data-t="update_title"></h2>
+<p class="installed"></p>
+<p data-t="update_hint"></p>
+<label for="file" data-t="choose_file"></label>
+<input id="file" type="file" accept=".bin" required>
+<progress id="sent" max="1" aria-label="Update" hidden></progress>
+<p id="update-problem" class="problem" role="alert"></p>
+<p id="update-done" class="done" role="status"></p>
+<div class="row"><button class="main" data-t="install"></button></div>
+</form>
+<button id="log-out" data-t="log_out"></button>
+</section>
+</main>
+<script>
+// include common.js
+const identity = "/hello";
+let language = navigator.language.startsWith("de") ? "de" : "en";
+let settings = null; // the latest from the device
+let checked = null; // the address that may be saved all the same: its attempt and what the form showed
+
+// Nobody but the device gets the token.
+async function ask(send) {
+  try {
+    return await send();
+  } catch (error) {
+    if (error.status === 401) logOut();
+    throw error;
+  }
+}
+const read = (path) => ask(async () => {
+  await recognise();
+  return request(path, undefined, 6000, token);
+});
+const send = (path, data) => ask(() => post(path, data));
+
+// Another device, or this one after a restart. What was typed was meant for the earlier one.
+function startOver() {
+  sessionStorage.removeItem("login");
+  location.reload();
+  throw new Error("the device has started again");
+}
+
+function open(name) {
+  if (view === name) return;
+  const first = !view;
+  view = name;
+  for (const section of document.querySelectorAll("section")) section.hidden = section.id !== name;
+  if (first) return;
+  scrollTo(0, 0);
+  document.querySelector(`#${name} h1`).focus(); // so that screen readers go on there
+}
+
+function logOut() {
+  token = "";
+  sessionStorage.removeItem("login");
+  open("login");
+}
+
+async function enter() {
+  settings = await read("/settings");
+  if (language !== settings.language) await translateTo(language = settings.language, `/texts/${language}`);
+  showFirmware();
+  await loadCountries();
+  if (view !== "settings") {
+    // After a new login, whatever has been typed is still there.
+    if (!document.querySelector(".bin")) fill();
+    showKey();
+  }
+  open("settings");
+}
+
+// What the device says about its firmware, and what has become of an update from this tab. The device
+// had `update.session` when it got the whole file. Until it has another one, or says that it is no longer
+// updating, nobody knows the result. With the same version as before, `update.proven` is needed as well:
+// the device has said that it takes the file, or has been seen trying it. `update.returned`: an earlier
+// one had failed, and the device still says so.
+let firmware = null, judged = false;
+const update = JSON.parse(sessionStorage.getItem("update"));
+const pending = () => update?.session === firmware?.session && firmware?.updating;
+function showFirmware(device = firmware) {
+  firmware = device;
+  const { version, trial, returned } = firmware;
+  if (update && trial && update.session !== firmware.session && !judged) {
+    update.proven = true;
+    sessionStorage.setItem("update", JSON.stringify(update));
+  }
+  const news = pending() ? texts.update_unclear
+    : trial ? texts.update_trial
+    : returned && !(update?.session === firmware.session || (update?.returned && !update.proven)) ? texts.update_returned
+    : !update ? ""
+    : update.session === firmware.session || update.version !== version ? texts.update_interrupted
+    : update.before === version && !update.proven ? texts.update_same_version
+    : texts.update_done;
+  if (!judged && !trial && !pending()) {
+    judged = true; // the next one gets another judge, after the next reload
+    sessionStorage.removeItem("update");
+  }
+  for (const place of document.querySelectorAll(".installed")) place.textContent = `${texts.version} ${version}`;
+  const text = news && `${texts.version} ${version}. ${news}`;
+  if ($("firmware").textContent !== text) $("firmware").textContent = text;
+  $("firmware").classList.toggle("good", news === texts.update_done);
+  $("firmware").classList.toggle("wait", trial || pending());
+  $("firmware").hidden = !news;
+}
+
+// The whole file in one request. Returns the answer. Without one the device may still have the file, if
+// "update" is stored.
+function sendFile(file, version) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const since = performance.now();
+    const sent = { session, version, before: firmware.version, returned: firmware.returned };
+    // Tells the device whether this is the same upload again, which browsers may send by themselves.
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join("");
+    request.open("POST", `/update?${id}`);
+    request.setRequestHeader("Authorization", `Bearer ${token}`);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.responseType = "json";
+    request.upload.onprogress = ({ loaded, total }) => {
+      $("sent").value = loaded / total;
+    };
+    request.upload.onload = () => {
+      tell("update", "", texts.checking_update);
+      // From here on the device may restart with the new version at any time.
+      sessionStorage.setItem("update", JSON.stringify(sent));
+      // If the answer gets lost, nothing else would ever tell.
+      request.timeout = performance.now() - since + 60000;
+      const watch = setInterval(() => recognise(2500).catch(() => {}), 5000);
+      request.onloadend = () => clearInterval(watch);
+    };
+    request.onload = () => {
+      if (request.status === 401) logOut();
+      if (request.status !== 200) sessionStorage.removeItem("update");
+      if (request.status !== 200 || !request.response) reject(new Error("no answer of the device"));
+      if (request.response?.version && sessionStorage.getItem("update")) {
+        sessionStorage.setItem("update", JSON.stringify({ ...sent, proven: true }));
+      }
+      resolve(request.response);
+    };
+    request.onerror = request.ontimeout = reject;
+    request.send(file);
+  });
+}
+
+async function install() {
+  const file = $("file").files[0];
+  const name = new Uint8Array(await file.slice(48, 80).arrayBuffer()); // see FirmwareUpdate
+  const version = new TextDecoder().decode(name).split("\0")[0];
+  if (file.size > settings.update_limit) return texts.update_too_large;
+  await recognise(2500); // as in post()
+  tell("update", "", `${texts.installing} … ${texts.keep_plugged_in}`);
+  $("sent").value = 0;
+  $("sent").hidden = false;
+  sessionStorage.removeItem("update");
+  const answer = await sendFile(file, version).catch(() => ({}));
+  $("sent").hidden = true;
+  if (answer.logged_out) {
+    logOut();
+    $("login-problem").textContent = answer.problem;
+  }
+  if (answer.problem || !sessionStorage.getItem("update")) {
+    sessionStorage.removeItem("update");
+    return answer.problem || texts.update_interrupted;
+  }
+  tell("update", "", answer.version ? `${texts.restarting} … ${texts.keep_plugged_in}` : texts.update_unclear);
+  document.body.className = "restarting";
+  setTimeout(() => (document.body.className = ""), 60000);
+  // It comes back with another session, and recognise() loads its new page.
+  for (;;) {
+    await sleep(2000);
+    const device = await recognise(2500).catch(() => null);
+    if (!device || device.updating) continue;
+    sessionStorage.removeItem("update"); // has got the file only in part, or has not liked it
+    document.body.className = "";
+    return texts.update_interrupted;
+  }
+}
+
+function fill() {
+  fillAddress(settings.address);
+  for (const id of ["reminder_start", "reminder_end", "led_brightness"]) $(id).value = settings[id];
+  showPercent();
+  for (const id of switches) $(id).checked = settings[id];
+  for (const id of ["brightness", ...nightTimes]) $(id).value = settings[id];
+  showDisplay();
+  fillBins();
+}
+
+// What does not matter right now is not to be seen.
+const switches = ["auto_brightness", "rotated", "night_mode"], nightTimes = ["night_start", "night_end"];
+function showDisplay() {
+  $("fixed").hidden = $("auto_brightness").checked;
+  $("night").hidden = !$("night_mode").checked;
+  for (const id of nightTimes) $(id).disabled = !$("night_mode").checked; // or an empty one stops the form
+  $("brightness-percent").textContent = `${$("brightness").value} %`;
+}
+
+// Colour and tick of each type, by the names the device has for them.
+const binEntries = () => Object.fromEntries((settings.bins).flatMap((_, i) => [
+  [`color_${i}`, $(`color_${i}`).value], [`hidden_${i}`, $(`show_${i}`).checked ? "0" : "1"]]));
+
+function fillBins() {
+  const row = ({ name, color, hidden }, i) => {
+    const item = document.createElement("li");
+    item.className = "bin";
+    const picker = document.createElement("input");
+    Object.assign(picker, { type: "color", id: `color_${i}`, value: color });
+    picker.setAttribute("aria-label", `${name}: ${texts.bin_color}`);
+    const label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    Object.assign(box, { type: "checkbox", id: `show_${i}`, checked: !hidden });
+    label.append(box, name);
+    item.append(picker, label);
+    return item;
+  };
+  const rows = settings.bins.map(row);
+  $("here").replaceChildren(...rows.filter((_, i) => settings.bins[i].here));
+  $("others").replaceChildren(...rows.filter((_, i) => !settings.bins[i].here));
+}
+
+// New names or groups, while colours and ticks not saved yet stay.
+function refreshBins() {
+  const typed = binEntries();
+  fillBins();
+  settings.bins.forEach((_, i) => {
+    $(`color_${i}`).value = typed[`color_${i}`];
+    $(`show_${i}`).checked = typed[`hidden_${i}`] === "0";
+  });
+}
+
+const showPercent = () => ($("percent").textContent = `${$("led_brightness").value} %`);
+
+function showKey() {
+  $("key-status").textContent = settings.api_key ? texts.api_key_set : texts.api_key_missing + ".";
+  $("remove").hidden = !settings.api_key;
+  if (settings.api_key_rejected) $("key-problem").textContent = `${texts.invalid_api_key}: ${texts.invalid_api_key_hint}`;
+}
+
+function tell(form, problem, done = "") {
+  $(`${form}-problem`).textContent = problem;
+  $(`${form}-done`).textContent = done;
+}
+
+$("update").onsubmit = (event) => {
+  event.preventDefault();
+  submit("update", install);
+};
+
+// Sends the form with one of its buttons, which is off meanwhile. `action` returns the problem.
+async function submit(form, action) {
+  const buttons = $(form).querySelectorAll("button:not(:disabled)");
+  if (!buttons.length) return;
+  tell(form, "");
+  buttons.forEach((button) => (button.disabled = true));
+  try {
+    const problem = await action();
+    tell(form, problem || "", problem ? "" : texts.saved);
+  } catch (error) {
+    tell(form, view !== "settings" ? "" : error.unsent ? texts.not_stored : texts.no_contact);
+  } finally {
+    buttons.forEach((button) => (button.disabled = lost && button.className === "main"));
+  }
+}
+
+const change = async (data) => (await send("/settings", data)).problem;
+
+// Starts a check and waits for the result. Whatever happens to the connection, it goes on.
+async function check(form, path, data) {
+  let state = await send(path, data);
+  const { attempt } = state;
+  while (!state.problem && state.checking && state.attempt === attempt) {
+    tell(form, "", `${texts.checking} …`);
+    await sleep(1000);
+    state = await read("/state").catch((error) => {
+      if (view !== "settings") throw error;
+      return state;
+    });
+  }
+  if (state.problem) return state.problem;
+  // No failure does not mean success, somebody else may have done something in the meantime.
+  if (state.saved !== attempt && (state.attempt !== attempt || !state.failure)) return texts.check_outdated;
+  if (state.saved !== attempt) {
+    if (form === "address" && state.failure.save_anyway) checked = { attempt, form: sentForm };
+    return `${state.failure.title}. ${state.failure.hint} ${texts.nothing_changed}`;
+  }
+  settings = await read("/settings");
+  refreshBins(); // another address has other bins
+  showKey();
+}
+
+const formChanged = () => ($("save-anyway").hidden = !checked || checked.form !== form());
+
+let sentForm = "";
+$("address").onsubmit = async (event) => {
+  event.preventDefault();
+  $("streets").hidden = true;
+  checked = null;
+  formChanged();
+  const data = entries();
+  sentForm = form();
+  await submit("address", () => check("address", "/address", data));
+  formChanged();
+};
+$("save-anyway").onclick = async () => {
+  const { attempt } = checked;
+  checked = null;
+  await submit("address", () => check("address", "/save-anyway", { attempt }));
+  formChanged();
+};
+$("reminder").onsubmit = (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(["reminder_start", "reminder_end", "led_brightness"].map((id) => [id, $(id).value]));
+  submit("reminder", () => change(data));
+};
+$("led_brightness").oninput = showPercent;
+$("display").oninput = showDisplay;
+$("display").onsubmit = (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(switches.map((id) => [id, $(id).checked ? "1" : "0"]));
+  for (const id of ["brightness", ...(data.night_mode === "1" ? nightTimes : [])]) data[id] = $(id).value;
+  submit("display", async () => {
+    const problem = await change(data);
+    for (const id of nightTimes) {
+      if (!problem && data[id]) settings[id] = data[id];
+      $(id).value ||= settings[id];
+    }
+    return problem;
+  });
+};
+$("bins").onsubmit = (event) => {
+  event.preventDefault();
+  submit("bins", () => change(binEntries()));
+};
+$("key").onsubmit = (event) => {
+  event.preventDefault();
+  submit("key", async () => {
+    const problem = await check("key", "/api-key", { key: $("api_key").value });
+    if (!problem) $("api_key").value = "";
+    return problem;
+  });
+};
+$("remove").onclick = () => submit("key", () => check("key", "/remove-api-key", {}));
+document.querySelector("#login form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("login-problem").textContent = "";
+  try {
+    const answer = await post("/login", { pin: $("pin").value.replace(/\D/g, ""), language });
+    $("login-problem").textContent = answer.problem || "";
+    if (!answer.token) return;
+    $("pin").value = "";
+    token = answer.token;
+    sessionStorage.setItem("login", JSON.stringify({ token, session }));
+    await enter();
+  } catch {
+    $("login-problem").textContent = texts.no_contact;
+  }
+};
+$("log-out").onclick = async () => {
+  await send("/logout", {}).catch(() => {});
+  sessionStorage.clear();
+  location.reload(); // so that nothing stays in the forms
+};
+for (const code of ["de", "en"]) {
+  $(code).onclick = async () => {
+    $("language-problem").textContent = "";
+    const loggedIn = token;
+    try {
+      const problem = token && await change({ language: code });
+      if (problem) return ($("language-problem").textContent = problem);
+      if (token) settings = await read("/settings"); // with the names of the bins
+      await translateTo(language = code, `/texts/${code}`);
+      showFirmware();
+      if (!token) return;
+      await loadCountries();
+      refreshBins();
+      showKey();
+    } catch (error) {
+      if (loggedIn && !token) return; // the login has ended, which is to be seen
+      $("language-problem").textContent = error.unsent ? texts.not_stored : texts.no_contact;
+    }
+  };
+}
+
+// While there is no contact, keeps looking for the device. The PIN counts only once, so a login whose
+// settings could not be loaded goes on as well.
+let looking = false;
+setInterval(async () => {
+  const waiting = token && view === "login";
+  if (looking || !(lost || waiting || firmware?.trial || pending())) return;
+  looking = true;
+  await (waiting ? enter() : recognise().then(showFirmware)).catch(() => {});
+  looking = false;
+}, 3000);
+
+(async function start() {
+  try {
+    const device = await recognise();
+    await translateTo(language, `/texts/${language}`);
+    showFirmware(device);
+    const login = JSON.parse(sessionStorage.getItem("login"));
+    if (login?.session !== session) return logOut();
+    token = login.token;
+    await enter();
+  } catch {
+    if (!view) setTimeout(start, 1000);
+  }
+})();
+</script>
+</html>
