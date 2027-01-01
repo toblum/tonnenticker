@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Tonnenticker Grundformen</title>
+<meta name="claude:search" content="Drei Grundformen für das Gehäuse des Tonnenticker-Displays als drehbares 3D-Modell zum Vergleichen: Pult, Deckel und Container. Teile lassen sich ausblenden und auseinanderziehen, Farbe, Holzfront und Erinnerungslicht umschalten. Orange Bühne mit grünem Gehäuse. 3D viewer, enclosure concept.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--stage:light-dark(#ff9a2e,#3a2413);--bg:light-dark(#fff,#1b1714);--ink:light-dark(#1d2430,#f6ede4);--line:light-dark(#1d243033,#f6ede433);--on:light-dark(#1d2430,#ffa23d);--onink:light-dark(#fff,#1b1714);--soft:light-dark(#fff1df,#2a211a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:30px;margin-bottom:16px}h3{font-size:23px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+.stage{background:var(--stage);padding-block:20px 18px}
+.top{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button,.tog{font:600 16px Barlow,sans-serif;min-height:44px;padding:8px 15px;border:1.5px solid var(--ink);border-radius:9px;background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.tog input{width:19px;height:19px;accent-color:var(--on);margin:0}
+#view{position:relative;height:clamp(330px,54vh,600px);margin-top:6px}
+#view canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-weight:600;pointer-events:none}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 8px;align-items:center}
+.ctl+.ctl{margin-top:10px}
+.ctl label.r{display:flex;align-items:center;gap:10px;font-weight:600;flex:1 1 250px;min-height:44px}
+input[type=range]{flex:1;accent-color:var(--on);height:30px}
+select{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:9px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);padding:6px 10px}option{color:#111;background:#fff}
+.band{padding-block:clamp(30px,4vw,54px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:28px 40px}
+.cards p{margin:8px 0 0}.num{font:700 26px "Barlow Semi Condensed",sans-serif;margin-top:10px!important}
+.cards ul{padding-left:19px;margin:10px 0 0}.cards button{margin-top:14px}
+.warn{background:var(--soft)}.warn ul{padding-left:19px;margin:0;max-width:72ch}.warn li+li{margin-top:7px}
+</style></head><body>
+<section class="stage"><div class="wrap">
+ <div class="top"><h1>Drei Grundformen für den Tonnenticker</h1><div class="seg" id="forms"></div></div>
+ <div id="view"><div id="msg" role="status">Modelle werden geladen …</div></div>
+ <div class="ctl"><label class="r" for="explode">Auseinanderziehen<input id="explode" type="range" min="0" max="100" value="0"></label><div class="seg" id="cams"></div></div>
+ <div class="ctl" id="toggles"></div>
+</div></section>
+<section class="band"><div class="wrap"><h2>Was sie unterscheidet</h2><div class="cards" id="cards"></div></div></section>
+<section class="band warn"><div class="wrap"><h2>Noch ungeprüft</h2><ul>
+<li>Gezeigt werden Grundformen. Schrauben, Haken und Passungen kommen erst bei der gewählten Form dazu. Gedruckt wurde noch nichts.</li>
+<li>Die Maße des Boards stammen aus fremden Messungen, einem Datenblatt und Fotos. Keines ist an deinem Board gemessen. Am unsichersten sind Größe und Höhe des Touch-Glases.</li>
+<li>Das Licht im Modell ist nur eine Andeutung. Wie hell es wirklich wirkt, zeigt erst ein Probedruck.</li>
+<li>Die Gewichte gelten für massiv gedruckte Teile und sind damit eine Obergrenze.</li></ul></div></section>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+const $=i=>document.getElementById(i);
+const FORMS={
+ pult:{name:"Pult",kind:"Schlicht",light:"Breiter Lichtstreifen links, um die Ecke herum. Aus der Ferne am besten zu sehen, auch von links.",
+  text:"Ein ruhiger Keil, der von selbst steht. Kabel nach rechts.",good:["Drei Teile, leicht zu drucken","Der Lichtsensor sitzt oben und bekommt viel Raumlicht"],bad:["Der Streifen ist ein kleines Teil in Weiß"]},
+ deckel:{name:"Deckel",kind:"Mit Anspielung",light:"Eine kleine leuchtende Tonne rechts oben. Hübsch, aber aus der Ferne schwächer.",
+  text:"Flaches Gehäuse mit Tonnendeckel, Griff und zwei Rädern hinten. Kabel nach links.",good:["Erkennbar, ohne aufzufallen","Kein Filamentwechsel: Papier hinter dem Ausschnitt genügt"],bad:["Der Deckel steht vorn etwas über. Die obersten Tasten sind knapper zu tippen"]},
+ container:{name:"Container",kind:"Deutlich eine Mülltonne",light:"Schein nach unten auf den Tisch. Blendet nie, ist bei Tageslicht aber kaum zu sehen.",
+  text:"Ein Müllcontainer mit gewölbtem Deckel, Rippen und vier Rädern. Kabel nach rechts.",good:["Der Blickfang unter den dreien","Kein Filamentwechsel"],bad:["Am größten, mit Stützen zu drucken","Die LED als Erinnerung ist am schwächsten"]}};
+const TOG=[["front","Vorderteil",1],["back","Rückteil",1],["light","Lichtteil",1],["board","Board",1],["cable","Kabel",1],["wood","Holzfront",0],["remind","Erinnerung",1],["dark","Abends",0]];
+const COLORS=[["Olivgrün","#6f7a3a"],["Weiß","#eceae4"],["Anthrazit","#3b4046"],["Blau","#2268b5"],["Orange","#e2701d"]];
+let saved={};try{saved=JSON.parse(localStorage.getItem("tt-forms")||"{}")}catch{}
+const S={form:FORMS[saved.form]?saved.form:"pult",color:COLORS.some(c=>c[1]===saved.color)?saved.color:COLORS[0][1],explode:0,t:Object.fromEntries(TOG.map(t=>[t[0],!!t[2]]))};
+$("forms").innerHTML=Object.entries(FORMS).map(([k,f])=>`<button id="f-${k}" data-form="${k}">${f.name}</button>`).join("");
+$("cams").innerHTML=[["front","Vorn"],["angle","Schräg"],["side","Seite"],["back","Hinten"]].map(c=>`<button data-cam="${c[0]}">${c[1]}</button>`).join("");
+$("toggles").innerHTML=TOG.map(t=>`<label class="tog"><input type="checkbox" id="t-${t[0]}" ${t[2]?"checked":""}>${t[1]}</label>`).join("")+`<select id="color" aria-label="Farbe des Gehäuses">${COLORS.map(c=>`<option value="${c[1]}">${c[0]}</option>`).join("")}</select>`;
+$("color").value=S.color;
+try{
+const [THREE,{OrbitControls},BGU,res]=await Promise.all([import("three"),import("three/addons/controls/OrbitControls.js"),import("three/addons/utils/BufferGeometryUtils.js"),fetch("models.json")]);
+if(!res.ok)throw new Error("models.json "+res.status);
+const D=await res.json(),box=$("view");
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;
+box.prepend(R.domElement);
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,5,2000),ctl=new OrbitControls(cam,R.domElement);
+ctl.target.set(0,27,-10);ctl.minDistance=90;ctl.maxDistance=480;ctl.maxPolarAngle=1.62;
+const hemi=new THREE.HemisphereLight("#fff","#b9926a",1.7),sun=new THREE.DirectionalLight("#fff",2.6);sun.position.set(-90,170,140);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130,near:20,far:500});sun.shadow.bias=-.0008;sun.shadow.normalBias=.3;sc.add(hemi,sun);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.ShadowMaterial({opacity:.28}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;sc.add(floor);
+const dec=(s,T)=>new T(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const geo=m=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(dec(m.v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(dec(m.i,Uint32Array),1));return BGU.toCreasedNormals(g,.5)};
+const plastic=new THREE.MeshStandardMaterial({color:S.color,roughness:.62}),wood=new THREE.MeshStandardMaterial({color:"#c99a62",roughness:.8}),lit=new THREE.MeshStandardMaterial({color:"#f4f2ea",roughness:.5,emissive:"#000"});
+{const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");x.fillStyle="#d8ab72";x.fillRect(0,0,256,256);for(let i=0;i<70;i++){x.strokeStyle=`rgba(120,72,30,${.06+.2*((i*37%10)/10)})`;x.lineWidth=1+i%3;x.beginPath();const y=i*3.7;x.moveTo(0,y);x.bezierCurveTo(80,y+6*Math.sin(i),170,y-6*Math.cos(i),256,y);x.stroke()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(.014,.03);wood.map=t;wood.color.set("#fff")}
+const tex=Object.fromEntries(Object.entries(D.screens).map(([k,u])=>{const t=new THREE.TextureLoader().load(u,draw);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return[k,t]}));
+const screenMat=new THREE.MeshBasicMaterial({map:tex.normal,toneMapped:false});
+const glowTex=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const x=c.getContext("2d"),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(.35,"rgba(255,255,255,.35)");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
+const M={};
+for(const k in FORMS){const d=D[k],g=new THREE.Group(),p={};g.visible=false;
+ const add=(n,geom,mat)=>{const m=new THREE.Mesh(geom,mat);m.castShadow=m.receiveShadow=true;(p[n]??=g.add(new THREE.Group()).children.at(-1)).add(m);return m};
+ for(const n in d.parts){const gm=geo(d.parts[n]);if(n==="wood"){const a=gm.attributes.position,uv=new Float32Array(a.count*2);for(let i=0;i<a.count;i++){uv[2*i]=a.getX(i);uv[2*i+1]=a.getY(i)}gm.setAttribute("uv",new THREE.BufferAttribute(uv,2))}add(n,gm,n==="light"?lit:n==="wood"?wood:plastic)}
+ let led;for(const b of d.board){const m=add("board",geo(b),new THREE.MeshStandardMaterial({color:b.color,roughness:b.name==="glass"?.15:.55,metalness:b.name==="metal"?.6:0}));if(b.name==="led")led=m.material}
+ const q=d.screen,sg=new THREE.BufferGeometry();sg.setAttribute("position",new THREE.Float32BufferAttribute([...q[0],...q[1],...q[2],...q[0],...q[2],...q[3]],3));sg.setAttribute("uv",new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));
+ const s=add("board",sg,screenMat);s.castShadow=false;
+ const u=new THREE.Vector3(...d.usb),c=d.cable,dark=new THREE.MeshStandardMaterial({color:"#26282c",roughness:.7});
+ const plug=new THREE.Mesh(new THREE.BoxGeometry(22,12,6.5),dark);plug.position.copy(u).add(new THREE.Vector3(c*12.5,0,0));plug.rotation.x=-d.tilt*Math.PI/180;
+ const curve=new THREE.CatmullRomCurve3([[23,0,0],[36,-1,0],[50,-u.y*.55,-3],[64,-u.y+2,-12],[95,-u.y+2,-45],[150,-u.y+2,-85]].map(v=>new THREE.Vector3(u.x+c*v[0],u.y+v[1],u.z+v[2])));
+ add("cable",new THREE.TubeGeometry(curve,60,1.8,12),dark);p.cable.add(plug);plug.castShadow=true;
+ const gs=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+ const L=new THREE.Vector3(...d.led),n=new THREE.Vector3(0,Math.sin(d.tilt*Math.PI/180),Math.cos(d.tilt*Math.PI/180));
+ const desk=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:glowTex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));desk.rotation.x=-Math.PI/2;
+ if(k==="container"){desk.position.set(L.x+3,.25,2);desk.scale.set(78,64,1);gs.visible=false}else{desk.visible=false;gs.position.copy(L).addScaledVector(n,6);gs.scale.setScalar(k==="pult"?62:30);if(k==="pult")gs.position.y+=6}
+ const pl=new THREE.PointLight("#fff",0,120,1.6);pl.position.copy(k==="container"?new THREE.Vector3(L.x+3,4,4):L.clone().addScaledVector(n,k==="pult"?14:9));
+ g.add(gs,desk,pl);sc.add(g);M[k]={g,p,n,led,gs,desk,pl,far:k==="container"?1.16:1}}
+const still=matchMedia("(prefers-reduced-motion:reduce)").matches,cA=new THREE.Color("#2f8bff"),cB=new THREE.Color("#ffc400"),col=new THREE.Color();
+let queued=false;function draw(){if(!queued){queued=true;requestAnimationFrame(tick)}}
+function tick(now){queued=false;const m=M[S.form],on=S.t.remind,T=now/1000,phase=(T%4)/2,lv=on?(still?.9:.12+.88*Math.sin(Math.PI*(phase%1))**2):0;col.copy(phase<1?cA:cB);
+ const whole=S.explode<4,show=S.t.light||S.form==="container";
+ lit.color.set("#f4f2ea").lerp(col,lv*.85);lit.emissive.copy(col).multiplyScalar(lv*.55);if(m.led)m.led.emissive.copy(col).multiplyScalar(lv*1.5);
+ m.gs.material.color.copy(col);m.gs.material.opacity=lv*(S.t.dark?.75:.3);m.gs.visible=S.form!=="container"&&show&&whole&&cam.position.dot(m.n)>20;
+ m.desk.material.color.copy(col);m.desk.material.opacity=lv*(S.t.dark?.9:.32);m.desk.visible=S.form==="container"&&whole;m.pl.color.copy(col);m.pl.intensity=lv*(S.t.dark?900:250);
+ const moving=ctl.update();R.render(sc,cam);if(on&&!still&&inView||moving)draw()}
+function apply(){for(const k in M){const{g,p,n}=M[k];g.visible=k===S.form;const e=S.explode/100,t=S.t,w=t.wood;
+  p.front.visible=t.front&&!w;p.front_wood.visible=t.front&&w;p.wood.visible=t.front&&w;p.back.visible=t.back;p.light.visible=t.light;p.board.visible=t.board;p.cable.visible=t.cable&&t.board;
+  const at=(x,d)=>x.position.copy(n).multiplyScalar(d*e);at(p.front,42);at(p.front_wood,42);at(p.wood,64);at(p.light,k==="pult"?66:24);at(p.board,0);at(p.cable,0);at(p.back,-45);g.position.y=e*n.y*45}
+ screenMat.map=S.t.remind?tex.reminder:tex.normal;plastic.color.set(S.color);hemi.intensity=S.t.dark?.75:1.7;sun.intensity=S.t.dark?.6:2.6;screenMat.color.setScalar(S.t.dark?.55:1);box.style.background=S.t.dark?"#33261d":"";box.style.borderRadius=S.t.dark?"14px":"";
+ document.querySelectorAll("[data-form]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.form===S.form));try{localStorage.setItem("tt-forms",JSON.stringify({form:S.form,color:S.color}))}catch{}draw()}
+let last="angle";function look(v){last=v;const r=(box.clientWidth<520?290:box.clientHeight<400?205:200)*M[S.form].far;const a={front:[0,.16,1],angle:[-.5,.42,1],side:[-1,.2,.14],back:[.5,.42,-1]}[v];cam.position.copy(new THREE.Vector3(...a).normalize().multiplyScalar(r)).add(ctl.target);draw()}
+let inView=true;new IntersectionObserver(e=>{inView=e[0].isIntersecting;draw()}).observe(box);
+new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()}).observe(box);
+ctl.addEventListener("change",draw);
+const pick=k=>{S.form=k;ctl.target.set(0,D[k].size[1]*.48,-12);apply();look(last)};
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.form){pick(b.dataset.form);if(b.closest("#cards"))box.scrollIntoView({block:"center",behavior:still?"auto":"smooth"})}if(b.dataset.cam)look(b.dataset.cam)});
+TOG.forEach(t=>$("t-"+t[0]).addEventListener("change",e=>{S.t[t[0]]=e.target.checked;apply()}));
+$("explode").addEventListener("input",e=>{S.explode=+e.target.value;apply()});$("color").addEventListener("change",e=>{S.color=e.target.value;apply()});
+$("cards").innerHTML=Object.entries(FORMS).map(([k,f])=>`<article><h3>${f.name}: ${f.kind}</h3><p class="num">${D[k].size.join(" × ")} mm (B × H × T), höchstens ${D[k].grams} g</p><p>${f.text}</p><p><b>LED:</b> ${f.light}</p><ul>${f.good.map(x=>`<li>${x}</li>`).join("")}${f.bad.map(x=>`<li><b>Aber:</b> ${x}</li>`).join("")}</ul><button data-form="${k}">${f.name} ansehen</button></article>`).join("");
+$("msg").remove();pick(S.form);window.__ready=true;
+}catch(e){console.error(e);$("msg").textContent="Die 3D-Ansicht ließ sich nicht laden. Bitte die Seite neu laden."}
+</script></body></html>

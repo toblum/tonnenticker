@@ -1,0 +1,78 @@
+# Dimensions of the ESP32-2432S024C in millimetres. Single source for the case,
+# the print files and the 3D view.
+#
+# Frame: looking at the display with the USB-C socket on the RIGHT.
+# x from the left end (antenna), y from the bottom edge, z from the front face
+# of the PCB (positive towards the viewer).
+#
+# status: measured  = measured on the board this case is made for
+#         foreign   = measured by someone else, on the resistive or touchless variant
+#         drawing   = manufacturer drawing
+#         estimated = guessed or read from a distorted photo
+# Nothing is "measured" yet. check = true: measure before printing the whole case.
+
+[sources]
+cyd24 = "https://github.com/nakonanya/cyd24-lab/blob/main/case_size.md, caliper, resistive variant. No licence: facts compared, nothing copied."
+digicat = "https://github.com/aquascape123/digicat (MIT), case for the resistive variant"
+lcd = "https://github.com/rzeldent/platformio-espressif32-sunton, assets/lcd/JC2432A024N.pdf: LCD module without touch"
+photo = "Photos of the board, not free of distortion"
+
+[pcb]
+width     = { value = 73.95, status = "foreign", source = "cyd24", check = true, note = "left end is the antenna; digicat uses 74.5" }
+height    = { value = 43.05, status = "foreign", source = "cyd24", check = true }
+thickness = { value = 1.2, status = "foreign", source = "cyd24", check = true, note = "digicat uses 1.6" }
+
+[holes]
+diameter = { value = 3.2, status = "foreign", source = "cyd24", check = true }
+pitch_x  = { value = 68.58, status = "foreign", source = "cyd24", check = true, note = "digicat uses 68.75" }
+pitch_y  = { value = 36.75, status = "foreign", source = "cyd24", check = true, note = "digicat uses 36.7" }
+left     = { value = 2.69, status = "foreign", source = "cyd24", check = true }
+bottom   = { value = 3.15, status = "foreign", source = "cyd24", check = true }
+
+[glass]
+left   = { value = 6.8, status = "estimated", source = "photo", check = true, note = "the touch glass is larger than the LCD module" }
+width  = { value = 61.4, status = "estimated", source = "photo", check = true }
+height = { value = 43.0, status = "estimated", source = "photo", check = true }
+bottom = { value = 0.0, status = "estimated", source = "photo", check = true }
+top_z  = { value = 4.1, status = "estimated", source = "lcd", check = true, note = "2.3 module + 0.3 tape + about 1.5 touch glass; resistive variant: 3.62" }
+
+[image]
+left   = { value = 10.95, status = "estimated", source = "lcd", check = true, note = "8.0 to the module (cyd24) + 2.95 (drawing)" }
+bottom = { value = 3.3, status = "estimated", source = "lcd", check = true }
+width  = { value = 48.96, status = "drawing", source = "lcd", check = false }
+height = { value = 36.72, status = "drawing", source = "lcd", check = false }
+
+[led]
+x      = { value = 3.55, status = "foreign", source = "cyd24", check = true, note = "centre" }
+y      = { value = 8.81, status = "foreign", source = "cyd24", check = true, note = "centre" }
+size   = { value = 5.0, status = "foreign", source = "cyd24", check = false }
+top_z  = { value = 1.6, status = "estimated", source = "photo", check = false, note = "usual height of a 5050 LED" }
+
+[ldr]
+x      = { value = 3.15, status = "foreign", source = "cyd24", check = true, note = "centre" }
+y      = { value = 34.27, status = "foreign", source = "cyd24", check = true, note = "centre" }
+width  = { value = 3.3, status = "foreign", source = "cyd24", check = false }
+height = { value = 4.5, status = "foreign", source = "cyd24", check = false }
+top_z  = { value = 1.5, status = "estimated", source = "photo", check = false }
+
+[antenna]
+bottom = { value = 12.2, status = "estimated", source = "photo", check = false }
+top    = { value = 30.3, status = "estimated", source = "photo", check = false }
+depth  = { value = 6.0, status = "estimated", source = "photo", check = false, note = "from the left end to the glass" }
+
+[usb]
+y         = { value = 19.1, status = "foreign", source = "cyd24", check = true, note = "centre" }
+width     = { value = 8.94, status = "foreign", source = "cyd24", check = true }
+thickness = { value = 3.2, status = "foreign", source = "cyd24", check = true }
+overhang  = { value = 0.6, status = "estimated", source = "photo", check = true, note = "beyond the right edge" }
+plug_width     = { value = 12.5, status = "estimated", source = "photo", check = true, note = "moulding of an ordinary plug" }
+plug_thickness = { value = 7.0, status = "estimated", source = "photo", check = true }
+
+[buttons]
+reset_x = { value = 12.3, status = "foreign", source = "cyd24", check = true }
+boot_x  = { value = 15.9, status = "foreign", source = "cyd24", check = true }
+y       = { value = 40.38, status = "foreign", source = "cyd24", check = true }
+height  = { value = 2.56, status = "foreign", source = "cyd24", check = false }
+
+[back]
+tallest = { value = 4.81, status = "foreign", source = "cyd24", check = true, note = "the two 2-pin sockets" }
