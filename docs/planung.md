@@ -98,7 +98,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Im Internet gehört diese Adresse jemand anderem. Verlässt das Handy den Hotspot, während die Seite offen ist, könnte es über mobile Daten dorthin senden. Deshalb denkt sich das Gerät bei jedem Öffnen des Hotspots eine zufällige Kennung aus. Unmittelbar vor jedem Absenden fragt die Seite sie frisch ab und sendet nur, wenn sie stimmt. Ohne Kontakt sind die Formulare gesperrt, das Eingetippte bleibt stehen und nichts geht später von selbst hinaus. Kennt die Seite die Kennung nicht wieder, beginnt sie von vorn. Fehlermeldungen und Weiterleitungen gelten nie als Antwort des Geräts.
 - Es bleibt eine winzige Lücke: Wechselt das Handy genau in den Millisekunden zwischen Abfrage und Absenden das Netz, können WLAN-Passwort oder Adresse unverschlüsselt an die fremde Adresse gehen. HTTPS würde das verhindern, aber für einen Hotspot gibt es kein Zertifikat, dem Handys ohne Warnung vertrauen.
 - Beim Verbinden mit dem WLAN kann der Hotspot den Kanal wechseln und das Handy kurz trennen. Das Display zeigt deshalb jeden Schritt und jedes Ergebnis mit, die Seite findet von selbst zurück.
-- Am Display lässt sich jederzeit weitermachen, das schließt den Hotspot. Nach der Einrichtung schaltet er sich ab, sobald eine Seite das Ende angezeigt hat, spätestens nach einer Minute.
+- Am Display lässt sich jederzeit weitermachen, das schließt den Hotspot. Nach der Einrichtung schaltet er sich ab, sobald eine Seite das Ende angezeigt hat, spätestens nach einer Minute oder wenn jemand am Display die Einstellungen öffnet.
 - Lässt sich der Hotspot nicht öffnen, steht das am Display, mit „Nochmal“ und „Am Display weiter“.
 - Mehrere Handys gleichzeitig sehen denselben Stand. Versucht ein anderes Handy ein anderes WLAN, wird ein schon eingetipptes Passwort verworfen. „Trotzdem speichern“ gibt es nur dort, wo genau die geprüfte Adresse im Formular steht.
 - Die Seite ist nur im Hotspot erreichbar, nicht aus dem Heimnetz. Andere Webseiten können nichts ändern: Das Gerät prüft Host, Herkunft und Art jeder Anfrage.
@@ -122,7 +122,7 @@ Zuerst wählt man Deutsch oder Englisch. Danach führen drei Wege zum Ziel:
 - Das Zurücksetzen löscht alles: WLAN, Adresse, Termine, Einstellungen, API-Key und das Passwort des Hotspots. Danach beginnt die Ersteinrichtung.
 - Zur Bestätigung hält man einen Button drei Sekunden lang, bis dort „Jetzt loslassen“ steht. Erst das Loslassen auf dem Button löscht. Wer den Finger vorher wegzieht oder nur tippt, löscht nichts. Ein Touch-Chip, der hängt oder zwischendurch nicht antwortet, ebenso wenig.
 - Die Daten sind auch im Speicherchip nicht mehr zu finden, denn das Gerät löscht den ganzen Bereich statt einzelner Werte. Fällt dabei der Strom aus, löscht es beim nächsten Start weiter, bevor es irgendetwas liest. Lässt sich der Speicher dabei nicht lesen, startet das Gerät nicht mit halben Daten, sondern bittet am Display darum, den Stecker neu einzustecken.
-- Die Firmware bleibt, wie sie ist.
+- Die Firmware bleibt, wie sie ist. Nur wer in der ersten halben Minute nach einem [Update](#weboberfläche) zurücksetzt, bekommt dabei auch die vorherige Version zurück, denn jeder Neustart in der Probezeit führt zu ihr.
 
 ### Weboberfläche
 

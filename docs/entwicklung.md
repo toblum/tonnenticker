@@ -103,7 +103,7 @@ python3 scripts/board.py flash dev
 
 `flash` behält die Einstellungen und wiederholt fehlgeschlagene Übertragungen mit niedrigerer Geschwindigkeit.
 
-Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, siehe [ADR 0003](adr/0003-testfunktionen-nur-in-entwicklerversion.md). `partitions.csv` teilt den Flash auf. Die Aufteilung lässt sich auf ausgelieferten Geräten nur noch per USB ändern, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
+Code nur für die Entwicklerversion steht hinter `#ifdef TONNENTICKER_DEV`, siehe [ADR 0003](adr/0003-testfunktionen-nur-in-entwicklerversion.md). Ausnahme: `locate()`, `shown_tiles()`, `find_tile()` und `Keyboard::find_key()` liegen ohne diesen Schutz im App-Kern, weil auch die Tests am PC damit Texte und Tasten finden. In der veröffentlichten Firmware ruft sie nichts auf, kein Befehl führt dorthin. `partitions.csv` teilt den Flash auf. Die Aufteilung lässt sich auf ausgelieferten Geräten nur noch per USB ändern, siehe [ADR 0002](adr/0002-zwei-firmware-bereiche.md).
 
 ## Board bedienen
 
@@ -280,6 +280,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/http_client.h` | besitzt die eine laufende Anfrage, auch wenn ihr Auftraggeber verschwindet |
 | `lib/core/src/provider.h` | Schnittstelle für Datenquellen, `binable.cpp` ist die erste |
 | `lib/core/src/setup.h` | Ablauf und Prüfungen der Einrichtung, ohne Bildschirme |
+| `lib/core/src/wifi_attempt.h` | was die Ablehnungen eines Routers bedeuten |
 | `lib/core/src/phone_setup.h` | Einrichtung per Handy: Hotspot öffnen, Anfragen annehmen, wieder schließen |
 | `lib/core/src/web_setup.h` | Einrichtung als Webseite: Anfragen, Antworten und Schutz vor fremden Seiten |
 | `lib/core/src/web_settings.h` | Einstellungen als Webseite im Heimnetz |
@@ -290,11 +291,13 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 | `lib/core/src/setup_screen.cpp` | Bildschirme für Sprache, WLAN und Handy, Bausteine in `setup_pages.h` |
 | `lib/core/src/address_screen.cpp` | Bildschirme für die Adresse |
 | `lib/core/src/settings_screen.cpp` | Einstellungen am Display: Name, IP-Adresse, PIN, WLAN und Zurücksetzen |
+| `lib/core/src/update_screen.cpp` | Fortschritt, solange eine neue Firmware ankommt |
 | `lib/core/src/tiles.cpp` | lange Listen als ein einziges Objekt, spart Speicher |
 | `lib/core/src/countries.cpp` | Länder mit Zeitzonen und Form der Postleitzahl |
 | `lib/core/src/street_lookup.cpp` | Vorschläge für Orte und Straßen von OpenPLZ |
 | `lib/core/src/improv.h` | WLAN-Einrichtung über USB für den Web-Flasher |
 | `lib/core/src/text_input.h` | Eingabe einer Textzeile mit Bildschirmtastatur (`keyboard.cpp`) |
+| `lib/core/src/locate.h` | wo ein Text oder eine Taste liegt, nur für Tests |
 | `lib/core/src/bin_view.cpp` | Farbe, Form und Symbol jeder Abfallart |
 | `lib/core/src/reminder_view.cpp` | Ansicht der Rausstell-Phase |
 | `lib/core/src/backlight.cpp` | Helligkeit des Displays nach Raumlicht, Beginn und Ende der Nacht |
@@ -318,8 +321,8 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Der Kern bekommt die Uhrzeit in UTC und rechnet selbst in lokale Zeit um.
 - Er zeichnet immer im Querformat mit 320×240 Pixeln in RGB565.
 - Die Einrichtung kennt nur einen Zustand, den `Setup` verwaltet. Anzeige, Web-Flasher und die Seite für das Handy rufen dieselben Funktionen auf. Jeder fertige Schritt ist gespeichert, nach einem Neustart geht es beim ersten fehlenden weiter.
-- WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn bis zum Ende des Versuchs, also nach drei Fehlern oder 30 Sekunden, mindestens eine Abweisung dabei war. Eine einzelne kommt auch mit richtigem Passwort vor, deshalb versucht es das Gerät so lange weiter.
-- Auf dem Display ist immer nur eine von drei Ansichten: Einrichtung, Einstellungen oder Hauptansicht. Die Hauptansicht gibt ihre Objekte so lange frei und behält nur die Termine.
+- WLAN-Daten werden erst gespeichert, wenn die Verbindung klappt. Router melden ein falsches Passwort nicht. Das Gerät schließt darauf, wenn bis zum Ende des Versuchs, also nach drei Fehlern oder 30 Sekunden, mindestens eine Abweisung dabei war. Eine einzelne kommt auch mit richtigem Passwort vor, deshalb versucht es das Gerät so lange weiter. Hat der Router das Gerät dabei auch nur einmal hereingelassen, war das Passwort richtig, selbst wenn es nie eine Adresse bekam, siehe `wifi_attempt.h`.
+- Auf dem Display ist immer nur eine von vier Ansichten: Einrichtung, Einstellungen, Hauptansicht oder der Fortschritt eines Updates. Die Hauptansicht gibt ihre Objekte so lange frei und behält nur die Termine.
 - Einen Wert im NVS zu löschen, markiert ihn nur, die Bytes bleiben im Flash. Das Zurücksetzen schreibt deshalb eine Marke in den Bereich `reset` und startet neu. Findet der Start die Marke, löscht er das ganze NVS und zuletzt die Marke. Ist sie nicht lesbar, versucht er es jede Sekunde wieder und öffnet den Speicher so lange nicht. Er löscht dann nichts, startet nicht neu und zeigt nach fünf Sekunden einen Hinweis. Neue Daten gehören ins NVS oder müssen in `factory_reset.cpp` mitgelöscht werden.
 - Für Speicherabbilder nach einem Absturz gibt es absichtlich keinen Bereich in `partitions.csv`. Sie enthielten Zugangsdaten.
 - Die Straßensuche ist nur eine Hilfe. Sie gibt nach acht Sekunden auf und hält nie die Eingabe auf. Eine Anfrage, die das Gerät schon gestellt hat, muss trotzdem erst enden, bevor die nächste beginnt.
@@ -330,7 +333,7 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Der Lichtsensor zeigt bei Tageslicht und in der Nähe einer Lampe genau 0, weil der Wandler Spannungen unter etwa 0,14 V nicht messen kann. 0 heißt also sehr hell und nicht defekt.
 - Der Sensor sieht auch das Display selbst und die LED. In einem schummrigen Raum fiel der Messwert von 790 auf 390, als das Display von der geringsten auf volle Helligkeit ging, und von 580 auf 260 mit weißer LED. Heller macht also noch etwas heller, pendelt sich aber ein. Messungen zählen deshalb nur, solange die LED aus oder fast aus ist, also zwischen zwei Pulsen, auch bei mehreren Farben. Die Helligkeit ändert sich nur, wenn alle Messungen von mindestens vier Sekunden und, solange die LED pulsiert, von mehr als einer Pause in dieselbe Richtung weisen. Helligkeit und Messwerte werden nie gespeichert.
 - Eine Berührung beginnt erst, wenn zwei Abfragen hintereinander einen Finger an fast derselben Stelle sehen. Ein einzelner Fehlgriff des Touch-Chips löst also nichts aus und weckt auch das Display nicht.
-- Lehnt der Router das Board ab, versucht es `wifi_connection.cpp` viermal nach je 3 Sekunden, danach alle 10 Sekunden, bei offenem Hotspot jede Minute. Nach einer Verbindung zählt es neu. Lässt der Router das Board herein, gibt ihm aber 15 Sekunden lang keine Adresse, meldet es sich ab und versucht es noch einmal. Direkt nach einem Neustart sind ein bis zwei Ablehnungen trotz richtigem Passwort normal.
+- Lehnt der Router das Board ab, versucht es `wifi_connection.cpp` viermal nach je 3 Sekunden, danach alle 10 Sekunden, bei offenem Hotspot jede Minute. Nach einer Verbindung zählt es neu. Lässt der Router das Board herein, gibt ihm aber 15 Sekunden lang keine Adresse, meldet es sich ab und versucht es noch einmal, auch während es ein neues WLAN ausprobiert. Bei offenem Hotspot geschieht das höchstens einmal pro Minute. Er liegt dann schon auf dem Kanal des Routers, deshalb stört das verbundene Handys kaum. Direkt nach einem Neustart sind ein bis zwei Ablehnungen trotz richtigem Passwort normal.
 - Nur null gelesene Finger beweisen, dass niemand das Display berührt, egal wie lange der Touch-Chip schweigt. Nach 20 Sekunden ohne Antwort lässt die App einen gedrückten Button los, ohne ihn auszulösen, und beachtet Berührungen erst wieder, wenn der Chip null Finger gemeldet hat.
 - Hotspot und Heimnetz teilen sich einen Webserver. Solange der Hotspot läuft, gibt es die Seite im Heimnetz nicht.
 - `tonnenticker.local` beantwortet `local_name.cpp` statt der Bibliothek des Frameworks. Sie kann viel mehr und bräuchte einen eigenen Task mit Stack.
@@ -339,8 +342,8 @@ Was sich nicht messen lässt, steht in der [Abnahme-Checkliste](abnahme.md).
 - Zertifikate mit elliptischen Kurven zu prüfen, etwa die von OpenPLZ, lastet einen Kern vier bis sechs Sekunden aus. Der Watchdog des Boards wartet deshalb 20 statt 5 Sekunden, sonst startet es mitten in der Einrichtung neu.
 - Bilder liegen gepackt im Flash und werden streifenweise gezeichnet. LVGL-Schleifen ins IRAM zu legen, macht das Zeichnen um ein Drittel schneller, aber HTTPS in allen Versuchen um die Hälfte langsamer.
 - LVGL läuft ohne Theme. Neue Widgets brauchen deshalb eigene Stile, siehe `widgets.h`.
-- Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft er ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
-- Antworten der Datenquelle liest er stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.
+- Eine Antwort mit einem beschädigten Teil oder mit mehr als etwa 12 KB an Terminen und Namen verwirft der Kern ganz. Das Board bricht einen Abruf nach 30 Sekunden oder 64 KB ab.
+- Antworten der Datenquelle liest der Kern stückweise, damit sie nie ganz im Arbeitsspeicher liegen. Gespeichert werden nur die Termine ab heute, als verkürzte binable-Antwort.
 - Ein Abruf gilt schon beim Start als Fehlversuch und erst bei Erfolg nicht mehr. So fragt ein Gerät, das dabei abstürzt, nicht nach jedem Neustart sofort wieder an.
 - Die Tonnen sind für dieses Projekt gezeichnet, als SVG in `scripts/bin_artwork.mjs`. `scripts/generate_images.sh` macht daraus Masken, die der Kern in jeder Farbe einfärben kann. Auch das braucht Node.js.
 - Die Schriften enthalten die lateinischen Zeichen europäischer Sprachen. `scripts/generate_fonts.sh` erzeugt sie neu und braucht dafür Node.js.

@@ -63,11 +63,10 @@ Die Hooks prüfen das vor jedem Commit. Was sie finden und was nicht, steht in d
 
 Nimm `led_brightness` als Vorbild und suche danach. Eine Einstellung besteht aus:
 
-1. einem Wert mit Standard in `settings.h` und einer Zeile in `kNumbers` in `settings.cpp`, damit sie gespeichert wird
-2. zwei Stellen in `web_settings.cpp`: eine zum Ändern in `change()` und seinen Hilfsfunktionen, eine zum Ausgeben in `settings()`
-3. einem Feld in `web/settings.html`. Packe die Seite danach mit `python3 scripts/generate_web_page.py`.
-4. Texten in beiden Sprachen in `texts.h` und `texts.cpp`. Texte für die Webseite gehören auch in `kPageTexts` in `web_settings.cpp`.
-5. Tests in `test_settings.cpp`
+1. einem Wert mit Standard und einer Zeile in `kNumberSettings`, beides in `settings.h`. Damit wird sie gespeichert, und die Webseite kann sie lesen und ändern.
+2. einem Feld in `web/settings.html`. Packe die Seite danach mit `python3 scripts/generate_web_page.py`.
+3. Texten in beiden Sprachen in `texts.h` und `texts.cpp`. Texte für die Webseite gehören auch in `kPageTexts` in `web_settings.cpp`.
+4. Tests in `test_settings.cpp`
 
 Der Name einer gespeicherten Einstellung und ihr Sinn bleiben für immer gleich, sonst verstehen sich [alte und neue Versionen](docs/release.md#ältere-versionen) nicht mehr.
 
@@ -80,7 +79,7 @@ Bisher gibt es keine Auswahl. Für eine zweite Datenquelle ist noch zu tun:
 - `DatesRequest` legt fest `Binable` an. Dort muss die Wahl hin, zum Beispiel nach dem Land.
 - Gespeichert werden Termine in der Kurzform aus `to_binable_response()`. Die kann für alle Datenquellen bleiben.
 - Abfallarten brauchen eine Zuordnung zu `WasteType` in `schedule.h`.
-- Einige Texte nennen binable beim Namen. Die Länderliste in `countries.cpp` und die Grenzen für Eingaben in `setup.cpp` richten sich ebenfalls danach.
+- Einige Texte nennen binable beim Namen. Die Länderliste in `countries.cpp` und die Grenzen für Eingaben in `setup.h` und `web/address.html` richten sich ebenfalls danach.
 - Die Seite [Datenschutz](docs/datenschutz.md) muss den neuen Dienst nennen.
 
 Nimm für Tests eine Antwort für eine öffentliche Adresse auf und lege sie in `test/fixtures` ab. Die Tests am PC und in der CI rufen nie einen echten Dienst auf, nur einzelne Tests am Board tun das. Sprich vorher in einem Issue darüber, auch ob der Dienst diese Nutzung erlaubt.
@@ -88,7 +87,7 @@ Nimm für Tests eine Antwort für eine öffentliche Adresse auf und lege sie in 
 ### Eine Sprache
 
 - `Language` in `texts.h` um die Sprache ergänzen und in `texts.cpp` eine vollständige Tabelle anlegen
-- die Stellen anpassen, die nur zwei Sprachen kennen: `grep -rn 'kEnglish\|"en"' lib/core/src`. Dazu gehören die Auswahl beim ersten Start, die Ländernamen, die Tastatur und die Buttons beider Webseiten.
+- die Stellen anpassen, die nur zwei Sprachen kennen: `grep -rn 'kEnglish\|"en"' lib/core/src`. Das Kürzel steht in `language_code()`. Dazu gehören die Auswahl beim ersten Start, die Ländernamen, die Tastatur und die Buttons beider Webseiten.
 - prüfen, ob die Schriften alle Zeichen enthalten. Den Umfang legt `scripts/generate_fonts.sh` fest.
 - die Installationsseite in `web/` übersetzen
 

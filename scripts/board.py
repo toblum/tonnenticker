@@ -12,6 +12,8 @@
   board.py forget-wifi              removes them; the setup starts there after the next start
   board.py fetch URL [JSON]         HTTPS request by the board: result, time and memory
   board.py led RED GREEN BLUE       0 to 255 each
+  board.py light [VALUE]            as if the sensor saw this, 0 is bright, 4095 dark; without a
+                                    value the sensor counts again
   board.py outage on|off            the board loses its network, or can find it again
   board.py time UNIX_SECONDS        set the clock until the next start, 0 makes it unknown
   board.py save KEY [FILE]          store a short value, or remove it; used after the next start
@@ -221,7 +223,7 @@ class Board:
 
     def tap(self, x, y):
         self.touch(x, y)
-        time.sleep(0.15)  # the app looks for touches about every 33 ms
+        time.sleep(0.15)  # the app looks for touches about every 15 ms and needs to see them twice
         self.release()
         time.sleep(0.5)  # until button animations have finished
 

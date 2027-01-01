@@ -9,10 +9,11 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Commands understood over USB, and names in the symbol table of the program
+# Commands understood over USB, and names in the symbol table of the program. Left out are info, pin,
+# fetch, pattern and release: such short words also occur elsewhere in the published firmware.
 COMMANDS = [b"screen-checksum", b"pixels %d", b"touch %d", b"led %d", b"time %lld", b"save %15s",
             b"wifi-credentials", b"trust-test-root", b"fetch-result", b"serve-at-home",
-            b"serve-inside", b"stand-in", b"phone-ask", b"show-dates",
+            b"serve-inside", b"stand-in", b"phone-ask", b"phone-answer", b"show-dates", b"redraw", b"relay",
             b"forget-wifi", b"locate-text", b"wifi-outage", b"touch-test",
             b"watch-memory", b"skip-time", b"test-fault", b"lose-touch-chip",
             b"simulate-light"]
