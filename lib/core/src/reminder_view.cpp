@@ -12,8 +12,8 @@ namespace tonnenticker {
 
 namespace {
 
-constexpr uint32_t kSky = 0xFF9130;
-constexpr uint32_t kHouses = 0xB8480F;
+constexpr uint32_t kEveningSky = 0xFF9130;
+constexpr uint32_t kEveningHouses = 0xB8480F;
 constexpr uint32_t kSun = 0xFFE3A6;
 
 constexpr int kStreetTop = 150;
@@ -135,11 +135,11 @@ void add_following(lv_obj_t* parent, const Agenda& agenda, Day today, const Text
 
 void build_reminder(lv_obj_t* parent, const Agenda& agenda, Day today, const Texts& text) {
     const Collection& collection = agenda.entries[0].collection;
-    lv_obj_set_style_bg_color(parent, lv_color_hex(kSky), 0);
+    lv_obj_set_style_bg_color(parent, lv_color_hex(kEveningSky), 0);
     constexpr int kSunSize = 230;
     add_box(parent, area((kScreenWidth - kSunSize) / 2, 64, kSunSize, kSunSize), kSun,
             LV_RADIUS_CIRCLE);
-    add_silhouette(parent, houses_image, houses_image.x, kStreetTop - 5, kHouses);
+    add_silhouette(parent, houses_image, houses_image.x, kStreetTop - 5, kEveningHouses);
     add_street(parent, kStreetTop);
 
     // Leaves room for the hint at the settings on the right.

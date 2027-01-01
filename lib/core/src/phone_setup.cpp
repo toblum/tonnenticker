@@ -22,8 +22,7 @@ constexpr std::string_view kToThePage =
     "Cache-Control: no-store\r\n";
 
 std::string load_password(Platform& platform) {
-    std::string password;
-    platform.load("hotspot", [&](std::string_view piece) { password += piece; });
+    std::string password = load_text(platform, "hotspot");
     if (!password.empty()) return password;
     for (int i = 0; i < kPasswordLength; ++i) {
         password += kPasswordCharacters[platform.random() % kPasswordCharacters.size()];

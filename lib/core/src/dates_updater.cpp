@@ -119,8 +119,7 @@ std::optional<std::time_t> DatesUpdater::outdated_since(std::optional<std::time_
 }
 
 void DatesUpdater::load_record() {
-    std::string text;
-    platform_.load("fetch", [&](std::string_view piece) { text += piece; });
+    const std::string text = load_text(platform_, "fetch");
     long long values[4];
     const char* next = text.data();
     const char* const end = next + text.size();

@@ -63,7 +63,6 @@ private:
     void toggle(Day day);
     void color_bins();
     void rebuild();
-    void add_scenery();
     void add_message(const char* message, const char* hint);
     void add_headline(const Agenda::Entry& entry);
     void add_done_button(const Agenda::Entry& entry);

@@ -73,13 +73,10 @@ constexpr WebText kPageTexts[] = {
     {"street", &Texts::street},
     {"street_lookup_failed", &Texts::street_lookup_failed},
     {"suggestions", &Texts::suggestions},
-    {"update_damaged", &Texts::update_damaged},
     {"update_done", &Texts::update_done},
     {"update_same_version", &Texts::update_same_version},
     {"update_hint", &Texts::update_hint},
     {"update_interrupted", &Texts::update_interrupted},
-    {"update_no_firmware", &Texts::update_no_firmware},
-    {"update_other_firmware", &Texts::update_other_firmware},
     {"update_returned", &Texts::update_returned},
     {"update_title", &Texts::update_title},
     {"update_too_large", &Texts::update_too_large},
@@ -119,22 +116,11 @@ std::string from_minutes(int minutes) {
 
 // False if there is no such setting or not with this value.
 bool set(Settings& settings, std::string_view name, std::string_view value) {
-    const auto store = [](int& setting, int number, int most, int least = 0) {
-        if (number < least || number > most) return false;
-        setting = number;
-        return true;
-    };
-    if (name == "reminder_start") return store(settings.reminder_start, to_minutes(value), 24 * 60);
-    if (name == "reminder_end") return store(settings.reminder_end, to_minutes(value), 24 * 60);
-    if (name == "led_brightness") return store(settings.led_brightness, to_number(value), 100);
-    if (name == "auto_brightness") return store(settings.auto_brightness, to_number(value), 1);
-    if (name == "brightness") {
-        return store(settings.brightness, to_number(value), 100, kLeastBrightness);
+    for (const NumberSetting& number : kNumberSettings) {
+        if (name != number.name) continue;
+        const bool time = number.kind == NumberSetting::Kind::kTime;
+        return set_number(settings, number, time ? to_minutes(value) : to_number(value));
     }
-    if (name == "rotated") return store(settings.rotated, to_number(value), 1);
-    if (name == "night_mode") return store(settings.night_mode, to_number(value), 1);
-    if (name == "night_start") return store(settings.night_start, to_minutes(value), 24 * 60);
-    if (name == "night_end") return store(settings.night_end, to_minutes(value), 24 * 60);
     for (const std::string_view start : kNames) {
         if (name.substr(0, start.size()) != start) continue;
         const int type = to_number(name.substr(start.size()));
@@ -185,8 +171,10 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
                             .finish());
         }
         // The language of the device is a setting, too, so before the login the page has to choose.
-        if (request.target == "/texts/de") return web_texts(kPageTexts, texts(Language::kGerman));
-        if (request.target == "/texts/en") return web_texts(kPageTexts, texts(Language::kEnglish));
+        if (constexpr std::string_view kStart = "/texts/"; request.target.rfind(kStart, 0) == 0) {
+            const std::optional<Language> language = parse_language(request.target.substr(kStart.size()));
+            if (language) return web_texts(kPageTexts, texts(*language));
+        }
         return login_.allows(request.authorization) ? get(request.target, status) : WebResponse{401};
     }
     if (request.target != "/login" && !login_.allows(request.authorization)) return {401};
@@ -198,12 +186,12 @@ WebResponse WebSettings::answer(const WebRequest& request, const Status& status)
         login_.log_out(request.authorization);
         return json("{}");
     }
-    return post(request.target, *entries, status);
+    return post(request.target, *entries);
 }
 
 WebResponse WebSettings::log_in(const WebRequest& request, const WebEntries& entries) {
     // Before the login the device does not give away its language.
-    const Texts& text = texts(entries["language"] == "en" ? Language::kEnglish : Language::kGerman);
+    const Texts& text = texts(parse_language(entries["language"]).value_or(Language::kGerman));
     if (login_.pin().empty()) {
         return json(JsonObject().add_text("problem", text.no_pin).finish());
     }
@@ -243,8 +231,7 @@ WebResponse WebSettings::receive_firmware(const WebRequest& request, const Statu
     return response;
 }
 
-WebResponse WebSettings::post(const std::string& target, const WebEntries& entries,
-                              const Status& status) {
+WebResponse WebSettings::post(const std::string& target, const WebEntries& entries) {
     if (update_.active()) return json(state(text().device_busy));
     const bool idle = this->idle();
     if (target == "/places" || target == "/streets") return address_.look_up(target, entries, idle);
@@ -270,11 +257,10 @@ WebResponse WebSettings::post(const std::string& target, const WebEntries& entri
 // Returns the problem if there is one. Then nothing has changed.
 std::string WebSettings::change(const WebEntries& entries) {
     // Stored apart from the rest, so it has to come alone: two writes could not be all or nothing.
-    if (const std::string language = entries["language"]; !language.empty()) {
-        if (entries.values.size() > 1 || (language != "de" && language != "en")) return text().invalid_entry;
-        if (!setup_.choose_language(language == "en" ? Language::kEnglish : Language::kGerman)) {
-            return text().settings_not_stored;
-        }
+    if (const std::string code = entries["language"]; !code.empty()) {
+        const std::optional<Language> language = parse_language(code);
+        if (entries.values.size() > 1 || !language) return text().invalid_entry;
+        if (!setup_.choose_language(*language)) return text().settings_not_stored;
         changed_ = true;
         return "";
     }
@@ -314,19 +300,18 @@ std::string WebSettings::settings(const Status& status) const {
         bin.add("hidden", settings_.hides(static_cast<WasteType>(type)));
         bins += (bins.empty() ? "[" : ",") + bin.finish();
     }
-    return JsonObject()
-        .add_text("language", setup_.language() == Language::kEnglish ? "en" : "de")
-        .add("address", address_.entries(location))
-        .add_text("reminder_start", from_minutes(settings_.reminder_start))
-        .add_text("reminder_end", from_minutes(settings_.reminder_end))
-        .add("led_brightness", std::to_string(settings_.led_brightness))
-        .add("auto_brightness", settings_.auto_brightness != 0)
-        .add("brightness", std::to_string(settings_.brightness))
-        .add("rotated", settings_.rotated != 0)
-        .add("night_mode", settings_.night_mode != 0)
-        .add_text("night_start", from_minutes(settings_.night_start))
-        .add_text("night_end", from_minutes(settings_.night_end))
-        .add("bins", bins + "]")
+    JsonObject json;
+    json.add_text("language", language_code(setup_.language()));
+    json.add("address", address_.entries(location));
+    for (const NumberSetting& number : kNumberSettings) {
+        const int value = settings_.*number.value;
+        switch (number.kind) {
+            case NumberSetting::Kind::kSwitch: json.add(number.name, value != 0); break;
+            case NumberSetting::Kind::kPercent: json.add(number.name, std::to_string(value)); break;
+            case NumberSetting::Kind::kTime: json.add_text(number.name, from_minutes(value)); break;
+        }
+    }
+    return json.add("bins", bins + "]")
         .add("api_key", !location.api_key.empty())
         .add("api_key_rejected", status.key_rejected)
         .add("update_limit", std::to_string(platform_.firmware_limit()))

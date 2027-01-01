@@ -7,9 +7,6 @@ namespace tonnenticker {
 
 namespace {
 
-constexpr uint32_t kSky = 0xDCE9F1;
-constexpr uint32_t kHouses = 0x9DB7C6;
-
 void set_action(lv_obj_t* button, int action) {
     lv_obj_set_user_data(button, reinterpret_cast<void*>(static_cast<intptr_t>(action)));
 }
@@ -82,14 +79,9 @@ lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, in
     return row;
 }
 
-void add_scenery(lv_obj_t* root) {
-    add_silhouette(root, houses_image, houses_image.x, kStreetTop - 5, kHouses);
-    add_street(root, kStreetTop);
-}
-
 void add_message(lv_obj_t* root, const char* title, const std::string& subject,
                  const char* details) {
-    add_scenery(root);
+    add_scenery(root, kStreetTop);
     add_text(root, area(10, 0, kScreenWidth - 20, 46), {title},
              {&font_headline, &font_condensed_22}, kInk);
     add_text(root, area(10, 46, kScreenWidth - 20, 24), {printable(subject).c_str()},

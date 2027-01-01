@@ -34,7 +34,7 @@ std::optional<Location> load_location(Platform& platform) {
     platform.load("address", [&](std::string_view piece) { json.read(piece); });
     if (!json.complete()) return std::nullopt;
     if (location.time_zone.empty()) location.time_zone = kDefaultTimeZone;
-    platform.load("api_key", [&](std::string_view piece) { location.api_key += piece; });
+    location.api_key = load_text(platform, "api_key");
     return location;
 }
 

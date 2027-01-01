@@ -24,15 +24,6 @@ bool looks_the_same(const Agenda& a, const Agenda& b) {
                       });
 }
 
-std::optional<Day> load_today(Platform& platform) {
-    std::string today;
-    platform.load("today", [&](std::string_view piece) { today += piece; });
-    return parse_day(today);
-}
-
-constexpr uint32_t kSky = 0xDCE9F1;
-constexpr uint32_t kHouses = 0x9DB7C6;
-
 constexpr uint32_t kDoubleTapMs = 1000;
 
 constexpr int kStreetTop = 115;
@@ -54,9 +45,7 @@ MainScreen::MainScreen(lv_obj_t* parent, Schedule schedule, Language language, P
       platform_(platform),
       settings_(settings) {
     color_bins();
-    std::string done;
-    platform_.load("done", [&](std::string_view piece) { done += piece; });
-    done_ = DoneCollections(done);
+    done_ = DoneCollections(load_text(platform_, "done"));
     lv_obj_set_scrollable(parent_, false);
     lv_obj_add_event_cb(
         parent_,
@@ -149,7 +138,8 @@ bool MainScreen::plan_again(std::optional<std::time_t> utc_time) {
         today = local.day;
         agenda = plan(schedule_, done_, settings_, local, 1 + kCards);
         if (today != today_) platform_.save("today", format_iso(*today));
-    } else if (const std::optional<Day> last_known = load_today(platform_)) {
+    } else if (const std::optional<Day> last_known =
+                   parse_day(load_text(platform_, "today"))) {
         // Better than nothing after a power cut without internet, but no reason to remind.
         for (Collection& collection :
              upcoming(schedule_, *last_known, 1 + kCards, settings_.hidden_types)) {
@@ -185,7 +175,7 @@ void MainScreen::rebuild() {
         add_settings_hint(parent_);
         return;
     }
-    add_scenery();
+    add_scenery(parent_, kStreetTop);
     add_settings_hint(parent_);
     const std::string notice = this->notice();
     if (entries.empty()) {
@@ -230,12 +220,6 @@ void MainScreen::add_wifi_notice(const lv_area_t& box) {
              {&font_condensed_17, &font_condensed_14}, kInk, LV_TEXT_ALIGN_CENTER);
     add_text(wifi_notice_, area(4, half, width, half - 2), {text_->tap_to_change},
              {&font_condensed_14}, kSoftInk, LV_TEXT_ALIGN_CENTER);
-}
-
-void MainScreen::add_scenery() {
-    lv_obj_set_style_bg_color(parent_, lv_color_hex(kSky), 0);
-    add_silhouette(parent_, houses_image, houses_image.x, kStreetTop - 5, kHouses);
-    add_street(parent_, kStreetTop);
 }
 
 void MainScreen::add_message(const char* message, const char* hint) {

@@ -114,6 +114,12 @@ void add_street(lv_obj_t* parent, int top) {
     add_box(parent, area(0, top, kScreenWidth, kScreenHeight - top), kStreet);
 }
 
+void add_scenery(lv_obj_t* parent, int street_top) {
+    lv_obj_set_style_bg_color(parent, lv_color_hex(kSky), 0);
+    add_silhouette(parent, houses_image, houses_image.x, street_top - 5, kHouses);
+    add_street(parent, street_top);
+}
+
 const lv_font_t* best_font(const std::string& text, std::initializer_list<const lv_font_t*> fonts,
                            int width, int height) {
     for (const lv_font_t* font : fonts) {

@@ -222,7 +222,7 @@ void SetupScreen::build(Page page) {
 }
 
 void SetupScreen::build_language() {
-    add_scenery(root_);
+    add_scenery(root_, kStreetTop);
     add_text(root_, area(0, 0, kScreenWidth, 46), {"Tonnenticker"}, {&font_headline}, kInk,
              LV_TEXT_ALIGN_CENTER);
     int x = 10;

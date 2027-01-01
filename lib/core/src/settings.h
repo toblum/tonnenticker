@@ -53,6 +53,34 @@ struct Settings {
     bool hides(WasteType type) const { return hidden_types >> static_cast<int>(type) & 1; }
 };
 
+// All settings that are numbers, for the memory and the web page. A name and what it means never change,
+// so that older and newer versions understand each other.
+struct NumberSetting {
+    enum class Kind {
+        kSwitch,   // true or false on the page
+        kPercent,
+        kTime,     // "15:00" on the page
+    };
+    const char* name;
+    int Settings::*value;
+    Kind kind;
+    int most;
+    int least = 0;
+};
+inline constexpr NumberSetting kNumberSettings[] = {
+    {"reminder_start", &Settings::reminder_start, NumberSetting::Kind::kTime, 24 * 60},
+    {"reminder_end", &Settings::reminder_end, NumberSetting::Kind::kTime, 24 * 60},
+    {"led_brightness", &Settings::led_brightness, NumberSetting::Kind::kPercent, 100},
+    {"auto_brightness", &Settings::auto_brightness, NumberSetting::Kind::kSwitch, 1},
+    {"brightness", &Settings::brightness, NumberSetting::Kind::kPercent, 100, kLeastBrightness},
+    {"rotated", &Settings::rotated, NumberSetting::Kind::kSwitch, 1},
+    {"night_mode", &Settings::night_mode, NumberSetting::Kind::kSwitch, 1},
+    {"night_start", &Settings::night_start, NumberSetting::Kind::kTime, 24 * 60 - 1},
+    {"night_end", &Settings::night_end, NumberSetting::Kind::kTime, 24 * 60 - 1},
+};
+// False if the value is out of range. Then nothing changes.
+bool set_number(Settings& settings, const NumberSetting& number, int value);
+
 // Stored under "settings", one line for each value: its name, for a type also the number of the
 // WasteType, and the value. Colours are only there if they differ from the default. What is missing,
 // damaged or unknown is left out, so older and newer versions understand each other.

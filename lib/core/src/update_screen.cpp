@@ -20,7 +20,9 @@ UpdateScreen::UpdateScreen(lv_obj_t* parent, const FirmwareUpdate& update, const
 UpdateScreen::~UpdateScreen() { lv_obj_delete(root_); }
 
 void UpdateScreen::show() {
-    const int step = update_.installed() ? 2 : !update_.version().empty();
+    const Step step = update_.installed()         ? Step::kRestarting
+                      : update_.version().empty() ? Step::kReceiving
+                                                  : Step::kVersionKnown;
     if (step_ != step) {
         step_ = step;
         build();

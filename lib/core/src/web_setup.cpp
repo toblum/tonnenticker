@@ -19,7 +19,6 @@ constexpr WebText kPageTexts[] = {
     {"change_wifi", &Texts::change_wifi},
     {"check", &Texts::check_address},
     {"checking_address", &Texts::checking_address},
-    {"choose_country", &Texts::choose_country},
     {"choose_time_zone", &Texts::choose_time_zone},
     {"choose_wifi", &Texts::choose_wifi},
     {"city", &Texts::city},
@@ -43,7 +42,6 @@ constexpr WebText kPageTexts[] = {
     {"save_anyway", &Texts::save_anyway},
     {"scanning", &Texts::scanning},
     {"search_again", &Texts::search_again},
-    {"searching_place", &Texts::searching_place},
     {"searching_streets", &Texts::searching_streets},
     {"show_password", &Texts::show_password},
     {"signal", &Texts::signal},
@@ -86,11 +84,10 @@ WebResponse WebSetup::post(const std::string& target, const WebEntries& entries)
     const bool wifi = idle && setup_.step() == Setup::Step::kWifi;
     const bool address = idle && setup_.step() == Setup::Step::kAddress;
     if (target == "/language") {
-        const std::string language = entries["language"];
-        bool stored = true;
-        if (language == "de") stored = setup_.choose_language(Language::kGerman);
-        if (language == "en") stored = setup_.choose_language(Language::kEnglish);
-        if (!stored) return json(state(text().settings_not_stored));
+        const std::optional<Language> language = parse_language(entries["language"]);
+        if (language && !setup_.choose_language(*language)) {
+            return json(state(text().settings_not_stored));
+        }
     } else if (target == "/scan") {
         if (wifi) setup_.scan();
     } else if (target == "/connect") {
@@ -136,7 +133,7 @@ std::string WebSetup::state(const std::string& problem, bool accepted) const {
     JsonObject json;
     json.add_text("session", session_);
     json.add_text("attempt", std::to_string(setup_.attempt()));
-    json.add_text("language", setup_.language() == Language::kEnglish ? "en" : "de");
+    json.add_text("language", language_code(setup_.language()));
     json.add_text("step", wifi ? "wifi" : address ? "address" : "finished");
     json.add("connecting", setup_.connecting());
     json.add("checking", setup_.checking());

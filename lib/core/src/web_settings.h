@@ -31,8 +31,9 @@ namespace tonnenticker {
 //
 //   GET  /settings    everything there is to set, but of the API key only whether there is one
 //   POST /settings    any part of it. Applies at once, or not at all if anything is wrong:
-//                     reminder_start, reminder_end, led_brightness, color_<type>, hidden_<type>
-//                     or, alone, language
+//                     reminder_start, reminder_end, led_brightness, auto_brightness, brightness,
+//                     rotated, night_mode, night_start, night_end (see kNumberSettings),
+//                     color_<type>, hidden_<type> or, alone, language
 //   POST /address, /api-key    start a check, only success changes anything
 //   POST /remove-api-key
 //   POST /save-anyway {"attempt":"3"}, see WebSetup. Refused if that is not the latest check
@@ -64,7 +65,7 @@ public:
 private:
     WebResponse log_in(const WebRequest& request, const WebEntries& entries);
     WebResponse get(const std::string& target, const Status& status);
-    WebResponse post(const std::string& target, const WebEntries& entries, const Status& status);
+    WebResponse post(const std::string& target, const WebEntries& entries);
     WebResponse receive_firmware(const WebRequest& request, const Status& status);
     bool idle() const;
     std::string change(const WebEntries& entries);

@@ -12,8 +12,6 @@ namespace {
 
 constexpr int kHeaderHeight = 52;
 constexpr int kSuggestionsHeight = 36;
-constexpr uint32_t kSuggestionColor = 0xDCE9F1;
-constexpr uint32_t kProblemColor = 0xB3261E;
 
 lv_obj_t* create_field(lv_obj_t* parent, const TextInput::Options& options) {
     lv_obj_t* field = lv_textarea_create(parent);
@@ -112,7 +110,7 @@ void TextInput::reset_caption() {
 
 void TextInput::show_problem(const char* problem) {
     lv_label_set_text(caption_, problem);
-    lv_obj_set_style_text_color(caption_, lv_color_hex(kProblemColor), 0);
+    lv_obj_set_style_text_color(caption_, lv_color_hex(kWarningRed), 0);
 }
 
 void TextInput::show_suggestions(const std::vector<std::string>& suggestions) {
@@ -120,7 +118,7 @@ void TextInput::show_suggestions(const std::vector<std::string>& suggestions) {
     constexpr int kMoreWidth = 46;
     constexpr int kHeight = kSuggestionsHeight - 2;
     const auto add = [&](int x, int width, int index, const char* text) {
-        lv_obj_t* button = add_button(suggestions_, area(x, 2, width, kHeight), kSuggestionColor);
+        lv_obj_t* button = add_button(suggestions_, area(x, 2, width, kHeight), kSky);
         lv_obj_set_user_data(button, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
         add_text(button, area(4, 0, width - 8, kHeight), {text},
                  {&font_condensed_17, &font_condensed_14, &font_condensed_12}, kInk,

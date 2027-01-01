@@ -19,7 +19,6 @@ constexpr uint32_t kLongestHoldMs = 15000;
 constexpr uint32_t kLongestGapMs = 300;
 
 constexpr int kInfoHeight = 30;
-constexpr uint32_t kDangerous = 0xB3261E;
 constexpr uint32_t kProgress = 0x7A1610;
 
 }  // namespace
@@ -176,8 +175,8 @@ void SettingsScreen::build_reset() {
     add_action_button(root_, area(kMargin, kButtonTop, kHalfWidth, kButtonHeight), kBackToList,
                       text.cancel);
     const lv_area_t box = area(2 * kMargin + kHalfWidth, kButtonTop, kHalfWidth, kButtonHeight);
-    reset_button_ = add_button(root_, box, kDangerous);
-    lv_obj_set_style_bg_color(reset_button_, lv_color_hex(kDangerous), LV_STATE_PRESSED);
+    reset_button_ = add_button(root_, box, kWarningRed);
+    lv_obj_set_style_bg_color(reset_button_, lv_color_hex(kWarningRed), LV_STATE_PRESSED);
     lv_obj_set_press_lock(reset_button_, false);  // sliding off means no
     reset_progress_ = add_box(reset_button_, area(0, 0, 1, kButtonHeight), kProgress, 8);
     for (const lv_event_code_t code :

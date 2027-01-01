@@ -40,7 +40,6 @@ lv_obj_t* add_list_row(lv_obj_t* list, int top, int action, const char* text, in
 // that the finger has left. Redrawing the same page before that would lose the tap.
 bool finger_down();
 
-void add_scenery(lv_obj_t* root);
 // Headline, subject and explanation in front of the houses.
 void add_message(lv_obj_t* root, const char* title, const std::string& subject,
                  const char* details);

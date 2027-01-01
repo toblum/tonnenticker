@@ -23,6 +23,9 @@ constexpr uint32_t kSoftInk = 0x445664;
 constexpr uint32_t kOnStreet = 0xFFFFFF;
 constexpr uint32_t kSoftOnStreet = 0xB4C2CD;
 constexpr uint32_t kDoneGreen = 0x1C8240;
+constexpr uint32_t kWarningRed = 0xB3261E;  // for problems and what cannot be undone
+constexpr uint32_t kSky = 0xDCE9F1;
+constexpr uint32_t kHouses = 0x9DB7C6;
 
 constexpr int kMargin = 4;
 constexpr int kIconButtonSize = 46;
@@ -52,6 +55,9 @@ void add_silhouette(lv_obj_t* parent, const image_layer_t& layer, int x, int bot
 
 // The street with its kerb. Everything on the kerb stands on `top` - 1.
 void add_street(lv_obj_t* parent, int top);
+
+// The houses and the street in front of them, by day. The sky is the background of `parent`.
+void add_scenery(lv_obj_t* parent, int street_top);
 
 // Uses the first text that fits in one of the fonts, both best first, vertically centred.
 void add_text(lv_obj_t* parent, const lv_area_t& box, std::initializer_list<const char*> texts,
