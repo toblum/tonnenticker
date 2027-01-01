@@ -1,6 +1,6 @@
 # Release und Web-Flasher
 
-Ein Versions-Tag baut alles, veröffentlicht aber nichts. Das Release bleibt ein Entwurf und die Flasher-Seite offline, bis der Maintainer beides freigibt. **Vor der [Abnahme](abnahme.md) (#17) geht die Seite nicht online**, und GitHub Pages bleibt ausgeschaltet.
+Ein Versions-Tag baut alles, veröffentlicht aber nichts. Das Release bleibt ein Entwurf und die Flasher-Seite offline, bis der Maintainer beides freigibt. **Vor der [Abnahme](abnahme.md) (#17) geht die Seite nicht online**, und GitHub Pages bleibt ausgeschaltet. README und Hilfe verweisen schon auf die Seite und die Releases, beides gibt es erst nach der Freigabe.
 
 ## Release bauen
 
@@ -28,17 +28,26 @@ python3 test/flasher_test.py entwurf/site SSID_DATEI PASSWORT_DATEI     # etwa e
 
 Das Skript flasht genau die Dateien und Adressen, die auch die Seite verwendet, und richtet das WLAN über USB ein. Danach flasht es erneut ohne Löschen und vergleicht den Einstellungsbereich über eine Prüfsumme, die das Board selbst berechnet. Name und Passwort des WLANs erscheinen in keiner Ausgabe.
 
-Die Seite im Browser prüft `test/flasher_browser_test.mjs` mit Chromium ohne Fenster. Mit den beiden Dateien am Ende installiert es zusätzlich über die Seite auf dem angeschlossenen Board, **löscht es dabei** und richtet das WLAN ein:
+`test/release_board_test.py` führt das Board danach vom gelöschten Flash bis zu den Terminen und belegt, dass die Testfunktionen fehlen. Zum Vergleich braucht es die Entwicklerversion aus demselben Stand:
 
 ```sh
-npm install --no-save --prefix /tmp/browser playwright-core@1.66.1
-npx --prefix /tmp/browser playwright-core install chromium
-export PLAYWRIGHT=/tmp/browser/node_modules/playwright-core
+pio run -e dev
+python3 test/release_board_test.py entwurf/site SSID_DATEI PASSWORT_DATEI     # einige Minuten, löscht das Board
+```
+
+- Die veröffentlichte Firmware bekommt dieselben Testbefehle wie die Entwicklerversion und darf keinen beantworten. Die Entwicklerversion muss zum Schluss jeden beantworten, sonst bewiese das Schweigen nichts.
+- Das WLAN kommt über Improv. Sprache und die Adresse des Bremer Rathauses legt kurz die Entwicklerversion ab, denn an der veröffentlichten kann nur ein Mensch tippen. Mit `--by-hand` wartet das Skript stattdessen, bis jemand beides am Display eingegeben hat.
+- Die Termine ruft die veröffentlichte Firmware selbst bei binable ab. Das Skript findet sie danach im Speicher. Die Entwicklerversion zeigt sie an und liefert das Bild `captures/release-dates.png`.
+- Farben, Lesbarkeit und die Bedienung mit dem Finger prüft die [Abnahme](abnahme.md).
+
+Die Seite im Browser prüft `test/flasher_browser_test.mjs` mit Chromium ohne Fenster, Einrichtung wie bei den [Webseiten des Geräts](entwicklung.md#webseiten). Mit den beiden Dateien am Ende installiert es zusätzlich über die Seite auf dem angeschlossenen Board, **löscht es dabei** und richtet das WLAN ein:
+
+```sh
 node test/flasher_browser_test.mjs entwurf/site
 node test/flasher_browser_test.mjs entwurf/site SSID_DATEI PASSWORT_DATEI     # etwa zweieinhalb Minuten
 ```
 
-Dabei ist nur der USB-Anschluss ersetzt. Die Auswahl des Anschlusses und den Zugriff in einem echten Chrome prüft ein Mensch, siehe [Abnahme-Checkliste](abnahme.md#web-flasher).
+Dabei ist nur der USB-Anschluss ersetzt. Die Auswahl des Anschlusses und den Zugriff in einem echten Chrome prüft ein Mensch, siehe [Abnahme](abnahme.md#2-installieren-im-browser).
 
 ## Freigeben
 
@@ -47,6 +56,7 @@ Diese Schritte macht nur der Maintainer von Hand:
 1. Einmalig nach der Abnahme: unter _Settings → Pages_ als Quelle **GitHub Actions** wählen. Unter _Settings → Environments → github-pages_ sich selbst als _Required reviewer_ eintragen, dann braucht jede Veröffentlichung eine Bestätigung.
 2. Den Entwurf auf der Release-Seite veröffentlichen.
 3. Unter _Actions → Web-Flasher veröffentlichen → Run workflow_ die Version eintragen. Der Workflow nimmt nur ein veröffentlichtes Release und prüft dessen Prüfsummen.
+4. Beim ersten Mal <https://toblum.github.io/tonnenticker/> öffnen und die Links aus dem [README](../README.md) anklicken.
 
 Zurück auf eine ältere Version geht es für die Flasher-Seite mit Schritt 3 und deren Nummer. Offline geht die Seite unter _Settings → Pages → Unpublish site_.
 
@@ -79,4 +89,4 @@ Die Firmware spricht auf der seriellen Schnittstelle [Improv](https://www.improv
 - Version und Namen der WLANs in Reichweite sehen und ob eines gespeichert ist
 - das Gerät in ein anderes WLAN bringen, das es dann statt des alten verwendet
 
-Passwort, Name des gespeicherten WLANs und Adresse gibt Improv nie heraus. Eine Bestätigung am Display verlangt es nicht, denn wer das Kabel anschließen kann, kann auch neue Firmware aufspielen und den unverschlüsselten Speicher samt Passwort und Adresse auslesen. Gegen Zugriff auf das Gerät selbst schützt die Firmware nicht. Vor dem Weitergeben deshalb auf Werkseinstellungen zurücksetzen oder im Flasher löschen.
+Passwort, Name des gespeicherten WLANs und Adresse gibt Improv nie heraus. Eine Bestätigung am Display verlangt es nicht, denn wer das Kabel anschließen kann, kann auch neue Firmware aufspielen und den unverschlüsselten Speicher samt Passwort und Adresse auslesen. Gegen Zugriff auf das Gerät selbst schützt die Firmware nicht, siehe [Datenschutz](datenschutz.md#was-auf-dem-gerät-gespeichert-ist).
